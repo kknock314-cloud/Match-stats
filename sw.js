@@ -1,11 +1,9 @@
-const CACHE_NAME = 'pitchstats-v21';
+const CACHE_NAME = 'pitchstats-v22';
 
-// Install hote hi naya Service Worker turant active hoga
-self.addEventListener('install', (event) => {
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
-// Purane saare caches delete karke turant control le lega
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
@@ -20,9 +18,7 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-First: Hamesha fresh code load karega, Firebase ko bilkul touch nahi karega
 self.addEventListener('fetch', (event) => {
-  // Sirf apni site ki GET files handle karein; Firebase/Google requests skip karein
   if (
     event.request.method !== 'GET' ||
     !event.request.url.startsWith(self.location.origin)
@@ -34,9 +30,9 @@ self.addEventListener('fetch', (event) => {
     fetch(event.request)
       .then((response) => {
         if (response && response.status === 200) {
-          const responseClone = response.clone();
+          const clone = response.clone();
           caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseClone);
+            cache.put(event.request, clone);
           });
         }
         return response;
