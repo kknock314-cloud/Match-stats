@@ -1280,13 +1280,21 @@
             }
         }
 
-        function setupSmartDropdown(inputId, listId, dataExtractor, isFilter = false) {
+        function setupSmartDropdown(inputId, listId, dataExtractor, isFilter = false, filterByModalLeague = false) {
             const input = document.getElementById(inputId);
             const list = document.getElementById(listId);
             if (!input || !list) return;
 
             const renderList = (queryVal) => {
-                let suggestions = [...new Set(allMatches.map(dataExtractor).flat().filter(item =>
+                let sourceMatches = allMatches;
+                if (filterByModalLeague) {
+                    const selectedLeague = (document.getElementById('leagueName')?.value || '').trim().toLowerCase();
+                    if (selectedLeague) {
+                        sourceMatches = allMatches.filter(m => String(m.leagueName || '').trim().toLowerCase() === selectedLeague);
+                    }
+                }
+
+                let suggestions = [...new Set(sourceMatches.map(dataExtractor).flat().filter(item =>
                     item && item !== 'Unknown League' && item !== 'Unknown Venue' && item !== '-' && item !== 'Team 1' && item !== 'Team 2'
                 ))];
 
@@ -1343,10 +1351,10 @@
         }
 
         setupSmartDropdown('leagueName', 'leagueList', m => m.leagueName);
-        setupSmartDropdown('venue', 'venueList', m => m.venue);
+        setupSmartDropdown('venue', 'venueList', m => m.venue, false, true);
         setupSmartDropdown('pitchNo', 'pitchNoList', m => m.pitchNo);
-        setupSmartDropdown('team1', 'team1List', m => [m.team1, m.team2]);
-        setupSmartDropdown('team2', 'team2List', m => [m.team1, m.team2]);
+        setupSmartDropdown('team1', 'team1List', m => [m.team1, m.team2], false, true);
+        setupSmartDropdown('team2', 'team2List', m => [m.team1, m.team2], false, true);
 
         setupSmartDropdown('filterLeague', 'filterLeagueList', m => m.leagueName, true);
         setupSmartDropdown('filterVenue', 'filterVenueList', m => m.venue, true);
