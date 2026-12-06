@@ -391,30 +391,29 @@
         .green-txt { color: var(--green); }
         .teal-txt { color: var(--teal); }
 
-        /* Right-Middle Circular Floating Action Button (FAB) */
-        .fab-right-middle {
+        /* Inline Circular Add Button at Right Edge of Filter Card (Scrolls with page) */
+        .fab-filter-anchor {
             display: none;
-            position: fixed;
-            right: 14px;
-            top: 50%;
-            transform: translateY(-50%);
-            width: 48px;
-            height: 48px;
+            position: absolute;
+            right: -12px;
+            bottom: -22px;
+            width: 44px;
+            height: 44px;
             border-radius: 50%;
             background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
             color: #ffffff;
             border: 1.5px solid rgba(255, 255, 255, 0.28);
-            box-shadow: 0 10px 26px rgba(37, 99, 235, 0.58), 0 0 0 1px rgba(59, 130, 246, 0.28);
-            z-index: 950;
+            box-shadow: 0 8px 22px rgba(37, 99, 235, 0.55), 0 0 0 1px rgba(59, 130, 246, 0.28);
+            z-index: 120;
             cursor: pointer;
             align-items: center;
             justify-content: center;
-            transition: transform 0.18s ease, box-shadow 0.18s ease;
+            transition: transform 0.16s ease, box-shadow 0.16s ease;
         }
 
-        .fab-right-middle:active {
-            transform: translateY(-50%) scale(0.9);
-            box-shadow: 0 6px 16px rgba(37, 99, 235, 0.45);
+        .fab-filter-anchor:active {
+            transform: scale(0.9);
+            box-shadow: 0 5px 14px rgba(37, 99, 235, 0.42);
         }
 
         .btn-primary {
@@ -919,17 +918,15 @@
         <button id="authBtn" class="btn-outline">Admin Login</button>
     </header>
 
-    <!-- Compact Circular Floating Add Scorecard Icon on Right-Middle -->
-    <button type="button" class="fab-right-middle" id="openModalBtn" title="Add Match Scorecard" aria-label="Add Match Scorecard">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="12" y1="5" x2="12" y2="19"></line>
-            <line x1="5" y1="12" x2="19" y2="12"></line>
-        </svg>
-    </button>
-
     <main class="container">
         <!-- Search & Filter Card -->
         <section class="card filter-card">
+            <button type="button" class="fab-filter-anchor" id="openModalBtn" title="Add Match Scorecard" aria-label="Add Match Scorecard">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+            </button>
             <div class="form-group full-width">
                 <label>🔍 Search (Team, League, Venue, Match No)</label>
                 <div class="input-wrapper" id="wrapSearchInput">
