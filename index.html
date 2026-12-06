@@ -280,6 +280,32 @@
             text-align: center;
         }
 
+        .sess-wkt-row {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            margin-top: 6px;
+        }
+
+        .sess-wkt-row input {
+            padding: 7px 6px;
+            font-size: 12px;
+            text-align: center;
+            background: rgba(9, 13, 20, 0.72);
+            border-color: rgba(251, 191, 36, 0.22);
+            color: #fde68a;
+        }
+
+        .sess-wkt-row input::placeholder {
+            color: #64748b;
+            font-size: 11px;
+        }
+
+        .sess-wkt-row input:focus {
+            border-color: var(--orange);
+            box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.16);
+        }
+
         /* Minimal Paired Bento Stats Cards (1st vs 2nd Innings in one clean card) */
         .stats-grid {
             position: relative;
@@ -1182,6 +1208,40 @@
                     <div class="stat-pair-col right"><span class="stat-sub">SPIN</span><span class="stat-pair-val purple-txt" id="avg2ndSpinners">0</span></div>
                 </div>
             </div>
+
+            <div class="stat-pair-card">
+                <div class="stat-pair-title">6 OV WKTS (SESSION)</div>
+                <div class="stat-pair-row">
+                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val orange-txt" id="avg1stOv6Wkt">0.0</span></div>
+                    <div class="stat-pair-divider"></div>
+                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val orange-txt" id="avg2ndOv6Wkt">0.0</span></div>
+                </div>
+            </div>
+            <div class="stat-pair-card">
+                <div class="stat-pair-title">10 OV WKTS (SESSION)</div>
+                <div class="stat-pair-row">
+                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val orange-txt" id="avg1stOv10Wkt">0.0</span></div>
+                    <div class="stat-pair-divider"></div>
+                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val orange-txt" id="avg2ndOv10Wkt">0.0</span></div>
+                </div>
+            </div>
+
+            <div class="stat-pair-card">
+                <div class="stat-pair-title">15 OV WKTS (SESSION)</div>
+                <div class="stat-pair-row">
+                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val orange-txt" id="avg1stOv15Wkt">0.0</span></div>
+                    <div class="stat-pair-divider"></div>
+                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val orange-txt" id="avg2ndOv15Wkt">0.0</span></div>
+                </div>
+            </div>
+            <div class="stat-pair-card">
+                <div class="stat-pair-title">20 OV WKTS (SESSION)</div>
+                <div class="stat-pair-row">
+                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val orange-txt" id="avg1stOv20Wkt">0.0</span></div>
+                    <div class="stat-pair-divider"></div>
+                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val orange-txt" id="avg2ndOv20Wkt">0.0</span></div>
+                </div>
+            </div>
         </section>
 
         <section class="history-section">
@@ -1328,6 +1388,12 @@
                     <div class="form-group"><label>15 Ov</label><input type="number" id="inn1Ov15" placeholder="125"></div>
                     <div class="form-group"><label>20 Ov</label><input type="number" id="inn1Ov20" placeholder="175"></div>
                 </div>
+                <div class="sess-wkt-row">
+                    <input type="number" id="inn1Ov6Wkt" min="0" max="10" placeholder="6o Wkts">
+                    <input type="number" id="inn1Ov10Wkt" min="0" max="10" placeholder="10o Wkts">
+                    <input type="number" id="inn1Ov15Wkt" min="0" max="10" placeholder="15o Wkts">
+                    <input type="number" id="inn1Ov20Wkt" min="0" max="10" placeholder="20o Wkts">
+                </div>
                 <div class="row-2">
                     <div class="form-group"><label>Pacers Wkts</label><input type="number" id="inn1Pacers" min="0" max="10"></div>
                     <div class="form-group"><label>Spinners Wkts</label><input type="number" id="inn1Spinners" min="0" max="10"></div>
@@ -1344,6 +1410,12 @@
                     <div class="form-group"><label>10 Ov</label><input type="number" id="inn2Ov10" placeholder="80"></div>
                     <div class="form-group"><label>15 Ov</label><input type="number" id="inn2Ov15" placeholder="-"></div>
                     <div class="form-group"><label>20 Ov</label><input type="number" id="inn2Ov20" placeholder="-"></div>
+                </div>
+                <div class="sess-wkt-row">
+                    <input type="number" id="inn2Ov6Wkt" min="0" max="10" placeholder="6o Wkts">
+                    <input type="number" id="inn2Ov10Wkt" min="0" max="10" placeholder="10o Wkts">
+                    <input type="number" id="inn2Ov15Wkt" min="0" max="10" placeholder="15o Wkts">
+                    <input type="number" id="inn2Ov20Wkt" min="0" max="10" placeholder="20o Wkts">
                 </div>
                 <div class="row-2">
                     <div class="form-group"><label>Pacers Wkts</label><input type="number" id="inn2Pacers" min="0" max="10"></div>
@@ -1734,6 +1806,10 @@
                     ov10: parseSess('inn1Ov10'),
                     ov15: parseSess('inn1Ov15'),
                     ov20: parseSess('inn1Ov20'),
+                    ov6Wkt: parseSess('inn1Ov6Wkt'),
+                    ov10Wkt: parseSess('inn1Ov10Wkt'),
+                    ov15Wkt: parseSess('inn1Ov15Wkt'),
+                    ov20Wkt: parseSess('inn1Ov20Wkt'),
                     pacers: parseInt(document.getElementById('inn1Pacers').value) || 0,
                     spinners: parseInt(document.getElementById('inn1Spinners').value) || 0
                 },
@@ -1745,6 +1821,10 @@
                     ov10: parseSess('inn2Ov10'),
                     ov15: parseSess('inn2Ov15'),
                     ov20: parseSess('inn2Ov20'),
+                    ov6Wkt: parseSess('inn2Ov6Wkt'),
+                    ov10Wkt: parseSess('inn2Ov10Wkt'),
+                    ov15Wkt: parseSess('inn2Ov15Wkt'),
+                    ov20Wkt: parseSess('inn2Ov20Wkt'),
                     pacers: parseInt(document.getElementById('inn2Pacers').value) || 0,
                     spinners: parseInt(document.getElementById('inn2Spinners').value) || 0
                 },
@@ -1784,7 +1864,7 @@
                 }
             });
 
-            ['Runs', 'Wkts', 'Overs', 'Ov6', 'Ov10', 'Ov15', 'Ov20', 'Pacers', 'Spinners'].forEach(k => {
+            ['Runs', 'Wkts', 'Overs', 'Ov6', 'Ov10', 'Ov15', 'Ov20', 'Ov6Wkt', 'Ov10Wkt', 'Ov15Wkt', 'Ov20Wkt', 'Pacers', 'Spinners'].forEach(k => {
                 const keyLow = k.toLowerCase();
                 const v1 = m.inn1?.[keyLow];
                 const v2 = m.inn2?.[keyLow];
@@ -1824,14 +1904,26 @@
         });
         filterFormat.addEventListener('change', applyFiltersAndRender);
 
-        // Auto-clear unreached session boxes when 2nd innings finishes early (e.g. chased before 15 or 20 overs)
+        // Auto-clear unreached session boxes (runs & wkts) when 2nd innings finishes early
         document.getElementById('inn2Overs').addEventListener('input', (e) => {
             const ov = parseFloat(e.target.value);
             if (!isNaN(ov) && ov > 0) {
-                if (ov < 6) document.getElementById('inn2Ov6').value = '';
-                if (ov < 10) document.getElementById('inn2Ov10').value = '';
-                if (ov < 15) document.getElementById('inn2Ov15').value = '';
-                if (ov < 20) document.getElementById('inn2Ov20').value = '';
+                if (ov < 6) {
+                    document.getElementById('inn2Ov6').value = '';
+                    document.getElementById('inn2Ov6Wkt').value = '';
+                }
+                if (ov < 10) {
+                    document.getElementById('inn2Ov10').value = '';
+                    document.getElementById('inn2Ov10Wkt').value = '';
+                }
+                if (ov < 15) {
+                    document.getElementById('inn2Ov15').value = '';
+                    document.getElementById('inn2Ov15Wkt').value = '';
+                }
+                if (ov < 20) {
+                    document.getElementById('inn2Ov20').value = '';
+                    document.getElementById('inn2Ov20Wkt').value = '';
+                }
             }
         });
 
@@ -2098,11 +2190,18 @@
             let ov10_1 = 0, ov10_1_cnt = 0, ov10_2 = 0, ov10_2_cnt = 0;
             let ov15_1 = 0, ov15_1_cnt = 0, ov15_2 = 0, ov15_2_cnt = 0;
             let ov20_1 = 0, ov20_1_cnt = 0, ov20_2 = 0, ov20_2_cnt = 0;
+            let w6_1 = 0, w6_1_cnt = 0, w6_2 = 0, w6_2_cnt = 0;
+            let w10_1 = 0, w10_1_cnt = 0, w10_2 = 0, w10_2_cnt = 0;
+            let w15_1 = 0, w15_1_cnt = 0, w15_2 = 0, w15_2_cnt = 0;
+            let w20_1 = 0, w20_1_cnt = 0, w20_2 = 0, w20_2_cnt = 0;
             let win1st = 0, win2nd = 0, totalDecided = 0;
 
             if (t === 0) {
                 ['avg1stScore', 'avg2ndScore', 'avg1stOv6', 'avg2ndOv6', 'avg1stOv10', 'avg2ndOv10', 'avg1stOv15', 'avg2ndOv15', 'avg1stOv20', 'avg2ndOv20', 'avg1stWkts', 'avg2ndWkts', 'avg1stPacers', 'avg1stSpinners', 'avg2ndPacers', 'avg2ndSpinners'].forEach(id => {
                     document.getElementById(id).textContent = '0';
+                });
+                ['avg1stOv6Wkt', 'avg2ndOv6Wkt', 'avg1stOv10Wkt', 'avg2ndOv10Wkt', 'avg1stOv15Wkt', 'avg2ndOv15Wkt', 'avg1stOv20Wkt', 'avg2ndOv20Wkt'].forEach(id => {
+                    document.getElementById(id).textContent = '0.0';
                 });
                 document.getElementById('win1stPct').textContent = '0%';
                 document.getElementById('win2ndPct').textContent = '0%';
@@ -2115,6 +2214,7 @@
                 return Number(val);
             };
             const hasValidSess = (val) => getSessRuns(val) > 0;
+            const hasValidSessWkt = (val) => val !== null && val !== undefined && val !== '' && !isNaN(Number(val)) && Number(val) >= 0;
 
             matches.forEach(m => {
                 r1 += m.inn1?.runs || 0; r2 += m.inn2?.runs || 0;
@@ -2134,6 +2234,15 @@
                 if (hasValidSess(m.inn1?.ov20) && (overs1 === 0 || overs1 >= 20)) { ov20_1 += getSessRuns(m.inn1.ov20); ov20_1_cnt++; }
                 if (hasValidSess(m.inn2?.ov20) && (overs2 === 0 || overs2 >= 20)) { ov20_2 += getSessRuns(m.inn2.ov20); ov20_2_cnt++; }
 
+                if (hasValidSessWkt(m.inn1?.ov6Wkt) && (overs1 === 0 || overs1 >= 6)) { w6_1 += Number(m.inn1.ov6Wkt); w6_1_cnt++; }
+                if (hasValidSessWkt(m.inn2?.ov6Wkt) && (overs2 === 0 || overs2 >= 6)) { w6_2 += Number(m.inn2.ov6Wkt); w6_2_cnt++; }
+                if (hasValidSessWkt(m.inn1?.ov10Wkt) && (overs1 === 0 || overs1 >= 10)) { w10_1 += Number(m.inn1.ov10Wkt); w10_1_cnt++; }
+                if (hasValidSessWkt(m.inn2?.ov10Wkt) && (overs2 === 0 || overs2 >= 10)) { w10_2 += Number(m.inn2.ov10Wkt); w10_2_cnt++; }
+                if (hasValidSessWkt(m.inn1?.ov15Wkt) && (overs1 === 0 || overs1 >= 15)) { w15_1 += Number(m.inn1.ov15Wkt); w15_1_cnt++; }
+                if (hasValidSessWkt(m.inn2?.ov15Wkt) && (overs2 === 0 || overs2 >= 15)) { w15_2 += Number(m.inn2.ov15Wkt); w15_2_cnt++; }
+                if (hasValidSessWkt(m.inn1?.ov20Wkt) && (overs1 === 0 || overs1 >= 20)) { w20_1 += Number(m.inn1.ov20Wkt); w20_1_cnt++; }
+                if (hasValidSessWkt(m.inn2?.ov20Wkt) && (overs2 === 0 || overs2 >= 20)) { w20_2 += Number(m.inn2.ov20Wkt); w20_2_cnt++; }
+
                 if (m.winner && m.winner.includes("Won")) {
                     totalDecided++;
                     if (m.winner.includes("(Chase)")) win2nd++;
@@ -2151,6 +2260,14 @@
             document.getElementById('avg2ndOv15').textContent = ov15_2_cnt > 0 ? Math.round(ov15_2 / ov15_2_cnt) : 0;
             document.getElementById('avg1stOv20').textContent = ov20_1_cnt > 0 ? Math.round(ov20_1 / ov20_1_cnt) : 0;
             document.getElementById('avg2ndOv20').textContent = ov20_2_cnt > 0 ? Math.round(ov20_2 / ov20_2_cnt) : 0;
+            document.getElementById('avg1stOv6Wkt').textContent = w6_1_cnt > 0 ? (w6_1 / w6_1_cnt).toFixed(1) : '0.0';
+            document.getElementById('avg2ndOv6Wkt').textContent = w6_2_cnt > 0 ? (w6_2 / w6_2_cnt).toFixed(1) : '0.0';
+            document.getElementById('avg1stOv10Wkt').textContent = w10_1_cnt > 0 ? (w10_1 / w10_1_cnt).toFixed(1) : '0.0';
+            document.getElementById('avg2ndOv10Wkt').textContent = w10_2_cnt > 0 ? (w10_2 / w10_2_cnt).toFixed(1) : '0.0';
+            document.getElementById('avg1stOv15Wkt').textContent = w15_1_cnt > 0 ? (w15_1 / w15_1_cnt).toFixed(1) : '0.0';
+            document.getElementById('avg2ndOv15Wkt').textContent = w15_2_cnt > 0 ? (w15_2 / w15_2_cnt).toFixed(1) : '0.0';
+            document.getElementById('avg1stOv20Wkt').textContent = w20_1_cnt > 0 ? (w20_1 / w20_1_cnt).toFixed(1) : '0.0';
+            document.getElementById('avg2ndOv20Wkt').textContent = w20_2_cnt > 0 ? (w20_2 / w20_2_cnt).toFixed(1) : '0.0';
             document.getElementById('avg1stWkts').textContent = (w1 / t).toFixed(1);
             document.getElementById('avg2ndWkts').textContent = (w2 / t).toFixed(1);
             document.getElementById('avg1stPacers').textContent = (p1 / t).toFixed(1);
@@ -2197,17 +2314,26 @@
 
             document.getElementById('previewTitle').textContent = `${m.team1 || 'Team 1'} vs ${m.team2 || 'Team 2'}`;
 
+            const fmtSessCombo = (inn, rKey, wKey) => {
+                const rStr = fmtSessVal(inn?.[rKey]);
+                const wRaw = inn?.[wKey];
+                const hasW = wRaw !== null && wRaw !== undefined && wRaw !== '' && !isNaN(Number(wRaw));
+                if (rStr === '-' && !hasW) return '-';
+                const rDisp = rStr === '-' ? '0' : rStr;
+                return hasW ? `${rDisp}/${Number(wRaw)}` : rDisp;
+            };
+
             const buildSessGrid = (inn) => {
                 const keys = [
-                    ['ov6', '6 OV'],
-                    ['ov10', '10 OV'],
-                    ['ov15', '15 OV'],
-                    ['ov20', '20 OV']
+                    ['ov6', 'ov6Wkt', '6 OV'],
+                    ['ov10', 'ov10Wkt', '10 OV'],
+                    ['ov15', 'ov15Wkt', '15 OV'],
+                    ['ov20', 'ov20Wkt', '20 OV']
                 ];
-                return `<div class="preview-sess-grid">${keys.map(([k, lbl]) => `
+                return `<div class="preview-sess-grid">${keys.map(([rk, wk, lbl]) => `
                     <div class="preview-sess-cell">
                         <span class="s-ov">${lbl}</span>
-                        <span class="s-val">${fmtSessVal(inn?.[k])}</span>
+                        <span class="s-val">${fmtSessCombo(inn, rk, wk)}</span>
                     </div>
                 `).join('')}</div>`;
             };
@@ -2259,10 +2385,18 @@
             }
 
             c.innerHTML = matches.map(m => {
-                const hasS1 = hasAnySess(m.inn1);
-                const hasS2 = hasAnySess(m.inn2);
-                const s1 = hasS1 ? `<div>1st Sess: 6o:${fmtSessVal(m.inn1?.ov6)} | 10o:${fmtSessVal(m.inn1?.ov10)} | 15o:${fmtSessVal(m.inn1?.ov15)} | 20o:${fmtSessVal(m.inn1?.ov20)}</div>` : '';
-                const s2 = hasS2 ? `<div>2nd Sess: 6o:${fmtSessVal(m.inn2?.ov6)} | 10o:${fmtSessVal(m.inn2?.ov10)} | 15o:${fmtSessVal(m.inn2?.ov15)} | 20o:${fmtSessVal(m.inn2?.ov20)}</div>` : '';
+                const fmtCardSess = (inn, rk, wk) => {
+                    const rStr = fmtSessVal(inn?.[rk]);
+                    const wRaw = inn?.[wk];
+                    const hasW = wRaw !== null && wRaw !== undefined && wRaw !== '' && !isNaN(Number(wRaw));
+                    if (rStr === '-' && !hasW) return '-';
+                    const rDisp = rStr === '-' ? '0' : rStr;
+                    return hasW ? `${rDisp}/${Number(wRaw)}` : rDisp;
+                };
+                const hasS1 = hasAnySess(m.inn1) || ['ov6Wkt', 'ov10Wkt', 'ov15Wkt', 'ov20Wkt'].some(k => m.inn1?.[k] !== null && m.inn1?.[k] !== undefined && m.inn1?.[k] !== '');
+                const hasS2 = hasAnySess(m.inn2) || ['ov6Wkt', 'ov10Wkt', 'ov15Wkt', 'ov20Wkt'].some(k => m.inn2?.[k] !== null && m.inn2?.[k] !== undefined && m.inn2?.[k] !== '');
+                const s1 = hasS1 ? `<div>1st Sess: 6o:${fmtCardSess(m.inn1,'ov6','ov6Wkt')} | 10o:${fmtCardSess(m.inn1,'ov10','ov10Wkt')} | 15o:${fmtCardSess(m.inn1,'ov15','ov15Wkt')} | 20o:${fmtCardSess(m.inn1,'ov20','ov20Wkt')}</div>` : '';
+                const s2 = hasS2 ? `<div>2nd Sess: 6o:${fmtCardSess(m.inn2,'ov6','ov6Wkt')} | 10o:${fmtCardSess(m.inn2,'ov10','ov10Wkt')} | 15o:${fmtCardSess(m.inn2,'ov15','ov15Wkt')} | 20o:${fmtCardSess(m.inn2,'ov20','ov20Wkt')}</div>` : '';
                 const sessionRow = (s1 || s2) ? `<div class="match-sessions">${s1}${s2}</div>` : '';
                 return `
                 <div class="match-card" onclick="openMatchPreview('${m.id}')">
