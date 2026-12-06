@@ -700,6 +700,128 @@
             letter-spacing: 0.2px;
         }
 
+        .pitch-cond-tag {
+            display: inline-flex;
+            align-items: center;
+            padding: 1px 6px;
+            border-radius: 5px;
+            font-size: 9.5px;
+            font-weight: 700;
+            color: #fcd34d;
+            background: rgba(251, 191, 36, 0.12);
+            border: 1px solid rgba(251, 191, 36, 0.28);
+            letter-spacing: 0.2px;
+        }
+
+        .edge-bar {
+            background: rgba(16, 23, 36, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 11px 13px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+        }
+
+        .edge-bar-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .sample-pill {
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            color: #93c5fd;
+            background: rgba(59, 130, 246, 0.14);
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            padding: 3px 9px;
+            border-radius: 999px;
+        }
+
+        .sample-pill.warn {
+            color: #fcd34d;
+            background: rgba(251, 191, 36, 0.13);
+            border-color: rgba(251, 191, 36, 0.32);
+        }
+
+        .form-pills {
+            display: inline-flex;
+            background: #090d14;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 999px;
+            padding: 2px;
+            gap: 2px;
+        }
+
+        .form-pill-btn {
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 10px;
+            font-weight: 700;
+            padding: 4px 8px;
+            border-radius: 999px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .form-pill-btn.active {
+            background: #2563eb;
+            color: #ffffff;
+        }
+
+        .edge-metrics-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+        }
+
+        .edge-mini {
+            background: rgba(9, 13, 20, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 9px;
+            padding: 7px 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .edge-mini .em-lbl {
+            font-size: 8.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            letter-spacing: 0.4px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .edge-mini .em-val {
+            font-size: 13px;
+            font-weight: 800;
+            color: #f8fafc;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .team-venue-banner {
+            display: none;
+            background: rgba(59, 130, 246, 0.08);
+            border: 1px solid rgba(96, 165, 250, 0.24);
+            border-radius: 10px;
+            padding: 8px 10px;
+            font-size: 11px;
+            color: #e2e8f0;
+            line-height: 1.4;
+        }
+
         .match-scores {
             display: flex;
             justify-content: space-between;
@@ -1166,6 +1288,52 @@
                     <ul class="autocomplete-list" id="filterTrackList"></ul>
                 </div>
             </div>
+
+            <div class="row-2">
+                <div class="form-group">
+                    <label>🌱 Pitch Condition</label>
+                    <select id="filterCondition">
+                        <option value="All">All Conditions</option>
+                        <option value="Batting / Flat">Batting / Flat</option>
+                        <option value="Balanced">Balanced</option>
+                        <option value="Pace / Seam">Pace / Seam</option>
+                        <option value="Slow / Spin / Grip">Slow / Spin / Grip</option>
+                        <option value="Dew / Chase Friendly">Dew / Chase Friendly</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>📊 Recent Form Window</label>
+                    <div class="form-pills" role="group" aria-label="Recent matches filter">
+                        <button type="button" class="form-pill-btn active" data-limit="all">All</button>
+                        <button type="button" class="form-pill-btn" data-limit="5">Last 5</button>
+                        <button type="button" class="form-pill-btn" data-limit="10">Last 10</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="team-venue-banner" id="teamVenueBanner"></div>
+        </section>
+
+        <!-- Minimal Tipping & Prediction Edge Bar -->
+        <section class="edge-bar" id="predictionEdgeBar">
+            <div class="edge-bar-top">
+                <span class="sample-pill" id="sampleSizeBadge">SAMPLE: 0 MATCHES</span>
+                <span id="chaseEdgeHint" style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Select filters for match & session edge</span>
+            </div>
+            <div class="edge-metrics-row">
+                <div class="edge-mini">
+                    <span class="em-lbl">10o → Est Final</span>
+                    <span class="em-val teal-txt" id="projFinal10o">-</span>
+                </div>
+                <div class="edge-mini">
+                    <span class="em-lbl">Pace / Spin Wkt %</span>
+                    <span class="em-val purple-txt" id="paceSpinShare">-</span>
+                </div>
+                <div class="edge-mini">
+                    <span class="em-lbl">1st vs 2nd Shift</span>
+                    <span class="em-val cyan-txt" id="innsShiftVal">-</span>
+                </div>
+            </div>
         </section>
 
         <!-- Minimal Paired Stats Grid (Half the height, cleaner reading) -->
@@ -1409,18 +1577,31 @@
                     </div>
                 </div>
 
-                <div class="form-group full-width autocomplete-container" style="margin-top: 10px;">
-                    <div class="label-row">
-                        <label>🎛️ Same-Pitch Playlist / Strip (When Pitch # Not Given)</label>
-                        <div class="field-actions admin-only" style="display:none;">
-                            <button type="button" class="btn-label edit-action" data-target="pitchTrack" data-type="pitchTrack">Edit</button>
-                            <button type="button" class="btn-label del-action" data-target="pitchTrack" data-type="pitchTrack">Delete</button>
+                <div class="row-2">
+                    <div class="form-group autocomplete-container">
+                        <div class="label-row">
+                            <label>🎛️ Same-Pitch Playlist</label>
+                            <div class="field-actions admin-only" style="display:none;">
+                                <button type="button" class="btn-label edit-action" data-target="pitchTrack" data-type="pitchTrack">Edit</button>
+                                <button type="button" class="btn-label del-action" data-target="pitchTrack" data-type="pitchTrack">Delete</button>
+                            </div>
                         </div>
+                        <div class="input-wrapper has-arrow">
+                            <input type="text" id="pitchTrack" placeholder="e.g. Same Pitch (Dec 5-6)..." autocomplete="off">
+                        </div>
+                        <ul class="autocomplete-list" id="pitchTrackList"></ul>
                     </div>
-                    <div class="input-wrapper has-arrow">
-                        <input type="text" id="pitchTrack" placeholder="e.g. Dubai Strip A (Dec 5-6)..." autocomplete="off">
+                    <div class="form-group">
+                        <label>🌱 Pitch Condition</label>
+                        <select id="pitchCondition">
+                            <option value="">Not Set</option>
+                            <option value="Batting / Flat">Batting / Flat</option>
+                            <option value="Balanced">Balanced</option>
+                            <option value="Pace / Seam">Pace / Seam</option>
+                            <option value="Slow / Spin / Grip">Slow / Spin / Grip</option>
+                            <option value="Dew / Chase Friendly">Dew / Chase Friendly</option>
+                        </select>
                     </div>
-                    <ul class="autocomplete-list" id="pitchTrackList"></ul>
                 </div>
 
                 <div class="form-group full-width" style="margin-top: 10px;">
@@ -1517,6 +1698,7 @@
         let allMatches = [];
         let isAdmin = false;
         let currentEditId = null;
+        let recentFormLimit = 'all';
 
         const addModal = document.getElementById('addModal');
         const loginModal = document.getElementById('loginModal');
@@ -1629,7 +1811,7 @@
                 document.getElementById('filterVenue').value.trim() !== '' ||
                 document.getElementById('filterPitch').value.trim() !== '' ||
                 document.getElementById('filterTrack').value.trim() !== '' ||
-                document.getElementById('filterFormat').value !== 'All'
+                document.getElementById('filterFormat').value !== 'All' || document.getElementById('filterCondition').value !== 'All' || recentFormLimit !== 'all'
             );
             if (hasFilter) {
                 document.getElementById('searchInput').value = '';
@@ -1640,6 +1822,9 @@
                 document.getElementById('filterTrack').value = '';
                     document.getElementById('filterTrack').value = '';
                 document.getElementById('filterFormat').value = 'All';
+                document.getElementById('filterCondition').value = 'All';
+                recentFormLimit = 'all';
+                document.querySelectorAll('.form-pill-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-limit') === 'all'));
                 syncClearButtons();
                 applyFiltersAndRender();
                 showToast("Filters cleared");
@@ -1861,6 +2046,7 @@
                 })(),
                 matchNo: document.getElementById('matchNo').value.trim() || '-',
                 pitchTrack: document.getElementById('pitchTrack')?.value.trim() || '',
+                pitchCondition: document.getElementById('pitchCondition')?.value || '',
                 inn1: {
                     runs: run1,
                     wkts: parseInt(document.getElementById('inn1Wkts').value) || 0,
@@ -1920,7 +2106,7 @@
             document.getElementById('modalTitle').innerText = "Edit Scorecard";
             document.getElementById('saveMatchBtn').innerText = "Update";
 
-            ['leagueType', 'format', 'leagueName', 'team1', 'team2', 'venue', 'pitchNo', 'pitchTrack', 'matchNo'].forEach(k => {
+            ['leagueType', 'format', 'leagueName', 'team1', 'team2', 'venue', 'pitchNo', 'pitchTrack', 'pitchCondition', 'matchNo'].forEach(k => {
                 const el = document.getElementById(k);
                 if (el) {
                     el.value = (m[k] === '-' || m[k] === 'Unknown League' || m[k] === 'Unknown Venue' || m[k] === 'Team 1' || m[k] === 'Team 2') ? '' : (m[k] ?? '');
@@ -1967,6 +2153,16 @@
             applyFiltersAndRender();
         });
         filterFormat.addEventListener('change', applyFiltersAndRender);
+        document.querySelectorAll('.form-pill-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.form-pill-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                recentFormLimit = btn.getAttribute('data-limit') || 'all';
+                applyFiltersAndRender();
+            });
+        });
+        document.getElementById('filterCondition').addEventListener('change', applyFiltersAndRender);
+
 
         // Auto-clear unreached session boxes (runs & wkts) when 2nd innings finishes early
         function syncInn2SessionByOvers() {
@@ -2246,16 +2442,18 @@
             const l = document.getElementById('filterLeague').value.toLowerCase().trim();
             const v = document.getElementById('filterVenue').value.toLowerCase().trim();
             const f = filterFormat.value;
+            const cond = document.getElementById('filterCondition')?.value || 'All';
             const p = document.getElementById('filterPitch').value.toLowerCase().trim();
             const trk = (document.getElementById('filterTrack')?.value || '').toLowerCase().trim();
             const t = document.getElementById('filterTeam').value.toLowerCase().trim();
 
-            const filtered = allMatches.filter(m => {
-                const matchStr = (`${m.leagueName || ''} ${m.venue || ''} ${m.pitchTrack || ''} Match ${m.matchNo || ''} ${m.team1 || ''} ${m.team2 || ''}`).toLowerCase();
+            let filtered = allMatches.filter(m => {
+                const matchStr = (`${m.leagueName || ''} ${m.venue || ''} ${m.pitchTrack || ''} ${m.pitchCondition || ''} Match ${m.matchNo || ''} ${m.team1 || ''} ${m.team2 || ''}`).toLowerCase();
                 const matchesSearch = searchTerms.length === 0 || searchTerms.some(term => matchStr.includes(term));
                 const matchesLeague = (l === '' || String(m.leagueName || '').toLowerCase().includes(l));
                 const matchesVenue = (v === '' || String(m.venue || '').toLowerCase().includes(v));
                 const matchesFormat = (f === 'All' || m.format === f);
+                const matchesCond = (cond === 'All' || String(m.pitchCondition || '') === cond);
                 const isUnlistedPitch = (val) => {
                     const clean = String(val ?? '').trim().toLowerCase();
                     return clean === '' || clean === '-' || clean === 'pitch' || clean === 'n/a' || clean === 'na' || clean === 'none' || clean === 'no pitch #';
@@ -2263,7 +2461,7 @@
                 const matchesPitch = (p === '' || (p === 'no pitch #' ? isUnlistedPitch(m.pitchNo) : String(m.pitchNo || '').toLowerCase() === p));
                 const matchesTrack = (trk === '' || String(m.pitchTrack || '').toLowerCase().includes(trk));
                 const matchesTeam = (t === '' || String(m.team1 || '').toLowerCase().includes(t) || String(m.team2 || '').toLowerCase().includes(t));
-                return matchesSearch && matchesLeague && matchesVenue && matchesFormat && matchesPitch && matchesTrack && matchesTeam;
+                return matchesSearch && matchesLeague && matchesVenue && matchesFormat && matchesCond && matchesPitch && matchesTrack && matchesTeam;
             });
 
             filtered.sort((a, b) => {
@@ -2274,8 +2472,43 @@
                 return valA - valB;
             });
 
+            if (recentFormLimit !== 'all') {
+                const lim = parseInt(recentFormLimit, 10);
+                if (!isNaN(lim) && lim > 0 && filtered.length > lim) {
+                    filtered = filtered.slice(-lim);
+                }
+            }
+
+            updateTeamVenueBanner(filtered, t, v);
             updateStats(filtered);
             renderList(filtered);
+        }
+
+        function updateTeamVenueBanner(matches, teamQuery, venueQuery) {
+            const banner = document.getElementById('teamVenueBanner');
+            if (!banner) return;
+            if (!teamQuery || matches.length === 0) {
+                banner.style.display = 'none';
+                banner.innerHTML = '';
+                return;
+            }
+            let batFirstCount = 0, batFirstWins = 0, chaseCount = 0, chaseWins = 0;
+            matches.forEach(m => {
+                const t1Match = String(m.team1 || '').toLowerCase().includes(teamQuery);
+                const t2Match = String(m.team2 || '').toLowerCase().includes(teamQuery);
+                const w = String(m.winner || '');
+                if (t1Match) {
+                    batFirstCount++;
+                    if (w.includes('Won') && !w.includes('(Chase)')) batFirstWins++;
+                }
+                if (t2Match) {
+                    chaseCount++;
+                    if (w.includes('(Chase)')) chaseWins++;
+                }
+            });
+            const placeTxt = venueQuery ? venueQuery.toUpperCase() : 'SELECTED FILTER';
+            banner.style.display = 'block';
+            banner.innerHTML = `<strong>🏏 ${teamQuery.toUpperCase()} @ ${placeTxt}:</strong> Bat 1st: <strong>${batFirstWins}/${batFirstCount}W</strong> • Chase: <strong>${chaseWins}/${chaseCount}W</strong>`;
         }
 
         function updateStats(matches) {
@@ -2291,6 +2524,12 @@
             let w20_1 = 0, w20_1_cnt = 0, w20_2 = 0, w20_2_cnt = 0;
             let win1st = 0, win2nd = 0, totalDecided = 0;
 
+            const sampleBadge = document.getElementById('sampleSizeBadge');
+            const chaseHint = document.getElementById('chaseEdgeHint');
+            const projEl = document.getElementById('projFinal10o');
+            const shareEl = document.getElementById('paceSpinShare');
+            const shiftEl = document.getElementById('innsShiftVal');
+
             if (t === 0) {
                 ['avg1stScore', 'avg2ndScore', 'avg1stOv6', 'avg2ndOv6', 'avg1stOv10', 'avg2ndOv10', 'avg1stOv15', 'avg2ndOv15', 'avg1stOv20', 'avg2ndOv20', 'avg1stWkts', 'avg2ndWkts', 'avg1stPacers', 'avg1stSpinners', 'avg2ndPacers', 'avg2ndSpinners'].forEach(id => {
                     document.getElementById(id).textContent = '0';
@@ -2300,6 +2539,11 @@
                 });
                 document.getElementById('win1stPct').textContent = '0%';
                 document.getElementById('win2ndPct').textContent = '0%';
+                if (sampleBadge) { sampleBadge.textContent = 'SAMPLE: 0 MATCHES'; sampleBadge.classList.add('warn'); }
+                if (chaseHint) chaseHint.textContent = 'No matching scorecards';
+                if (projEl) projEl.textContent = '-';
+                if (shareEl) shareEl.textContent = '-';
+                if (shiftEl) shiftEl.textContent = '-';
                 return;
             }
 
@@ -2387,6 +2631,55 @@
             let w2Pct = totalDecided > 0 ? Math.round((win2nd / totalDecided) * 100) : 0;
             document.getElementById('win1stPct').textContent = w1Pct + '%';
             document.getElementById('win2ndPct').textContent = w2Pct + '%';
+
+            if (sampleBadge) {
+                sampleBadge.textContent = `SAMPLE: ${t} ${t === 1 ? 'MATCH' : 'MATCHES'}`;
+                sampleBadge.classList.toggle('warn', t < 5);
+            }
+
+            const avg1 = Math.round(r1 / t);
+            const avg2 = Math.round(r2 / t);
+            const avg10_1 = ov10_1_cnt > 0 ? Math.round(ov10_1 / ov10_1_cnt) : 0;
+            const avg20_1 = ov20_1_cnt > 0 ? Math.round(ov20_1 / ov20_1_cnt) : avg1;
+
+            if (projEl) {
+                if (avg10_1 > 0 && avg20_1 > 0) {
+                    const mult = (avg20_1 / avg10_1).toFixed(2);
+                    projEl.textContent = `~${avg20_1} (${mult}x)`;
+                } else {
+                    projEl.textContent = `~${avg1}`;
+                }
+            }
+
+            const totalPace = p1 + p2;
+            const totalSpin = s1 + s2;
+            const totalBowledWkts = totalPace + totalSpin;
+            if (shareEl) {
+                if (totalBowledWkts > 0) {
+                    const paceShare = Math.round((totalPace / totalBowledWkts) * 100);
+                    const spinShare = 100 - paceShare;
+                    shareEl.textContent = `${paceShare}%P / ${spinShare}%S`;
+                } else {
+                    shareEl.textContent = '-';
+                }
+            }
+
+            const diff12 = avg2 - avg1;
+            if (shiftEl) {
+                shiftEl.textContent = diff12 >= 0 ? `+${diff12} (2nd)` : `${diff12} (2nd)`;
+            }
+
+            if (chaseHint) {
+                if (totalDecided === 0) {
+                    chaseHint.textContent = 'No decided results yet';
+                } else if (w2Pct >= 58) {
+                    chaseHint.textContent = `Chase edge (avg 1st ${avg1})`;
+                } else if (w1Pct >= 58) {
+                    chaseHint.textContent = `Bat-1st edge (avg 1st ${avg1})`;
+                } else {
+                    chaseHint.textContent = `Balanced chase (${w2Pct}% vs ${w1Pct}%)`;
+                }
+            }
         }
 
                 function isUnlistedPitch(val) {
@@ -2457,7 +2750,7 @@ function fmtSessVal(val) {
                     <div class="preview-meta-pill"><span>Match & Format</span><span>#${m.matchNo || '-'} • ${m.format || 'T20'}</span></div>
                     <div class="preview-meta-pill"><span>Venue</span><span>${m.venue || '-'}</span></div>
                     <div class="preview-meta-pill"><span>Pitch / Playlist</span><span>${m.pitchTrack ? `🎛️ ${m.pitchTrack}` : (isUnlistedPitch(m.pitchNo) ? 'No Pitch #' : m.pitchNo)}</span></div>
-                </div>
+                </div>${m.pitchCondition ? `<div class="preview-meta-pill" style="margin-bottom:12px;"><span>Pitch Condition</span><span>🌱 ${m.pitchCondition}</span></div>` : ''}
 
                 <div class="preview-inn-box">
                     <div class="preview-inn-top">
@@ -2519,7 +2812,7 @@ function fmtSessVal(val) {
                     </div>
                     <div class="match-card-sub">
                         <span>${m.leagueName}</span>
-                        <span>${m.venue} ${m.pitchTrack ? `<span class="pitch-track-tag">🎛️ ${m.pitchTrack}</span>` : (isUnlistedPitch(m.pitchNo) ? '<span class="pitch-unassigned-tag">No Pitch #</span>' : `(${m.pitchNo})`)}</span>
+                        <span style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end;">${m.venue} ${m.pitchTrack ? `<span class="pitch-track-tag">🎛️ ${m.pitchTrack}</span>` : (isUnlistedPitch(m.pitchNo) ? '<span class="pitch-unassigned-tag">No Pitch #</span>' : `(${m.pitchNo})`)} ${m.pitchCondition ? `<span class="pitch-cond-tag">${m.pitchCondition}</span>` : ''}</span>
                     </div>
                     <div class="match-scores">
                         <div>1st: ${m.inn1?.runs ?? 0}/${m.inn1?.wkts ?? 0} (${m.inn1?.overs ?? 0} ov)</div>
