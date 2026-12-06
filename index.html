@@ -1783,7 +1783,9 @@
             else if (run1 > 0 && run1 === run2) winner = "Match Tied";
 
             const parseSess = (id) => {
-                const raw = document.getElementById(id).value.trim();
+                const el = document.getElementById(id);
+                if (!el) return null;
+                const raw = String(el.value ?? '').trim();
                 if (raw === '') return null;
                 const num = parseInt(raw, 10);
                 return isNaN(num) ? null : num;
@@ -1865,11 +1867,12 @@
             });
 
             ['Runs', 'Wkts', 'Overs', 'Ov6', 'Ov10', 'Ov15', 'Ov20', 'Ov6Wkt', 'Ov10Wkt', 'Ov15Wkt', 'Ov20Wkt', 'Pacers', 'Spinners'].forEach(k => {
-                const keyLow = k.toLowerCase();
+                const keyLow = k.charAt(0).toLowerCase() + k.slice(1);
                 const v1 = m.inn1?.[keyLow];
                 const v2 = m.inn2?.[keyLow];
-                document.getElementById('inn1' + k).value = (v1 !== null && v1 !== undefined && v1 !== '' && (v1 !== 0 || k === 'Wkts' || k === 'Pacers' || k === 'Spinners')) ? v1 : '';
-                document.getElementById('inn2' + k).value = (v2 !== null && v2 !== undefined && v2 !== '' && (v2 !== 0 || k === 'Wkts' || k === 'Pacers' || k === 'Spinners')) ? v2 : '';
+                const isWktField = k.endsWith('Wkt') || k === 'Wkts' || k === 'Pacers' || k === 'Spinners';
+                document.getElementById('inn1' + k).value = (v1 !== null && v1 !== undefined && v1 !== '' && (v1 !== 0 || isWktField)) ? v1 : '';
+                document.getElementById('inn2' + k).value = (v2 !== null && v2 !== undefined && v2 !== '' && (v2 !== 0 || isWktField)) ? v2 : '';
             });
             addModal.style.display = 'flex';
             pushAppState('editModal');
@@ -1905,8 +1908,8 @@
         filterFormat.addEventListener('change', applyFiltersAndRender);
 
         // Auto-clear unreached session boxes (runs & wkts) when 2nd innings finishes early
-        document.getElementById('inn2Overs').addEventListener('input', (e) => {
-            const ov = parseFloat(e.target.value);
+        function syncInn2SessionByOvers() {
+            const ov = parseFloat(document.getElementById('inn2Overs').value);
             if (!isNaN(ov) && ov > 0) {
                 if (ov < 6) {
                     document.getElementById('inn2Ov6').value = '';
@@ -1925,7 +1928,8 @@
                     document.getElementById('inn2Ov20Wkt').value = '';
                 }
             }
-        });
+        }
+        document.getElementById('inn2Overs').addEventListener('input', syncInn2SessionByOvers);
 
         document.querySelectorAll('.edit-action').forEach(btn => {
             btn.addEventListener('click', async (e) => {
@@ -2224,22 +2228,35 @@
 
                 const overs1 = Number(m.inn1?.overs || 0);
                 const overs2 = Number(m.inn2?.overs || 0);
+                const wkts1 = Number(m.inn1?.wkts || 0);
+                const wkts2 = Number(m.inn2?.wkts || 0);
+                const allOut1 = wkts1 >= 10;
+                const allOut2 = wkts2 >= 10;
 
-                if (hasValidSess(m.inn1?.ov6) && (overs1 === 0 || overs1 >= 6)) { ov6_1 += getSessRuns(m.inn1.ov6); ov6_1_cnt++; }
-                if (hasValidSess(m.inn2?.ov6) && (overs2 === 0 || overs2 >= 6)) { ov6_2 += getSessRuns(m.inn2.ov6); ov6_2_cnt++; }
-                if (hasValidSess(m.inn1?.ov10) && (overs1 === 0 || overs1 >= 10)) { ov10_1 += getSessRuns(m.inn1.ov10); ov10_1_cnt++; }
-                if (hasValidSess(m.inn2?.ov10) && (overs2 === 0 || overs2 >= 10)) { ov10_2 += getSessRuns(m.inn2.ov10); ov10_2_cnt++; }
-                if (hasValidSess(m.inn1?.ov15) && (overs1 === 0 || overs1 >= 15)) { ov15_1 += getSessRuns(m.inn1.ov15); ov15_1_cnt++; }
-                if (hasValidSess(m.inn2?.ov15) && (overs2 === 0 || overs2 >= 15)) { ov15_2 += getSessRuns(m.inn2.ov15); ov15_2_cnt++; }
+                // If all out before 20 ov (e.g., 18.0 ov all out), 20-ov session wasn't completed.
+                // If all out at/after 15 ov (e.g., 18.0 ov), 6o, 10o, and 15o were reached; 20o is excluded unless overs2 >= 20.
+                const canCountSess = (targetOv, overs, isAllOut) => {
+                    if (overs === 0) return true;
+                    if (overs >= targetOv) return true;
+                    if (isAllOut && overs > targetOv - 2 && targetOv <= 15) return true;
+                    return false;
+                };
+
+                if (hasValidSess(m.inn1?.ov6) && canCountSess(6, overs1, allOut1)) { ov6_1 += getSessRuns(m.inn1.ov6); ov6_1_cnt++; }
+                if (hasValidSess(m.inn2?.ov6) && canCountSess(6, overs2, allOut2)) { ov6_2 += getSessRuns(m.inn2.ov6); ov6_2_cnt++; }
+                if (hasValidSess(m.inn1?.ov10) && canCountSess(10, overs1, allOut1)) { ov10_1 += getSessRuns(m.inn1.ov10); ov10_1_cnt++; }
+                if (hasValidSess(m.inn2?.ov10) && canCountSess(10, overs2, allOut2)) { ov10_2 += getSessRuns(m.inn2.ov10); ov10_2_cnt++; }
+                if (hasValidSess(m.inn1?.ov15) && canCountSess(15, overs1, allOut1)) { ov15_1 += getSessRuns(m.inn1.ov15); ov15_1_cnt++; }
+                if (hasValidSess(m.inn2?.ov15) && canCountSess(15, overs2, allOut2)) { ov15_2 += getSessRuns(m.inn2.ov15); ov15_2_cnt++; }
                 if (hasValidSess(m.inn1?.ov20) && (overs1 === 0 || overs1 >= 20)) { ov20_1 += getSessRuns(m.inn1.ov20); ov20_1_cnt++; }
                 if (hasValidSess(m.inn2?.ov20) && (overs2 === 0 || overs2 >= 20)) { ov20_2 += getSessRuns(m.inn2.ov20); ov20_2_cnt++; }
 
-                if (hasValidSessWkt(m.inn1?.ov6Wkt) && (overs1 === 0 || overs1 >= 6)) { w6_1 += Number(m.inn1.ov6Wkt); w6_1_cnt++; }
-                if (hasValidSessWkt(m.inn2?.ov6Wkt) && (overs2 === 0 || overs2 >= 6)) { w6_2 += Number(m.inn2.ov6Wkt); w6_2_cnt++; }
-                if (hasValidSessWkt(m.inn1?.ov10Wkt) && (overs1 === 0 || overs1 >= 10)) { w10_1 += Number(m.inn1.ov10Wkt); w10_1_cnt++; }
-                if (hasValidSessWkt(m.inn2?.ov10Wkt) && (overs2 === 0 || overs2 >= 10)) { w10_2 += Number(m.inn2.ov10Wkt); w10_2_cnt++; }
-                if (hasValidSessWkt(m.inn1?.ov15Wkt) && (overs1 === 0 || overs1 >= 15)) { w15_1 += Number(m.inn1.ov15Wkt); w15_1_cnt++; }
-                if (hasValidSessWkt(m.inn2?.ov15Wkt) && (overs2 === 0 || overs2 >= 15)) { w15_2 += Number(m.inn2.ov15Wkt); w15_2_cnt++; }
+                if (hasValidSessWkt(m.inn1?.ov6Wkt) && canCountSess(6, overs1, allOut1)) { w6_1 += Number(m.inn1.ov6Wkt); w6_1_cnt++; }
+                if (hasValidSessWkt(m.inn2?.ov6Wkt) && canCountSess(6, overs2, allOut2)) { w6_2 += Number(m.inn2.ov6Wkt); w6_2_cnt++; }
+                if (hasValidSessWkt(m.inn1?.ov10Wkt) && canCountSess(10, overs1, allOut1)) { w10_1 += Number(m.inn1.ov10Wkt); w10_1_cnt++; }
+                if (hasValidSessWkt(m.inn2?.ov10Wkt) && canCountSess(10, overs2, allOut2)) { w10_2 += Number(m.inn2.ov10Wkt); w10_2_cnt++; }
+                if (hasValidSessWkt(m.inn1?.ov15Wkt) && canCountSess(15, overs1, allOut1)) { w15_1 += Number(m.inn1.ov15Wkt); w15_1_cnt++; }
+                if (hasValidSessWkt(m.inn2?.ov15Wkt) && canCountSess(15, overs2, allOut2)) { w15_2 += Number(m.inn2.ov15Wkt); w15_2_cnt++; }
                 if (hasValidSessWkt(m.inn1?.ov20Wkt) && (overs1 === 0 || overs1 >= 20)) { w20_1 += Number(m.inn1.ov20Wkt); w20_1_cnt++; }
                 if (hasValidSessWkt(m.inn2?.ov20Wkt) && (overs2 === 0 || overs2 >= 20)) { w20_2 += Number(m.inn2.ov20Wkt); w20_2_cnt++; }
 
@@ -2388,7 +2405,7 @@
                 const fmtCardSess = (inn, rk, wk) => {
                     const rStr = fmtSessVal(inn?.[rk]);
                     const wRaw = inn?.[wk];
-                    const hasW = wRaw !== null && wRaw !== undefined && wRaw !== '' && !isNaN(Number(wRaw));
+                    const hasW = wRaw !== null && wRaw !== undefined && String(wRaw).trim() !== '' && !isNaN(Number(wRaw));
                     if (rStr === '-' && !hasW) return '-';
                     const rDisp = rStr === '-' ? '0' : rStr;
                     return hasW ? `${rDisp}/${Number(wRaw)}` : rDisp;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitchstats-v37';
+const CACHE_NAME = 'pitchstats-v39';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
