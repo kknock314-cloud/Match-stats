@@ -502,6 +502,121 @@
             padding: 13px 14px;
             position: relative;
             box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+            cursor: pointer;
+            transition: border-color 0.16s ease, transform 0.12s ease;
+        }
+
+        .match-card:active {
+            transform: scale(0.99);
+            border-color: rgba(96, 165, 250, 0.45);
+        }
+
+        .preview-sheet {
+            max-width: 420px;
+            background: linear-gradient(180deg, #182234 0%, #0f1624 100%);
+            border: 1px solid rgba(96, 165, 250, 0.25);
+            border-radius: 22px;
+            padding: 18px;
+        }
+
+        .preview-meta-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        .preview-meta-pill {
+            background: rgba(9, 13, 20, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 10px;
+            padding: 8px 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .preview-meta-pill span:first-child {
+            font-size: 9px;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            letter-spacing: 0.5px;
+        }
+
+        .preview-meta-pill span:last-child {
+            font-size: 12.5px;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .preview-inn-box {
+            background: rgba(9, 13, 20, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            border-radius: 14px;
+            padding: 12px;
+            margin-bottom: 10px;
+        }
+
+        .preview-inn-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .preview-inn-title {
+            font-size: 11px;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: #60a5fa;
+            letter-spacing: 0.6px;
+        }
+
+        .preview-inn-score {
+            font-size: 15px;
+            font-weight: 800;
+            color: #f8fafc;
+        }
+
+        .preview-sess-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            margin-top: 6px;
+        }
+
+        .preview-sess-cell {
+            background: rgba(20, 184, 166, 0.08);
+            border: 1px solid rgba(45, 212, 191, 0.2);
+            border-radius: 8px;
+            padding: 6px 4px;
+            text-align: center;
+        }
+
+        .preview-sess-cell .s-ov {
+            display: block;
+            font-size: 9px;
+            font-weight: 700;
+            color: var(--text-muted);
+        }
+
+        .preview-sess-cell .s-val {
+            display: block;
+            font-size: 13px;
+            font-weight: 800;
+            color: var(--teal);
+            margin-top: 1px;
+        }
+
+        .preview-bowl-line {
+            font-size: 11.5px;
+            color: #cbd5e1;
+            margin-top: 8px;
+            padding-top: 7px;
+            border-top: 1px dashed rgba(255, 255, 255, 0.08);
+            display: flex;
+            justify-content: space-between;
         }
 
         .match-card-header {
@@ -1077,6 +1192,17 @@
         </section>
     </main>
 
+    <!-- Read-Only Scorecard Preview Modal (No Edit/Delete Actions) -->
+    <div class="modal-overlay" id="previewModal" style="z-index: 9998;">
+        <div class="modal-card preview-sheet">
+            <div class="modal-top">
+                <h3 id="previewTitle">Match Preview</h3>
+                <button type="button" class="modal-close" id="closePreviewBtn">&times;</button>
+            </div>
+            <div id="previewBody"></div>
+        </div>
+    </div>
+
     <!-- Login Modal -->
     <div class="modal-overlay" id="loginModal">
         <div class="modal-card login-card">
@@ -1270,6 +1396,7 @@
 
         const addModal = document.getElementById('addModal');
         const loginModal = document.getElementById('loginModal');
+        const previewModal = document.getElementById('previewModal');
         const customDialogModal = document.getElementById('customDialogModal');
         const matchForm = document.getElementById('matchForm');
         const loginForm = document.getElementById('loginForm');
@@ -1340,6 +1467,11 @@
         window.addEventListener('popstate', () => {
             if (customDialogModal.style.display === 'flex' && activeDialogCancel) {
                 activeDialogCancel();
+                pushAppState('guard');
+                return;
+            }
+            if (previewModal && previewModal.style.display === 'flex') {
+                previewModal.style.display = 'none';
                 pushAppState('guard');
                 return;
             }
@@ -1977,7 +2109,12 @@
                 return;
             }
 
-            const hasValidSess = (val) => val !== null && val !== undefined && val !== '' && !isNaN(Number(val)) && Number(val) > 0;
+            const getSessRuns = (val) => {
+                if (val === null || val === undefined || val === '') return 0;
+                if (typeof val === 'object') return Number(val.runs || 0);
+                return Number(val);
+            };
+            const hasValidSess = (val) => getSessRuns(val) > 0;
 
             matches.forEach(m => {
                 r1 += m.inn1?.runs || 0; r2 += m.inn2?.runs || 0;
@@ -1988,14 +2125,14 @@
                 const overs1 = Number(m.inn1?.overs || 0);
                 const overs2 = Number(m.inn2?.overs || 0);
 
-                if (hasValidSess(m.inn1?.ov6) && (overs1 === 0 || overs1 >= 6)) { ov6_1 += Number(m.inn1.ov6); ov6_1_cnt++; }
-                if (hasValidSess(m.inn2?.ov6) && (overs2 === 0 || overs2 >= 6)) { ov6_2 += Number(m.inn2.ov6); ov6_2_cnt++; }
-                if (hasValidSess(m.inn1?.ov10) && (overs1 === 0 || overs1 >= 10)) { ov10_1 += Number(m.inn1.ov10); ov10_1_cnt++; }
-                if (hasValidSess(m.inn2?.ov10) && (overs2 === 0 || overs2 >= 10)) { ov10_2 += Number(m.inn2.ov10); ov10_2_cnt++; }
-                if (hasValidSess(m.inn1?.ov15) && (overs1 === 0 || overs1 >= 15)) { ov15_1 += Number(m.inn1.ov15); ov15_1_cnt++; }
-                if (hasValidSess(m.inn2?.ov15) && (overs2 === 0 || overs2 >= 15)) { ov15_2 += Number(m.inn2.ov15); ov15_2_cnt++; }
-                if (hasValidSess(m.inn1?.ov20) && (overs1 === 0 || overs1 >= 20)) { ov20_1 += Number(m.inn1.ov20); ov20_1_cnt++; }
-                if (hasValidSess(m.inn2?.ov20) && (overs2 === 0 || overs2 >= 20)) { ov20_2 += Number(m.inn2.ov20); ov20_2_cnt++; }
+                if (hasValidSess(m.inn1?.ov6) && (overs1 === 0 || overs1 >= 6)) { ov6_1 += getSessRuns(m.inn1.ov6); ov6_1_cnt++; }
+                if (hasValidSess(m.inn2?.ov6) && (overs2 === 0 || overs2 >= 6)) { ov6_2 += getSessRuns(m.inn2.ov6); ov6_2_cnt++; }
+                if (hasValidSess(m.inn1?.ov10) && (overs1 === 0 || overs1 >= 10)) { ov10_1 += getSessRuns(m.inn1.ov10); ov10_1_cnt++; }
+                if (hasValidSess(m.inn2?.ov10) && (overs2 === 0 || overs2 >= 10)) { ov10_2 += getSessRuns(m.inn2.ov10); ov10_2_cnt++; }
+                if (hasValidSess(m.inn1?.ov15) && (overs1 === 0 || overs1 >= 15)) { ov15_1 += getSessRuns(m.inn1.ov15); ov15_1_cnt++; }
+                if (hasValidSess(m.inn2?.ov15) && (overs2 === 0 || overs2 >= 15)) { ov15_2 += getSessRuns(m.inn2.ov15); ov15_2_cnt++; }
+                if (hasValidSess(m.inn1?.ov20) && (overs1 === 0 || overs1 >= 20)) { ov20_1 += getSessRuns(m.inn1.ov20); ov20_1_cnt++; }
+                if (hasValidSess(m.inn2?.ov20) && (overs2 === 0 || overs2 >= 20)) { ov20_2 += getSessRuns(m.inn2.ov20); ov20_2_cnt++; }
 
                 if (m.winner && m.winner.includes("Won")) {
                     totalDecided++;
@@ -2027,6 +2164,93 @@
             document.getElementById('win2ndPct').textContent = w2Pct + '%';
         }
 
+        function fmtSessVal(val) {
+            if (val === null || val === undefined || val === '') return '-';
+            if (typeof val === 'object' && val !== null) {
+                const r = (val.runs !== undefined && val.runs !== null && val.runs !== '') ? val.runs : '-';
+                const w = (val.wkts !== undefined && val.wkts !== null && val.wkts !== '') ? `/${val.wkts}` : '';
+                return `${r}${w}`;
+            }
+            const num = Number(val);
+            return isNaN(num) || num <= 0 ? '-' : String(num);
+        }
+
+        function hasAnySess(inn) {
+            if (!inn) return false;
+            return ['ov6', 'ov10', 'ov15', 'ov20'].some(k => fmtSessVal(inn[k]) !== '-');
+        }
+
+        if (document.getElementById('closePreviewBtn')) {
+            document.getElementById('closePreviewBtn').addEventListener('click', () => {
+                previewModal.style.display = 'none';
+            });
+        }
+        if (previewModal) {
+            previewModal.addEventListener('click', (e) => {
+                if (e.target === previewModal) previewModal.style.display = 'none';
+            });
+        }
+
+        window.openMatchPreview = (id) => {
+            const m = allMatches.find(x => x.id === id);
+            if (!m || !previewModal) return;
+
+            document.getElementById('previewTitle').textContent = `${m.team1 || 'Team 1'} vs ${m.team2 || 'Team 2'}`;
+
+            const buildSessGrid = (inn) => {
+                const keys = [
+                    ['ov6', '6 OV'],
+                    ['ov10', '10 OV'],
+                    ['ov15', '15 OV'],
+                    ['ov20', '20 OV']
+                ];
+                return `<div class="preview-sess-grid">${keys.map(([k, lbl]) => `
+                    <div class="preview-sess-cell">
+                        <span class="s-ov">${lbl}</span>
+                        <span class="s-val">${fmtSessVal(inn?.[k])}</span>
+                    </div>
+                `).join('')}</div>`;
+            };
+
+            document.getElementById('previewBody').innerHTML = `
+                <div class="preview-meta-grid">
+                    <div class="preview-meta-pill"><span>League / Series</span><span>${m.leagueName || '-'}</span></div>
+                    <div class="preview-meta-pill"><span>Match & Format</span><span>#${m.matchNo || '-'} • ${m.format || 'T20'}</span></div>
+                    <div class="preview-meta-pill"><span>Venue</span><span>${m.venue || '-'}</span></div>
+                    <div class="preview-meta-pill"><span>Pitch No.</span><span>${m.pitchNo || '-'}</span></div>
+                </div>
+
+                <div class="preview-inn-box">
+                    <div class="preview-inn-top">
+                        <span class="preview-inn-title">1st Innings</span>
+                        <span class="preview-inn-score">${m.inn1?.runs ?? 0}/${m.inn1?.wkts ?? 0} (${m.inn1?.overs ?? 0} ov)</span>
+                    </div>
+                    ${buildSessGrid(m.inn1)}
+                    <div class="preview-bowl-line">
+                        <span>Pacers Wkts: <strong>${m.inn1?.pacers ?? 0}</strong></span>
+                        <span>Spinners Wkts: <strong>${m.inn1?.spinners ?? 0}</strong></span>
+                    </div>
+                </div>
+
+                <div class="preview-inn-box">
+                    <div class="preview-inn-top">
+                        <span class="preview-inn-title">2nd Innings</span>
+                        <span class="preview-inn-score">${m.inn2?.runs ?? 0}/${m.inn2?.wkts ?? 0} (${m.inn2?.overs ?? 0} ov)</span>
+                    </div>
+                    ${buildSessGrid(m.inn2)}
+                    <div class="preview-bowl-line">
+                        <span>Pacers Wkts: <strong>${m.inn2?.pacers ?? 0}</strong></span>
+                        <span>Spinners Wkts: <strong>${m.inn2?.spinners ?? 0}</strong></span>
+                    </div>
+                </div>
+
+                <div class="match-footer" style="margin-top: 12px; padding-top: 10px;">🏆 ${m.winner || 'Result Decided'}</div>
+            `;
+
+            previewModal.style.display = 'flex';
+            pushAppState('previewModal');
+        };
+
         function renderList(matches) {
             const c = document.getElementById('matchList');
             if (matches.length === 0) {
@@ -2035,13 +2259,13 @@
             }
 
             c.innerHTML = matches.map(m => {
-                const hasS1 = (m.inn1?.ov6 || m.inn1?.ov10 || m.inn1?.ov15 || m.inn1?.ov20);
-                const hasS2 = (m.inn2?.ov6 || m.inn2?.ov10 || m.inn2?.ov15 || m.inn2?.ov20);
-                const s1 = hasS1 ? `<div>1st Sess: 6o:${m.inn1?.ov6 || '-'} | 10o:${m.inn1?.ov10 || '-'} | 15o:${m.inn1?.ov15 || '-'} | 20o:${m.inn1?.ov20 || '-'}</div>` : '';
-                const s2 = hasS2 ? `<div>2nd Sess: 6o:${m.inn2?.ov6 || '-'} | 10o:${m.inn2?.ov10 || '-'} | 15o:${m.inn2?.ov15 || '-'} | 20o:${m.inn2?.ov20 || '-'}</div>` : '';
+                const hasS1 = hasAnySess(m.inn1);
+                const hasS2 = hasAnySess(m.inn2);
+                const s1 = hasS1 ? `<div>1st Sess: 6o:${fmtSessVal(m.inn1?.ov6)} | 10o:${fmtSessVal(m.inn1?.ov10)} | 15o:${fmtSessVal(m.inn1?.ov15)} | 20o:${fmtSessVal(m.inn1?.ov20)}</div>` : '';
+                const s2 = hasS2 ? `<div>2nd Sess: 6o:${fmtSessVal(m.inn2?.ov6)} | 10o:${fmtSessVal(m.inn2?.ov10)} | 15o:${fmtSessVal(m.inn2?.ov15)} | 20o:${fmtSessVal(m.inn2?.ov20)}</div>` : '';
                 const sessionRow = (s1 || s2) ? `<div class="match-sessions">${s1}${s2}</div>` : '';
                 return `
-                <div class="match-card">
+                <div class="match-card" onclick="openMatchPreview('${m.id}')">
                     <div class="match-card-header">
                         <span><strong>${m.team1 || 'Team 1'} vs ${m.team2 || 'Team 2'}</strong></span>
                         <span class="match-badge">#${m.matchNo || '-'}</span>
@@ -2051,14 +2275,14 @@
                         <span>${m.venue} (${m.pitchNo || 'Pitch'})</span>
                     </div>
                     <div class="match-scores">
-                        <div>1st: ${m.inn1?.runs}/${m.inn1?.wkts} (${m.inn1?.overs} ov)</div>
-                        <div>2nd: ${m.inn2?.runs}/${m.inn2?.wkts} (${m.inn2?.overs} ov)</div>
+                        <div>1st: ${m.inn1?.runs ?? 0}/${m.inn1?.wkts ?? 0} (${m.inn1?.overs ?? 0} ov)</div>
+                        <div>2nd: ${m.inn2?.runs ?? 0}/${m.inn2?.wkts ?? 0} (${m.inn2?.overs ?? 0} ov)</div>
                     </div>
                     ${sessionRow}
                     <div class="match-footer">🏆 ${m.winner || 'Result Decided'}</div>
-                    <div class="admin-actions" style="display: ${isAdmin ? 'flex' : 'none'};">
-                        <button class="btn-edit" onclick="editMatch('${m.id}')">${editSvg} Edit</button>
-                        <button class="btn-delete" onclick="deleteMatch('${m.id}')">${trashSvg} Delete</button>
+                    <div class="admin-actions" style="display: ${isAdmin ? 'flex' : 'none'};" onclick="event.stopPropagation()">
+                        <button class="btn-edit" onclick="event.stopPropagation(); editMatch('${m.id}')">${editSvg} Edit</button>
+                        <button class="btn-delete" onclick="event.stopPropagation(); deleteMatch('${m.id}')">${trashSvg} Delete</button>
                     </div>
                 </div>
             `;
