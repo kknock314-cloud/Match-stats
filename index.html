@@ -667,9 +667,37 @@
         .match-card-sub {
             display: flex;
             justify-content: space-between;
+            align-items: center;
+            gap: 8px;
             font-size: 11px;
             color: var(--text-muted);
             margin-bottom: 9px;
+        }
+
+        .pitch-unassigned-tag {
+            display: inline-flex;
+            align-items: center;
+            padding: 1px 6px;
+            border-radius: 5px;
+            font-size: 9.5px;
+            font-weight: 700;
+            color: #94a3b8;
+            background: rgba(148, 163, 184, 0.12);
+            border: 1px dashed rgba(148, 163, 184, 0.28);
+            letter-spacing: 0.2px;
+        }
+
+        .pitch-track-tag {
+            display: inline-flex;
+            align-items: center;
+            padding: 1px 6px;
+            border-radius: 5px;
+            font-size: 9.5px;
+            font-weight: 700;
+            color: #93c5fd;
+            background: rgba(59, 130, 246, 0.15);
+            border: 1px solid rgba(59, 130, 246, 0.32);
+            letter-spacing: 0.2px;
         }
 
         .match-scores {
@@ -1120,13 +1148,23 @@
                 </div>
             </div>
 
-            <div class="form-group full-width autocomplete-container" style="margin-top: 10px;">
-                <label>🔢 Pitch No.</label>
-                <div class="input-wrapper has-arrow" id="wrapFilterPitch">
-                    <input type="text" id="filterPitch" placeholder="All Pitches..." autocomplete="off">
-                    <button type="button" class="btn-field-clear" data-clear="filterPitch" aria-label="Clear pitch">&times;</button>
+            <div class="row-2">
+                <div class="form-group autocomplete-container">
+                    <label>🔢 Pitch No.</label>
+                    <div class="input-wrapper has-arrow" id="wrapFilterPitch">
+                        <input type="text" id="filterPitch" placeholder="All Pitches..." autocomplete="off">
+                        <button type="button" class="btn-field-clear" data-clear="filterPitch" aria-label="Clear pitch">&times;</button>
+                    </div>
+                    <ul class="autocomplete-list" id="filterPitchList"></ul>
                 </div>
-                <ul class="autocomplete-list" id="filterPitchList"></ul>
+                <div class="form-group autocomplete-container">
+                    <label>🎛️ Same-Pitch Playlist</label>
+                    <div class="input-wrapper has-arrow" id="wrapFilterTrack">
+                        <input type="text" id="filterTrack" placeholder="All Playlists..." autocomplete="off">
+                        <button type="button" class="btn-field-clear" data-clear="filterTrack" aria-label="Clear playlist">&times;</button>
+                    </div>
+                    <ul class="autocomplete-list" id="filterTrackList"></ul>
+                </div>
             </div>
         </section>
 
@@ -1365,10 +1403,24 @@
                             </div>
                         </div>
                         <div class="input-wrapper has-arrow">
-                            <input type="text" id="pitchNo" placeholder="Pitch 4" autocomplete="off">
+                            <input type="text" id="pitchNo" placeholder="Pitch 4 (optional)" autocomplete="off">
                         </div>
                         <ul class="autocomplete-list" id="pitchNoList"></ul>
                     </div>
+                </div>
+
+                <div class="form-group full-width autocomplete-container" style="margin-top: 10px;">
+                    <div class="label-row">
+                        <label>🎛️ Same-Pitch Playlist / Strip (When Pitch # Not Given)</label>
+                        <div class="field-actions admin-only" style="display:none;">
+                            <button type="button" class="btn-label edit-action" data-target="pitchTrack" data-type="pitchTrack">Edit</button>
+                            <button type="button" class="btn-label del-action" data-target="pitchTrack" data-type="pitchTrack">Delete</button>
+                        </div>
+                    </div>
+                    <div class="input-wrapper has-arrow">
+                        <input type="text" id="pitchTrack" placeholder="e.g. Dubai Strip A (Dec 5-6)..." autocomplete="off">
+                    </div>
+                    <ul class="autocomplete-list" id="pitchTrackList"></ul>
                 </div>
 
                 <div class="form-group full-width" style="margin-top: 10px;">
@@ -1491,7 +1543,7 @@
 
         // Sync inline single-line clear 'X' buttons with input values
         function syncClearButtons() {
-            ['searchInput', 'filterLeague', 'filterTeam', 'filterVenue', 'filterPitch'].forEach(id => {
+            ['searchInput', 'filterLeague', 'filterTeam', 'filterVenue', 'filterPitch', 'filterTrack'].forEach(id => {
                 const inp = document.getElementById(id);
                 if (!inp || !inp.parentElement) return;
                 if (inp.value.trim().length > 0) {
@@ -1514,6 +1566,8 @@
                     document.getElementById('filterTeam').value = '';
                     document.getElementById('filterVenue').value = '';
                     document.getElementById('filterPitch').value = '';
+                document.getElementById('filterTrack').value = '';
+                    document.getElementById('filterTrack').value = '';
                 }
                 document.querySelectorAll('.autocomplete-list').forEach(ul => { ul.style.display = 'none'; });
                 syncClearButtons();
@@ -1574,6 +1628,7 @@
                 document.getElementById('filterTeam').value.trim() !== '' ||
                 document.getElementById('filterVenue').value.trim() !== '' ||
                 document.getElementById('filterPitch').value.trim() !== '' ||
+                document.getElementById('filterTrack').value.trim() !== '' ||
                 document.getElementById('filterFormat').value !== 'All'
             );
             if (hasFilter) {
@@ -1582,6 +1637,8 @@
                 document.getElementById('filterTeam').value = '';
                 document.getElementById('filterVenue').value = '';
                 document.getElementById('filterPitch').value = '';
+                document.getElementById('filterTrack').value = '';
+                    document.getElementById('filterTrack').value = '';
                 document.getElementById('filterFormat').value = 'All';
                 syncClearButtons();
                 applyFiltersAndRender();
@@ -1798,8 +1855,12 @@
                 team1: team1Name,
                 team2: team2Name,
                 venue: document.getElementById('venue').value.trim() || 'Unknown Venue',
-                pitchNo: document.getElementById('pitchNo').value.trim() || '-',
+                pitchNo: (() => {
+                    const rawP = document.getElementById('pitchNo').value.trim();
+                    return isUnlistedPitch(rawP) ? '-' : rawP;
+                })(),
                 matchNo: document.getElementById('matchNo').value.trim() || '-',
+                pitchTrack: document.getElementById('pitchTrack')?.value.trim() || '',
                 inn1: {
                     runs: run1,
                     wkts: parseInt(document.getElementById('inn1Wkts').value) || 0,
@@ -1859,7 +1920,7 @@
             document.getElementById('modalTitle').innerText = "Edit Scorecard";
             document.getElementById('saveMatchBtn').innerText = "Update";
 
-            ['leagueType', 'format', 'leagueName', 'team1', 'team2', 'venue', 'pitchNo', 'matchNo'].forEach(k => {
+            ['leagueType', 'format', 'leagueName', 'team1', 'team2', 'venue', 'pitchNo', 'pitchTrack', 'matchNo'].forEach(k => {
                 const el = document.getElementById(k);
                 if (el) {
                     el.value = (m[k] === '-' || m[k] === 'Unknown League' || m[k] === 'Unknown Venue' || m[k] === 'Team 1' || m[k] === 'Team 2') ? '' : (m[k] ?? '');
@@ -1990,6 +2051,7 @@
                     if (fieldType === 'venue') return m.venue === oldVal;
                     if (fieldType === 'team') return m.team1 === oldVal || m.team2 === oldVal;
                     if (fieldType === 'pitchNo') return m.pitchNo === oldVal;
+                    if (fieldType === 'pitchTrack') return m.pitchTrack === oldVal;
                     return false;
                 });
                 for (const m of matchesToUpdate) {
@@ -1997,6 +2059,7 @@
                     if (fieldType === 'leagueName') updatePayload.leagueName = newVal;
                     if (fieldType === 'venue') updatePayload.venue = newVal;
                     if (fieldType === 'pitchNo') updatePayload.pitchNo = newVal;
+                    if (fieldType === 'pitchTrack') updatePayload.pitchTrack = newVal;
                     if (fieldType === 'team') {
                         if (m.team1 === oldVal) updatePayload.team1 = newVal;
                         if (m.team2 === oldVal) updatePayload.team2 = newVal;
@@ -2022,6 +2085,7 @@
                     if (fieldType === 'leagueName') updatePayload.leagueName = '-';
                     if (fieldType === 'venue') updatePayload.venue = '-';
                     if (fieldType === 'pitchNo') updatePayload.pitchNo = '-';
+                    if (fieldType === 'pitchTrack') updatePayload.pitchTrack = '';
                     if (fieldType === 'team') {
                         if (m.team1 === val) updatePayload.team1 = '-';
                         if (m.team2 === val) updatePayload.team2 = '-';
@@ -2088,12 +2152,29 @@
                             document.getElementById('filterTeam').value = '';
                             document.getElementById('filterVenue').value = '';
                             document.getElementById('filterPitch').value = '';
+                document.getElementById('filterTrack').value = '';
+                    document.getElementById('filterTrack').value = '';
                         }
                         syncClearButtons();
                         list.style.display = 'none';
                         applyFiltersAndRender();
                     });
                     list.appendChild(liAll);
+
+                    if (inputId === 'filterPitch') {
+                        const liNoPitch = document.createElement('li');
+                        liNoPitch.textContent = "Unlisted / No Pitch #";
+                        liNoPitch.style.color = "#fbbf24";
+                        liNoPitch.style.fontWeight = "600";
+                        liNoPitch.addEventListener('mousedown', (e) => {
+                            e.preventDefault();
+                            input.value = 'No Pitch #';
+                            syncClearButtons();
+                            list.style.display = 'none';
+                            applyFiltersAndRender();
+                        });
+                        list.appendChild(liNoPitch);
+                    }
                 }
 
                 if (suggestions.length === 0 && queryVal && !isFilter) {
@@ -2111,6 +2192,8 @@
                             document.getElementById('filterTeam').value = '';
                             document.getElementById('filterVenue').value = '';
                             document.getElementById('filterPitch').value = '';
+                document.getElementById('filterTrack').value = '';
+                    document.getElementById('filterTrack').value = '';
                         }
                         syncClearButtons();
                         list.style.display = 'none';
@@ -2149,10 +2232,12 @@
         setupSmartDropdown('team1', 'team1List', m => [m.team1, m.team2], false, true);
         setupSmartDropdown('team2', 'team2List', m => [m.team1, m.team2], false, true);
 
+        setupSmartDropdown('pitchTrack', 'pitchTrackList', m => m.pitchTrack, false, true);
         setupSmartDropdown('filterLeague', 'filterLeagueList', m => m.leagueName, true);
         setupSmartDropdown('filterVenue', 'filterVenueList', m => m.venue, true);
         setupSmartDropdown('filterTeam', 'filterTeamList', m => [m.team1, m.team2], true);
         setupSmartDropdown('filterPitch', 'filterPitchList', m => m.pitchNo, true);
+        setupSmartDropdown('filterTrack', 'filterTrackList', m => m.pitchTrack, true);
 
         function applyFiltersAndRender() {
             const s = searchInput.value.toLowerCase().trim();
@@ -2162,17 +2247,23 @@
             const v = document.getElementById('filterVenue').value.toLowerCase().trim();
             const f = filterFormat.value;
             const p = document.getElementById('filterPitch').value.toLowerCase().trim();
+            const trk = (document.getElementById('filterTrack')?.value || '').toLowerCase().trim();
             const t = document.getElementById('filterTeam').value.toLowerCase().trim();
 
             const filtered = allMatches.filter(m => {
-                const matchStr = (`${m.leagueName || ''} ${m.venue || ''} Match ${m.matchNo || ''} ${m.team1 || ''} ${m.team2 || ''}`).toLowerCase();
+                const matchStr = (`${m.leagueName || ''} ${m.venue || ''} ${m.pitchTrack || ''} Match ${m.matchNo || ''} ${m.team1 || ''} ${m.team2 || ''}`).toLowerCase();
                 const matchesSearch = searchTerms.length === 0 || searchTerms.some(term => matchStr.includes(term));
                 const matchesLeague = (l === '' || String(m.leagueName || '').toLowerCase().includes(l));
                 const matchesVenue = (v === '' || String(m.venue || '').toLowerCase().includes(v));
                 const matchesFormat = (f === 'All' || m.format === f);
-                const matchesPitch = (p === '' || String(m.pitchNo || '').toLowerCase() === p);
+                const isUnlistedPitch = (val) => {
+                    const clean = String(val ?? '').trim().toLowerCase();
+                    return clean === '' || clean === '-' || clean === 'pitch' || clean === 'n/a' || clean === 'na' || clean === 'none' || clean === 'no pitch #';
+                };
+                const matchesPitch = (p === '' || (p === 'no pitch #' ? isUnlistedPitch(m.pitchNo) : String(m.pitchNo || '').toLowerCase() === p));
+                const matchesTrack = (trk === '' || String(m.pitchTrack || '').toLowerCase().includes(trk));
                 const matchesTeam = (t === '' || String(m.team1 || '').toLowerCase().includes(t) || String(m.team2 || '').toLowerCase().includes(t));
-                return matchesSearch && matchesLeague && matchesVenue && matchesFormat && matchesPitch && matchesTeam;
+                return matchesSearch && matchesLeague && matchesVenue && matchesFormat && matchesPitch && matchesTrack && matchesTeam;
             });
 
             filtered.sort((a, b) => {
@@ -2298,7 +2389,12 @@
             document.getElementById('win2ndPct').textContent = w2Pct + '%';
         }
 
-        function fmtSessVal(val) {
+                function isUnlistedPitch(val) {
+            const clean = String(val ?? '').trim().toLowerCase();
+            return clean === '' || clean === '-' || clean === 'pitch' || clean === 'n/a' || clean === 'na' || clean === 'none' || clean === 'no pitch #';
+        }
+
+function fmtSessVal(val) {
             if (val === null || val === undefined || val === '') return '-';
             if (typeof val === 'object' && val !== null) {
                 const r = (val.runs !== undefined && val.runs !== null && val.runs !== '') ? val.runs : '-';
@@ -2360,7 +2456,7 @@
                     <div class="preview-meta-pill"><span>League / Series</span><span>${m.leagueName || '-'}</span></div>
                     <div class="preview-meta-pill"><span>Match & Format</span><span>#${m.matchNo || '-'} • ${m.format || 'T20'}</span></div>
                     <div class="preview-meta-pill"><span>Venue</span><span>${m.venue || '-'}</span></div>
-                    <div class="preview-meta-pill"><span>Pitch No.</span><span>${m.pitchNo || '-'}</span></div>
+                    <div class="preview-meta-pill"><span>Pitch / Playlist</span><span>${m.pitchTrack ? `🎛️ ${m.pitchTrack}` : (isUnlistedPitch(m.pitchNo) ? 'No Pitch #' : m.pitchNo)}</span></div>
                 </div>
 
                 <div class="preview-inn-box">
@@ -2423,7 +2519,7 @@
                     </div>
                     <div class="match-card-sub">
                         <span>${m.leagueName}</span>
-                        <span>${m.venue} (${m.pitchNo || 'Pitch'})</span>
+                        <span>${m.venue} ${m.pitchTrack ? `<span class="pitch-track-tag">🎛️ ${m.pitchTrack}</span>` : (isUnlistedPitch(m.pitchNo) ? '<span class="pitch-unassigned-tag">No Pitch #</span>' : `(${m.pitchNo})`)}</span>
                     </div>
                     <div class="match-scores">
                         <div>1st: ${m.inn1?.runs ?? 0}/${m.inn1?.wkts ?? 0} (${m.inn1?.overs ?? 0} ov)</div>
