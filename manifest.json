@@ -4,8 +4,8 @@
   "description": "Cricket Match Stats & Averages",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#121212",
-  "theme_color": "#121212",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b0f17",
   "icons": [
     {
       "src": "icon-192.png",
