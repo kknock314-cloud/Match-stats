@@ -22,6 +22,7 @@
             --purple: #a855f7;
             --danger: #ef4444;
             --green: #10b981;
+            --teal: #14b8a6;
         }
 
         * {
@@ -30,6 +31,11 @@
             padding: 0;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
             -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            overscroll-behavior-x: none;
+            touch-action: pan-y;
         }
 
         body {
@@ -149,6 +155,24 @@
             margin-top: 8px;
         }
 
+        .row-4 {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            margin-top: 8px;
+        }
+
+        .row-4 label {
+            font-size: 10px;
+            letter-spacing: 0.2px;
+        }
+
+        .row-4 input {
+            padding: 9px 8px;
+            font-size: 13px;
+            text-align: center;
+        }
+
         .stats-grid {
             display: grid;
             grid-template-columns: 1fr 1fr;
@@ -183,6 +207,7 @@
         .orange-txt { color: var(--orange); }
         .purple-txt { color: var(--purple); }
         .green-txt { color: var(--green); }
+        .teal-txt { color: var(--teal); }
 
         .btn-primary {
             width: 100%;
@@ -267,6 +292,16 @@
             display: flex;
             justify-content: space-between;
             font-size: 13px;
+            font-weight: 600;
+        }
+
+        .match-sessions {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            font-size: 11px;
+            color: var(--teal);
+            margin-top: 6px;
             font-weight: 600;
         }
 
@@ -689,6 +724,18 @@
             <div class="stat-box"><span class="label">AVG 1ST INNS SCORE</span><span class="value main-color-txt" id="avg1stScore">0</span></div>
             <div class="stat-box"><span class="label">AVG 2ND INNS SCORE</span><span class="value cyan-txt" id="avg2ndScore">0</span></div>
 
+            <div class="stat-box"><span class="label">AVG 1ST 6 OV (SESSION)</span><span class="value teal-txt" id="avg1stOv6">0</span></div>
+            <div class="stat-box"><span class="label">AVG 2ND 6 OV (SESSION)</span><span class="value teal-txt" id="avg2ndOv6">0</span></div>
+
+            <div class="stat-box"><span class="label">AVG 1ST 10 OV (SESSION)</span><span class="value teal-txt" id="avg1stOv10">0</span></div>
+            <div class="stat-box"><span class="label">AVG 2ND 10 OV (SESSION)</span><span class="value teal-txt" id="avg2ndOv10">0</span></div>
+
+            <div class="stat-box"><span class="label">AVG 1ST 15 OV (SESSION)</span><span class="value teal-txt" id="avg1stOv15">0</span></div>
+            <div class="stat-box"><span class="label">AVG 2ND 15 OV (SESSION)</span><span class="value teal-txt" id="avg2ndOv15">0</span></div>
+
+            <div class="stat-box"><span class="label">AVG 1ST 20 OV (SESSION)</span><span class="value teal-txt" id="avg1stOv20">0</span></div>
+            <div class="stat-box"><span class="label">AVG 2ND 20 OV (SESSION)</span><span class="value teal-txt" id="avg2ndOv20">0</span></div>
+
             <div class="stat-box"><span class="label">AVG 1ST INNS WKTS</span><span class="value orange-txt" id="avg1stWkts">0</span></div>
             <div class="stat-box"><span class="label">AVG 2ND INNS WKTS</span><span class="value orange-txt" id="avg2ndWkts">0</span></div>
 
@@ -828,6 +875,12 @@
                     <div class="form-group"><label>Wickets</label><input type="number" id="inn1Wkts" min="0" max="10"></div>
                     <div class="form-group"><label>Overs</label><input type="number" step="0.1" id="inn1Overs"></div>
                 </div>
+                <div class="row-4">
+                    <div class="form-group"><label>6 Ov</label><input type="number" id="inn1Ov6" placeholder="52"></div>
+                    <div class="form-group"><label>10 Ov</label><input type="number" id="inn1Ov10" placeholder="85"></div>
+                    <div class="form-group"><label>15 Ov</label><input type="number" id="inn1Ov15" placeholder="125"></div>
+                    <div class="form-group"><label>20 Ov</label><input type="number" id="inn1Ov20" placeholder="175"></div>
+                </div>
                 <div class="row-2">
                     <div class="form-group"><label>Pacers Wkts</label><input type="number" id="inn1Pacers" min="0" max="10"></div>
                     <div class="form-group"><label>Spinners Wkts</label><input type="number" id="inn1Spinners" min="0" max="10"></div>
@@ -838,6 +891,12 @@
                     <div class="form-group"><label>Runs</label><input type="number" id="inn2Runs"></div>
                     <div class="form-group"><label>Wickets</label><input type="number" id="inn2Wkts" min="0" max="10"></div>
                     <div class="form-group"><label>Overs</label><input type="number" step="0.1" id="inn2Overs"></div>
+                </div>
+                <div class="row-4">
+                    <div class="form-group"><label>6 Ov</label><input type="number" id="inn2Ov6" placeholder="48"></div>
+                    <div class="form-group"><label>10 Ov</label><input type="number" id="inn2Ov10" placeholder="80"></div>
+                    <div class="form-group"><label>15 Ov</label><input type="number" id="inn2Ov15" placeholder="118"></div>
+                    <div class="form-group"><label>20 Ov</label><input type="number" id="inn2Ov20" placeholder="168"></div>
                 </div>
                 <div class="row-2">
                     <div class="form-group"><label>Pacers Wkts</label><input type="number" id="inn2Pacers" min="0" max="10"></div>
@@ -890,6 +949,7 @@
 
         const addModal = document.getElementById('addModal');
         const loginModal = document.getElementById('loginModal');
+        const customDialogModal = document.getElementById('customDialogModal');
         const matchForm = document.getElementById('matchForm');
         const loginForm = document.getElementById('loginForm');
         const authBtn = document.getElementById('authBtn');
@@ -909,9 +969,81 @@
             toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
         }
 
+        // Android Gesture Navigation Back-Button Guard
+        let lastBackTime = 0;
+        let activeDialogCancel = null;
+
+        function pushAppState(tag) {
+            try {
+                history.pushState({ pitchStats: tag, ts: Date.now() }, '');
+            } catch (e) {}
+        }
+
+        try {
+            history.replaceState({ pitchStats: 'base' }, '');
+            pushAppState('guard');
+        } catch (e) {}
+
+        window.addEventListener('popstate', () => {
+            if (customDialogModal.style.display === 'flex' && activeDialogCancel) {
+                activeDialogCancel();
+                pushAppState('guard');
+                return;
+            }
+            if (addModal.style.display === 'flex') {
+                addModal.style.display = 'none';
+                pushAppState('guard');
+                return;
+            }
+            if (loginModal.style.display === 'flex') {
+                loginModal.style.display = 'none';
+                pushAppState('guard');
+                return;
+            }
+            let closedDropdown = false;
+            document.querySelectorAll('.autocomplete-list').forEach(ul => {
+                if (ul.style.display === 'block') {
+                    ul.style.display = 'none';
+                    closedDropdown = true;
+                }
+            });
+            if (closedDropdown) {
+                pushAppState('guard');
+                return;
+            }
+            const hasFilter = (
+                document.getElementById('searchInput').value.trim() !== '' ||
+                document.getElementById('filterLeague').value.trim() !== '' ||
+                document.getElementById('filterTeam').value.trim() !== '' ||
+                document.getElementById('filterVenue').value.trim() !== '' ||
+                document.getElementById('filterPitch').value.trim() !== '' ||
+                document.getElementById('filterFormat').value !== 'All'
+            );
+            if (hasFilter) {
+                document.getElementById('searchInput').value = '';
+                document.getElementById('filterLeague').value = '';
+                document.getElementById('filterTeam').value = '';
+                document.getElementById('filterVenue').value = '';
+                document.getElementById('filterPitch').value = '';
+                document.getElementById('filterFormat').value = 'All';
+                applyFiltersAndRender();
+                showToast("Filters cleared");
+                pushAppState('guard');
+                return;
+            }
+            const now = Date.now();
+            if (now - lastBackTime < 2000) {
+                history.back();
+            } else {
+                lastBackTime = now;
+                showToast("Swipe back again to exit");
+                pushAppState('guard');
+            }
+        });
+
         function showModernDialog({ title, desc, confirmText = 'Confirm', cancelText = 'Cancel', type = 'danger', showInput = false, defaultValue = '' }) {
             return new Promise((resolve) => {
-                const overlay = document.getElementById('customDialogModal');
+                const overlay = customDialogModal;
                 const iconWrap = document.getElementById('dialogIconWrap');
                 const titleEl = document.getElementById('dialogTitle');
                 const descEl = document.getElementById('dialogDesc');
@@ -936,6 +1068,7 @@
                 }
 
                 overlay.style.display = 'flex';
+                pushAppState('dialog');
                 if (showInput) {
                     setTimeout(() => { inputEl.focus(); inputEl.select(); }, 50);
                 }
@@ -946,9 +1079,11 @@
                     confirmBtn.onclick = null;
                     overlay.onclick = null;
                     inputEl.onkeydown = null;
+                    activeDialogCancel = null;
                     resolve(result);
                 };
 
+                activeDialogCancel = () => cleanup(showInput ? null : false);
                 cancelBtn.onclick = () => cleanup(showInput ? null : false);
                 confirmBtn.onclick = () => cleanup(showInput ? inputEl.value : true);
                 overlay.onclick = (e) => { if (e.target === overlay) cleanup(showInput ? null : false); };
@@ -1013,6 +1148,7 @@
             } else {
                 document.getElementById('loginError').innerText = "";
                 loginModal.style.display = 'flex';
+                pushAppState('login');
             }
         });
 
@@ -1060,6 +1196,7 @@
             document.getElementById('modalTitle').innerText = "Add Match Scorecard";
             document.getElementById('saveMatchBtn').innerText = "Save Scorecard";
             addModal.style.display = 'flex';
+            pushAppState('addModal');
         });
 
         document.getElementById('closeModalBtn').addEventListener('click', () => {
@@ -1100,6 +1237,10 @@
                     runs: run1,
                     wkts: parseInt(document.getElementById('inn1Wkts').value) || 0,
                     overs: parseFloat(document.getElementById('inn1Overs').value) || 0,
+                    ov6: parseInt(document.getElementById('inn1Ov6').value) || 0,
+                    ov10: parseInt(document.getElementById('inn1Ov10').value) || 0,
+                    ov15: parseInt(document.getElementById('inn1Ov15').value) || 0,
+                    ov20: parseInt(document.getElementById('inn1Ov20').value) || 0,
                     pacers: parseInt(document.getElementById('inn1Pacers').value) || 0,
                     spinners: parseInt(document.getElementById('inn1Spinners').value) || 0
                 },
@@ -1107,6 +1248,10 @@
                     runs: run2,
                     wkts: parseInt(document.getElementById('inn2Wkts').value) || 0,
                     overs: parseFloat(document.getElementById('inn2Overs').value) || 0,
+                    ov6: parseInt(document.getElementById('inn2Ov6').value) || 0,
+                    ov10: parseInt(document.getElementById('inn2Ov10').value) || 0,
+                    ov15: parseInt(document.getElementById('inn2Ov15').value) || 0,
+                    ov20: parseInt(document.getElementById('inn2Ov20').value) || 0,
                     pacers: parseInt(document.getElementById('inn2Pacers').value) || 0,
                     spinners: parseInt(document.getElementById('inn2Spinners').value) || 0
                 },
@@ -1146,11 +1291,13 @@
                 }
             });
 
-            ['Runs', 'Wkts', 'Overs', 'Pacers', 'Spinners'].forEach(k => {
-                document.getElementById('inn1' + k).value = m.inn1?.[k.toLowerCase()] ?? '';
-                document.getElementById('inn2' + k).value = m.inn2?.[k.toLowerCase()] ?? '';
+            ['Runs', 'Wkts', 'Overs', 'Ov6', 'Ov10', 'Ov15', 'Ov20', 'Pacers', 'Spinners'].forEach(k => {
+                const keyLow = k.toLowerCase();
+                document.getElementById('inn1' + k).value = (m.inn1?.[keyLow] && m.inn1[keyLow] !== 0) ? m.inn1[keyLow] : (m.inn1?.[keyLow] === 0 && (k === 'Wkts' || k === 'Pacers' || k === 'Spinners') ? 0 : '');
+                document.getElementById('inn2' + k).value = (m.inn2?.[keyLow] && m.inn2[keyLow] !== 0) ? m.inn2[keyLow] : (m.inn2?.[keyLow] === 0 && (k === 'Wkts' || k === 'Pacers' || k === 'Spinners') ? 0 : '');
             });
             addModal.style.display = 'flex';
+            pushAppState('editModal');
         };
 
         window.deleteMatch = async (id) => {
@@ -1292,6 +1439,17 @@
                     if (selectedLeague) {
                         sourceMatches = allMatches.filter(m => String(m.leagueName || '').trim().toLowerCase() === selectedLeague);
                     }
+                } else if (isFilter && inputId !== 'filterLeague') {
+                    const selectedFilterLeague = (document.getElementById('filterLeague')?.value || '').trim().toLowerCase();
+                    if (selectedFilterLeague) {
+                        sourceMatches = sourceMatches.filter(m => String(m.leagueName || '').trim().toLowerCase().includes(selectedFilterLeague));
+                    }
+                    if (inputId === 'filterPitch') {
+                        const selectedFilterVenue = (document.getElementById('filterVenue')?.value || '').trim().toLowerCase();
+                        if (selectedFilterVenue) {
+                            sourceMatches = sourceMatches.filter(m => String(m.venue || '').trim().toLowerCase().includes(selectedFilterVenue));
+                        }
+                    }
                 }
 
                 let suggestions = [...new Set(sourceMatches.map(dataExtractor).flat().filter(item =>
@@ -1315,6 +1473,11 @@
                     liAll.addEventListener('mousedown', (e) => {
                         e.preventDefault();
                         input.value = '';
+                        if (inputId === 'filterLeague') {
+                            document.getElementById('filterTeam').value = '';
+                            document.getElementById('filterVenue').value = '';
+                            document.getElementById('filterPitch').value = '';
+                        }
                         list.style.display = 'none';
                         applyFiltersAndRender();
                     });
@@ -1332,6 +1495,11 @@
                     li.addEventListener('mousedown', (e) => {
                         e.preventDefault();
                         input.value = item;
+                        if (inputId === 'filterLeague') {
+                            document.getElementById('filterTeam').value = '';
+                            document.getElementById('filterVenue').value = '';
+                            document.getElementById('filterPitch').value = '';
+                        }
                         list.style.display = 'none';
                         if (isFilter) applyFiltersAndRender();
                     });
@@ -1397,10 +1565,14 @@
         function updateStats(matches) {
             let t = matches.length;
             let r1 = 0, r2 = 0, w1 = 0, w2 = 0, p1 = 0, s1 = 0, p2 = 0, s2 = 0;
+            let ov6_1 = 0, ov6_1_cnt = 0, ov6_2 = 0, ov6_2_cnt = 0;
+            let ov10_1 = 0, ov10_1_cnt = 0, ov10_2 = 0, ov10_2_cnt = 0;
+            let ov15_1 = 0, ov15_1_cnt = 0, ov15_2 = 0, ov15_2_cnt = 0;
+            let ov20_1 = 0, ov20_1_cnt = 0, ov20_2 = 0, ov20_2_cnt = 0;
             let win1st = 0, win2nd = 0, totalDecided = 0;
 
             if (t === 0) {
-                ['avg1stScore', 'avg2ndScore', 'avg1stWkts', 'avg2ndWkts', 'avg1stPacers', 'avg1stSpinners', 'avg2ndPacers', 'avg2ndSpinners'].forEach(id => {
+                ['avg1stScore', 'avg2ndScore', 'avg1stOv6', 'avg2ndOv6', 'avg1stOv10', 'avg2ndOv10', 'avg1stOv15', 'avg2ndOv15', 'avg1stOv20', 'avg2ndOv20', 'avg1stWkts', 'avg2ndWkts', 'avg1stPacers', 'avg1stSpinners', 'avg2ndPacers', 'avg2ndSpinners'].forEach(id => {
                     document.getElementById(id).textContent = '0';
                 });
                 document.getElementById('win1stPct').textContent = '0%';
@@ -1414,6 +1586,15 @@
                 p1 += (m.inn1?.pacers || 0); s1 += (m.inn1?.spinners || 0);
                 p2 += (m.inn2?.pacers || 0); s2 += (m.inn2?.spinners || 0);
 
+                if (m.inn1?.ov6 > 0) { ov6_1 += m.inn1.ov6; ov6_1_cnt++; }
+                if (m.inn2?.ov6 > 0) { ov6_2 += m.inn2.ov6; ov6_2_cnt++; }
+                if (m.inn1?.ov10 > 0) { ov10_1 += m.inn1.ov10; ov10_1_cnt++; }
+                if (m.inn2?.ov10 > 0) { ov10_2 += m.inn2.ov10; ov10_2_cnt++; }
+                if (m.inn1?.ov15 > 0) { ov15_1 += m.inn1.ov15; ov15_1_cnt++; }
+                if (m.inn2?.ov15 > 0) { ov15_2 += m.inn2.ov15; ov15_2_cnt++; }
+                if (m.inn1?.ov20 > 0) { ov20_1 += m.inn1.ov20; ov20_1_cnt++; }
+                if (m.inn2?.ov20 > 0) { ov20_2 += m.inn2.ov20; ov20_2_cnt++; }
+
                 if (m.winner && m.winner.includes("Won")) {
                     totalDecided++;
                     if (m.winner.includes("(Chase)")) win2nd++;
@@ -1423,6 +1604,14 @@
 
             document.getElementById('avg1stScore').textContent = Math.round(r1 / t);
             document.getElementById('avg2ndScore').textContent = Math.round(r2 / t);
+            document.getElementById('avg1stOv6').textContent = ov6_1_cnt > 0 ? Math.round(ov6_1 / ov6_1_cnt) : 0;
+            document.getElementById('avg2ndOv6').textContent = ov6_2_cnt > 0 ? Math.round(ov6_2 / ov6_2_cnt) : 0;
+            document.getElementById('avg1stOv10').textContent = ov10_1_cnt > 0 ? Math.round(ov10_1 / ov10_1_cnt) : 0;
+            document.getElementById('avg2ndOv10').textContent = ov10_2_cnt > 0 ? Math.round(ov10_2 / ov10_2_cnt) : 0;
+            document.getElementById('avg1stOv15').textContent = ov15_1_cnt > 0 ? Math.round(ov15_1 / ov15_1_cnt) : 0;
+            document.getElementById('avg2ndOv15').textContent = ov15_2_cnt > 0 ? Math.round(ov15_2 / ov15_2_cnt) : 0;
+            document.getElementById('avg1stOv20').textContent = ov20_1_cnt > 0 ? Math.round(ov20_1 / ov20_1_cnt) : 0;
+            document.getElementById('avg2ndOv20').textContent = ov20_2_cnt > 0 ? Math.round(ov20_2 / ov20_2_cnt) : 0;
             document.getElementById('avg1stWkts').textContent = (w1 / t).toFixed(1);
             document.getElementById('avg2ndWkts').textContent = (w2 / t).toFixed(1);
             document.getElementById('avg1stPacers').textContent = (p1 / t).toFixed(1);
@@ -1443,7 +1632,13 @@
                 return;
             }
 
-            c.innerHTML = matches.map(m => `
+            c.innerHTML = matches.map(m => {
+                const hasS1 = (m.inn1?.ov6 || m.inn1?.ov10 || m.inn1?.ov15 || m.inn1?.ov20);
+                const hasS2 = (m.inn2?.ov6 || m.inn2?.ov10 || m.inn2?.ov15 || m.inn2?.ov20);
+                const s1 = hasS1 ? `<div>1st Sess: 6o:${m.inn1?.ov6 || '-'} | 10o:${m.inn1?.ov10 || '-'} | 15o:${m.inn1?.ov15 || '-'} | 20o:${m.inn1?.ov20 || '-'}</div>` : '';
+                const s2 = hasS2 ? `<div>2nd Sess: 6o:${m.inn2?.ov6 || '-'} | 10o:${m.inn2?.ov10 || '-'} | 15o:${m.inn2?.ov15 || '-'} | 20o:${m.inn2?.ov20 || '-'}</div>` : '';
+                const sessionRow = (s1 || s2) ? `<div class="match-sessions">${s1}${s2}</div>` : '';
+                return `
                 <div class="match-card">
                     <div class="match-card-header">
                         <span><strong>${m.team1 || 'Team 1'} vs ${m.team2 || 'Team 2'}</strong></span>
@@ -1456,13 +1651,15 @@
                         <div>1st: ${m.inn1?.runs}/${m.inn1?.wkts} (${m.inn1?.overs} ov)</div>
                         <div>2nd: ${m.inn2?.runs}/${m.inn2?.wkts} (${m.inn2?.overs} ov)</div>
                     </div>
+                    ${sessionRow}
                     <div class="match-footer">🏆 ${m.winner || 'Result Decided'}</div>
                     <div class="admin-actions" style="display: ${isAdmin ? 'flex' : 'none'};">
                         <button class="btn-edit" onclick="editMatch('${m.id}')">${editSvg} Edit</button>
                         <button class="btn-delete" onclick="deleteMatch('${m.id}')">${trashSvg} Delete</button>
                     </div>
                 </div>
-            `).join('');
+            `;
+            }).join('');
         }
     </script>
 
