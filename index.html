@@ -1552,7 +1552,7 @@
                 </div>
 
                 <div class="stat-pair-card">
-                    <div class="stat-pair-title">6 OV TOTAL WKTS</div>
+                    <div class="stat-pair-title">1–6 OV WKTS</div>
                     <div class="stat-pair-row">
                         <div class="stat-pair-col"><span class="stat-sub">1ST <em id="cnt1stOv6Wkt">(0)</em></span><span class="stat-pair-val orange-txt" id="avg1stOv6Wkt">0</span></div>
                         <div class="stat-pair-divider"></div>
@@ -1560,7 +1560,7 @@
                     </div>
                 </div>
                 <div class="stat-pair-card">
-                    <div class="stat-pair-title">10 OV TOTAL WKTS</div>
+                    <div class="stat-pair-title">7–10 OV WKTS</div>
                     <div class="stat-pair-row">
                         <div class="stat-pair-col"><span class="stat-sub">1ST <em id="cnt1stOv10Wkt">(0)</em></span><span class="stat-pair-val orange-txt" id="avg1stOv10Wkt">0</span></div>
                         <div class="stat-pair-divider"></div>
@@ -1569,7 +1569,7 @@
                 </div>
 
                 <div class="stat-pair-card">
-                    <div class="stat-pair-title">15 OV TOTAL WKTS</div>
+                    <div class="stat-pair-title">11–15 OV WKTS</div>
                     <div class="stat-pair-row">
                         <div class="stat-pair-col"><span class="stat-sub">1ST <em id="cnt1stOv15Wkt">(0)</em></span><span class="stat-pair-val orange-txt" id="avg1stOv15Wkt">0</span></div>
                         <div class="stat-pair-divider"></div>
@@ -1577,7 +1577,7 @@
                     </div>
                 </div>
                 <div class="stat-pair-card">
-                    <div class="stat-pair-title">20 OV TOTAL WKTS</div>
+                    <div class="stat-pair-title">16–20 OV WKTS</div>
                     <div class="stat-pair-row">
                         <div class="stat-pair-col"><span class="stat-sub">1ST <em id="cnt1stOv20Wkt">(0)</em></span><span class="stat-pair-val orange-txt" id="avg1stOv20Wkt">0</span></div>
                         <div class="stat-pair-divider"></div>
@@ -1759,10 +1759,10 @@
                     <div class="form-group"><label>20 Ov</label><input type="number" id="inn1Ov20" placeholder="175"></div>
                 </div>
                 <div class="sess-wkt-row">
-                    <input type="number" id="inn1Ov6Wkt" min="0" max="10" placeholder="6o Wkts">
-                    <input type="number" id="inn1Ov10Wkt" min="0" max="10" placeholder="10o Wkts">
-                    <input type="number" id="inn1Ov15Wkt" min="0" max="10" placeholder="15o Wkts">
-                    <input type="number" id="inn1Ov20Wkt" min="0" max="10" placeholder="20o Wkts">
+                    <input type="number" id="inn1Ov6Wkt" min="0" max="10" placeholder="1-6o Wkt">
+                    <input type="number" id="inn1Ov10Wkt" min="0" max="10" placeholder="7-10o Wkt">
+                    <input type="number" id="inn1Ov15Wkt" min="0" max="10" placeholder="11-15o Wkt">
+                    <input type="number" id="inn1Ov20Wkt" min="0" max="10" placeholder="16-20o Wkt">
                 </div>
                 <div class="row-2">
                     <div class="form-group"><label>Pacers Wkts</label><input type="number" id="inn1Pacers" min="0" max="10"></div>
@@ -1782,10 +1782,10 @@
                     <div class="form-group"><label>20 Ov</label><input type="number" id="inn2Ov20" placeholder="-"></div>
                 </div>
                 <div class="sess-wkt-row">
-                    <input type="number" id="inn2Ov6Wkt" min="0" max="10" placeholder="6o Wkts">
-                    <input type="number" id="inn2Ov10Wkt" min="0" max="10" placeholder="10o Wkts">
-                    <input type="number" id="inn2Ov15Wkt" min="0" max="10" placeholder="15o Wkts">
-                    <input type="number" id="inn2Ov20Wkt" min="0" max="10" placeholder="20o Wkts">
+                    <input type="number" id="inn2Ov6Wkt" min="0" max="10" placeholder="1-6o Wkt">
+                    <input type="number" id="inn2Ov10Wkt" min="0" max="10" placeholder="7-10o Wkt">
+                    <input type="number" id="inn2Ov15Wkt" min="0" max="10" placeholder="11-15o Wkt">
+                    <input type="number" id="inn2Ov20Wkt" min="0" max="10" placeholder="16-20o Wkt">
                 </div>
                 <div class="row-2">
                     <div class="form-group"><label>Pacers Wkts</label><input type="number" id="inn2Pacers" min="0" max="10"></div>
@@ -2927,10 +2927,10 @@ function fmtSessVal(val) {
 
             const buildSessGrid = (inn) => {
                 const keys = [
-                    ['ov6', 'ov6Wkt', '6 OV'],
-                    ['ov10', 'ov10Wkt', '10 OV'],
-                    ['ov15', 'ov15Wkt', '15 OV'],
-                    ['ov20', 'ov20Wkt', '20 OV']
+                    ['ov6', 'ov6Wkt', '1–6 OV'],
+                    ['ov10', 'ov10Wkt', '7–10 OV'],
+                    ['ov15', 'ov15Wkt', '11–15 OV'],
+                    ['ov20', 'ov20Wkt', '16–20 OV']
                 ];
                 return `<div class="preview-sess-grid">${keys.map(([rk, wk, lbl]) => `
                     <div class="preview-sess-cell">
@@ -2998,8 +2998,8 @@ function fmtSessVal(val) {
                 };
                 const hasS1 = hasAnySess(m.inn1) || ['ov6Wkt', 'ov10Wkt', 'ov15Wkt', 'ov20Wkt'].some(k => m.inn1?.[k] !== null && m.inn1?.[k] !== undefined && m.inn1?.[k] !== '');
                 const hasS2 = hasAnySess(m.inn2) || ['ov6Wkt', 'ov10Wkt', 'ov15Wkt', 'ov20Wkt'].some(k => m.inn2?.[k] !== null && m.inn2?.[k] !== undefined && m.inn2?.[k] !== '');
-                const s1 = hasS1 ? `<div>1st Sess: 6o:${fmtCardSess(m.inn1,'ov6','ov6Wkt')} | 10o:${fmtCardSess(m.inn1,'ov10','ov10Wkt')} | 15o:${fmtCardSess(m.inn1,'ov15','ov15Wkt')} | 20o:${fmtCardSess(m.inn1,'ov20','ov20Wkt')}</div>` : '';
-                const s2 = hasS2 ? `<div>2nd Sess: 6o:${fmtCardSess(m.inn2,'ov6','ov6Wkt')} | 10o:${fmtCardSess(m.inn2,'ov10','ov10Wkt')} | 15o:${fmtCardSess(m.inn2,'ov15','ov15Wkt')} | 20o:${fmtCardSess(m.inn2,'ov20','ov20Wkt')}</div>` : '';
+                const s1 = hasS1 ? `<div>1st Sess: 1-6o:${fmtCardSess(m.inn1,'ov6','ov6Wkt')} | 7-10o:${fmtCardSess(m.inn1,'ov10','ov10Wkt')} | 11-15o:${fmtCardSess(m.inn1,'ov15','ov15Wkt')} | 16-20o:${fmtCardSess(m.inn1,'ov20','ov20Wkt')}</div>` : '';
+                const s2 = hasS2 ? `<div>2nd Sess: 1-6o:${fmtCardSess(m.inn2,'ov6','ov6Wkt')} | 7-10o:${fmtCardSess(m.inn2,'ov10','ov10Wkt')} | 11-15o:${fmtCardSess(m.inn2,'ov15','ov15Wkt')} | 16-20o:${fmtCardSess(m.inn2,'ov20','ov20Wkt')}</div>` : '';
                 const sessionRow = (s1 || s2) ? `<div class="match-sessions">${s1}${s2}</div>` : '';
                 return `
                 <div class="match-card" onclick="openMatchPreview('${m.id}')">
