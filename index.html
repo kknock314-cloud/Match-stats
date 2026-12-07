@@ -1475,7 +1475,7 @@
                 </div>
 
                 <div class="stat-pair-card">
-                    <div class="stat-pair-title">6 OV SESSION</div>
+                    <div class="stat-pair-title">1–6 OV RUNS</div>
                     <div class="stat-pair-row">
                         <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val teal-txt" id="avg1stOv6">0</span></div>
                         <div class="stat-pair-divider"></div>
@@ -1483,7 +1483,7 @@
                     </div>
                 </div>
                 <div class="stat-pair-card">
-                    <div class="stat-pair-title">10 OV SESSION</div>
+                    <div class="stat-pair-title">7–10 OV RUNS</div>
                     <div class="stat-pair-row">
                         <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val teal-txt" id="avg1stOv10">0</span></div>
                         <div class="stat-pair-divider"></div>
@@ -1492,7 +1492,7 @@
                 </div>
 
                 <div class="stat-pair-card">
-                    <div class="stat-pair-title">15 OV SESSION</div>
+                    <div class="stat-pair-title">11–15 OV RUNS</div>
                     <div class="stat-pair-row">
                         <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val teal-txt" id="avg1stOv15">0</span></div>
                         <div class="stat-pair-divider"></div>
@@ -1500,7 +1500,7 @@
                     </div>
                 </div>
                 <div class="stat-pair-card">
-                    <div class="stat-pair-title">20 OV SESSION</div>
+                    <div class="stat-pair-title">16–20 OV RUNS</div>
                     <div class="stat-pair-row">
                         <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val teal-txt" id="avg1stOv20">0</span></div>
                         <div class="stat-pair-divider"></div>
@@ -1753,10 +1753,10 @@
                     <div class="form-group"><label>Overs</label><input type="number" step="0.1" id="inn1Overs"></div>
                 </div>
                 <div class="row-4">
-                    <div class="form-group"><label>6 Ov</label><input type="number" id="inn1Ov6" placeholder="52"></div>
-                    <div class="form-group"><label>10 Ov</label><input type="number" id="inn1Ov10" placeholder="85"></div>
-                    <div class="form-group"><label>15 Ov</label><input type="number" id="inn1Ov15" placeholder="125"></div>
-                    <div class="form-group"><label>20 Ov</label><input type="number" id="inn1Ov20" placeholder="175"></div>
+                    <div class="form-group"><label>1–6o Runs</label><input type="number" id="inn1Ov6" placeholder="1-6o"></div>
+                    <div class="form-group"><label>7–10o Runs</label><input type="number" id="inn1Ov10" placeholder="7-10o"></div>
+                    <div class="form-group"><label>11–15o Runs</label><input type="number" id="inn1Ov15" placeholder="11-15o"></div>
+                    <div class="form-group"><label>16–20o Runs</label><input type="number" id="inn1Ov20" placeholder="16-20o"></div>
                 </div>
                 <div class="sess-wkt-row">
                     <input type="number" id="inn1Ov6Wkt" min="0" max="10" placeholder="1-6o Wkt">
@@ -1776,10 +1776,10 @@
                     <div class="form-group"><label>Overs</label><input type="number" step="0.1" id="inn2Overs"></div>
                 </div>
                 <div class="row-4">
-                    <div class="form-group"><label>6 Ov</label><input type="number" id="inn2Ov6" placeholder="48"></div>
-                    <div class="form-group"><label>10 Ov</label><input type="number" id="inn2Ov10" placeholder="80"></div>
-                    <div class="form-group"><label>15 Ov</label><input type="number" id="inn2Ov15" placeholder="-"></div>
-                    <div class="form-group"><label>20 Ov</label><input type="number" id="inn2Ov20" placeholder="-"></div>
+                    <div class="form-group"><label>1–6o Runs</label><input type="number" id="inn2Ov6" placeholder="1-6o"></div>
+                    <div class="form-group"><label>7–10o Runs</label><input type="number" id="inn2Ov10" placeholder="7-10o"></div>
+                    <div class="form-group"><label>11–15o Runs</label><input type="number" id="inn2Ov15" placeholder="11-15o"></div>
+                    <div class="form-group"><label>16–20o Runs</label><input type="number" id="inn2Ov20" placeholder="16-20o"></div>
                 </div>
                 <div class="sess-wkt-row">
                     <input type="number" id="inn2Ov6Wkt" min="0" max="10" placeholder="1-6o Wkt">
@@ -2348,27 +2348,9 @@
         document.getElementById('filterCondition').addEventListener('change', applyFiltersAndRender);
 
 
-        // Auto-clear unreached session boxes (runs & wkts) when 2nd innings finishes early
+        // Over-bracket mode: allow entering runs/wkts for any bowled over bracket even if innings ends before 20 overs
         function syncInn2SessionByOvers() {
-            const ov = parseFloat(document.getElementById('inn2Overs').value);
-            if (!isNaN(ov) && ov > 0) {
-                if (ov < 6) {
-                    document.getElementById('inn2Ov6').value = '';
-                    document.getElementById('inn2Ov6Wkt').value = '';
-                }
-                if (ov < 10) {
-                    document.getElementById('inn2Ov10').value = '';
-                    document.getElementById('inn2Ov10Wkt').value = '';
-                }
-                if (ov < 15) {
-                    document.getElementById('inn2Ov15').value = '';
-                    document.getElementById('inn2Ov15Wkt').value = '';
-                }
-                if (ov < 20) {
-                    document.getElementById('inn2Ov20').value = '';
-                    document.getElementById('inn2Ov20Wkt').value = '';
-                }
-            }
+            // Kept for compatibility; entries are preserved as typed
         }
         document.getElementById('inn2Overs').addEventListener('input', syncInn2SessionByOvers);
 
@@ -2757,12 +2739,7 @@
 
                 // If all out before 20 ov (e.g., 18.0 ov all out), 20-ov session wasn't completed.
                 // If all out at/after 15 ov (e.g., 18.0 ov), 6o, 10o, and 15o were reached; 20o is excluded unless overs2 >= 20.
-                const canCountSess = (targetOv, overs, isAllOut) => {
-                    if (overs === 0) return true;
-                    if (overs >= targetOv) return true;
-                    if (isAllOut && overs > targetOv - 2 && targetOv <= 15) return true;
-                    return false;
-                };
+                const canCountSess = () => true;
 
                 if (hasValidSess(m.inn1?.ov6) && canCountSess(6, overs1, allOut1)) { ov6_1 += getSessRuns(m.inn1.ov6); ov6_1_cnt++; }
                 if (hasValidSess(m.inn2?.ov6) && canCountSess(6, overs2, allOut2)) { ov6_2 += getSessRuns(m.inn2.ov6); ov6_2_cnt++; }
@@ -2770,8 +2747,8 @@
                 if (hasValidSess(m.inn2?.ov10) && canCountSess(10, overs2, allOut2)) { ov10_2 += getSessRuns(m.inn2.ov10); ov10_2_cnt++; }
                 if (hasValidSess(m.inn1?.ov15) && canCountSess(15, overs1, allOut1)) { ov15_1 += getSessRuns(m.inn1.ov15); ov15_1_cnt++; }
                 if (hasValidSess(m.inn2?.ov15) && canCountSess(15, overs2, allOut2)) { ov15_2 += getSessRuns(m.inn2.ov15); ov15_2_cnt++; }
-                if (hasValidSess(m.inn1?.ov20) && (overs1 === 0 || overs1 >= 20)) { ov20_1 += getSessRuns(m.inn1.ov20); ov20_1_cnt++; }
-                if (hasValidSess(m.inn2?.ov20) && (overs2 === 0 || overs2 >= 20)) { ov20_2 += getSessRuns(m.inn2.ov20); ov20_2_cnt++; }
+                if (hasValidSess(m.inn1?.ov20)) { ov20_1 += getSessRuns(m.inn1.ov20); ov20_1_cnt++; }
+                if (hasValidSess(m.inn2?.ov20)) { ov20_2 += getSessRuns(m.inn2.ov20); ov20_2_cnt++; }
 
                 if (hasValidSessWkt(m.inn1?.ov6Wkt) && canCountSess(6, overs1, allOut1)) { w6_1 += Number(m.inn1.ov6Wkt); w6_1_cnt++; }
                 if (hasValidSessWkt(m.inn2?.ov6Wkt) && canCountSess(6, overs2, allOut2)) { w6_2 += Number(m.inn2.ov6Wkt); w6_2_cnt++; }
@@ -2779,8 +2756,8 @@
                 if (hasValidSessWkt(m.inn2?.ov10Wkt) && canCountSess(10, overs2, allOut2)) { w10_2 += Number(m.inn2.ov10Wkt); w10_2_cnt++; }
                 if (hasValidSessWkt(m.inn1?.ov15Wkt) && canCountSess(15, overs1, allOut1)) { w15_1 += Number(m.inn1.ov15Wkt); w15_1_cnt++; }
                 if (hasValidSessWkt(m.inn2?.ov15Wkt) && canCountSess(15, overs2, allOut2)) { w15_2 += Number(m.inn2.ov15Wkt); w15_2_cnt++; }
-                if (hasValidSessWkt(m.inn1?.ov20Wkt) && (overs1 === 0 || overs1 >= 20)) { w20_1 += Number(m.inn1.ov20Wkt); w20_1_cnt++; }
-                if (hasValidSessWkt(m.inn2?.ov20Wkt) && (overs2 === 0 || overs2 >= 20)) { w20_2 += Number(m.inn2.ov20Wkt); w20_2_cnt++; }
+                if (hasValidSessWkt(m.inn1?.ov20Wkt)) { w20_1 += Number(m.inn1.ov20Wkt); w20_1_cnt++; }
+                if (hasValidSessWkt(m.inn2?.ov20Wkt)) { w20_2 += Number(m.inn2.ov20Wkt); w20_2_cnt++; }
 
                 if (m.winner && m.winner.includes("Won")) {
                     totalDecided++;
