@@ -1348,7 +1348,7 @@
             </div>
 
             <div class="stat-pair-card">
-                <div class="stat-pair-title">AVG INNS SCORE</div>
+                <div class="stat-pair-title">INNS SCORE</div>
                 <div class="stat-pair-row">
                     <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val main-color-txt" id="avg1stScore">0</span></div>
                     <div class="stat-pair-divider"></div>
@@ -1356,7 +1356,7 @@
                 </div>
             </div>
             <div class="stat-pair-card">
-                <div class="stat-pair-title">AVG INNS WKTS</div>
+                <div class="stat-pair-title">INNS WKTS</div>
                 <div class="stat-pair-row">
                     <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val orange-txt" id="avg1stWkts">0</span></div>
                     <div class="stat-pair-divider"></div>
@@ -1418,34 +1418,34 @@
             <div class="stat-pair-card">
                 <div class="stat-pair-title">6 OV WKTS (SESSION)</div>
                 <div class="stat-pair-row">
-                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val orange-txt" id="avg1stOv6Wkt">0.0</span></div>
+                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val orange-txt" id="avg1stOv6Wkt">0</span></div>
                     <div class="stat-pair-divider"></div>
-                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val orange-txt" id="avg2ndOv6Wkt">0.0</span></div>
+                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val orange-txt" id="avg2ndOv6Wkt">0</span></div>
                 </div>
             </div>
             <div class="stat-pair-card">
                 <div class="stat-pair-title">10 OV WKTS (SESSION)</div>
                 <div class="stat-pair-row">
-                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val orange-txt" id="avg1stOv10Wkt">0.0</span></div>
+                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val orange-txt" id="avg1stOv10Wkt">0</span></div>
                     <div class="stat-pair-divider"></div>
-                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val orange-txt" id="avg2ndOv10Wkt">0.0</span></div>
+                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val orange-txt" id="avg2ndOv10Wkt">0</span></div>
                 </div>
             </div>
 
             <div class="stat-pair-card">
                 <div class="stat-pair-title">15 OV WKTS (SESSION)</div>
                 <div class="stat-pair-row">
-                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val orange-txt" id="avg1stOv15Wkt">0.0</span></div>
+                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val orange-txt" id="avg1stOv15Wkt">0</span></div>
                     <div class="stat-pair-divider"></div>
-                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val orange-txt" id="avg2ndOv15Wkt">0.0</span></div>
+                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val orange-txt" id="avg2ndOv15Wkt">0</span></div>
                 </div>
             </div>
             <div class="stat-pair-card">
                 <div class="stat-pair-title">20 OV WKTS (SESSION)</div>
                 <div class="stat-pair-row">
-                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val orange-txt" id="avg1stOv20Wkt">0.0</span></div>
+                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val orange-txt" id="avg1stOv20Wkt">0</span></div>
                     <div class="stat-pair-divider"></div>
-                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val orange-txt" id="avg2ndOv20Wkt">0.0</span></div>
+                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val orange-txt" id="avg2ndOv20Wkt">0</span></div>
                 </div>
             </div>
         </section>
@@ -2535,7 +2535,7 @@
                     document.getElementById(id).textContent = '0';
                 });
                 ['avg1stOv6Wkt', 'avg2ndOv6Wkt', 'avg1stOv10Wkt', 'avg2ndOv10Wkt', 'avg1stOv15Wkt', 'avg2ndOv15Wkt', 'avg1stOv20Wkt', 'avg2ndOv20Wkt'].forEach(id => {
-                    document.getElementById(id).textContent = '0.0';
+                    document.getElementById(id).textContent = '0';
                 });
                 document.getElementById('win1stPct').textContent = '0%';
                 document.getElementById('win2ndPct').textContent = '0%';
@@ -2612,20 +2612,20 @@
             document.getElementById('avg2ndOv15').textContent = ov15_2_cnt > 0 ? Math.round(ov15_2 / ov15_2_cnt) : 0;
             document.getElementById('avg1stOv20').textContent = ov20_1_cnt > 0 ? Math.round(ov20_1 / ov20_1_cnt) : 0;
             document.getElementById('avg2ndOv20').textContent = ov20_2_cnt > 0 ? Math.round(ov20_2 / ov20_2_cnt) : 0;
-            document.getElementById('avg1stOv6Wkt').textContent = w6_1_cnt > 0 ? (w6_1 / w6_1_cnt).toFixed(1) : '0.0';
-            document.getElementById('avg2ndOv6Wkt').textContent = w6_2_cnt > 0 ? (w6_2 / w6_2_cnt).toFixed(1) : '0.0';
-            document.getElementById('avg1stOv10Wkt').textContent = w10_1_cnt > 0 ? (w10_1 / w10_1_cnt).toFixed(1) : '0.0';
-            document.getElementById('avg2ndOv10Wkt').textContent = w10_2_cnt > 0 ? (w10_2 / w10_2_cnt).toFixed(1) : '0.0';
-            document.getElementById('avg1stOv15Wkt').textContent = w15_1_cnt > 0 ? (w15_1 / w15_1_cnt).toFixed(1) : '0.0';
-            document.getElementById('avg2ndOv15Wkt').textContent = w15_2_cnt > 0 ? (w15_2 / w15_2_cnt).toFixed(1) : '0.0';
-            document.getElementById('avg1stOv20Wkt').textContent = w20_1_cnt > 0 ? (w20_1 / w20_1_cnt).toFixed(1) : '0.0';
-            document.getElementById('avg2ndOv20Wkt').textContent = w20_2_cnt > 0 ? (w20_2 / w20_2_cnt).toFixed(1) : '0.0';
-            document.getElementById('avg1stWkts').textContent = (w1 / t).toFixed(1);
-            document.getElementById('avg2ndWkts').textContent = (w2 / t).toFixed(1);
-            document.getElementById('avg1stPacers').textContent = (p1 / t).toFixed(1);
-            document.getElementById('avg1stSpinners').textContent = (s1 / t).toFixed(1);
-            document.getElementById('avg2ndPacers').textContent = (p2 / t).toFixed(1);
-            document.getElementById('avg2ndSpinners').textContent = (s2 / t).toFixed(1);
+            document.getElementById('avg1stOv6Wkt').textContent = w6_1_cnt > 0 ? Math.round(w6_1 / w6_1_cnt) : '0';
+            document.getElementById('avg2ndOv6Wkt').textContent = w6_2_cnt > 0 ? Math.round(w6_2 / w6_2_cnt) : '0';
+            document.getElementById('avg1stOv10Wkt').textContent = w10_1_cnt > 0 ? Math.round(w10_1 / w10_1_cnt) : '0';
+            document.getElementById('avg2ndOv10Wkt').textContent = w10_2_cnt > 0 ? Math.round(w10_2 / w10_2_cnt) : '0';
+            document.getElementById('avg1stOv15Wkt').textContent = w15_1_cnt > 0 ? Math.round(w15_1 / w15_1_cnt) : '0';
+            document.getElementById('avg2ndOv15Wkt').textContent = w15_2_cnt > 0 ? Math.round(w15_2 / w15_2_cnt) : '0';
+            document.getElementById('avg1stOv20Wkt').textContent = w20_1_cnt > 0 ? Math.round(w20_1 / w20_1_cnt) : '0';
+            document.getElementById('avg2ndOv20Wkt').textContent = w20_2_cnt > 0 ? Math.round(w20_2 / w20_2_cnt) : '0';
+            document.getElementById('avg1stWkts').textContent = Math.round(w1 / t);
+            document.getElementById('avg2ndWkts').textContent = Math.round(w2 / t);
+            document.getElementById('avg1stPacers').textContent = Math.round(p1 / t);
+            document.getElementById('avg1stSpinners').textContent = Math.round(s1 / t);
+            document.getElementById('avg2ndPacers').textContent = Math.round(p2 / t);
+            document.getElementById('avg2ndSpinners').textContent = Math.round(s2 / t);
 
             let w1Pct = totalDecided > 0 ? Math.round((win1st / totalDecided) * 100) : 0;
             let w2Pct = totalDecided > 0 ? Math.round((win2nd / totalDecided) * 100) : 0;
