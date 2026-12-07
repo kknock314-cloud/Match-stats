@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>PitchStats Pro</title>
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#0b0f17">
     <link rel="apple-touch-icon" href="icon-192.png">
@@ -393,6 +395,12 @@
             font-weight: 700;
             color: #64748b;
             letter-spacing: 0.3px;
+        }
+
+        .stat-sub em {
+            font-style: normal;
+            color: #94a3b8;
+            font-weight: 600;
         }
 
         .stat-pair-val {
@@ -820,6 +828,111 @@
             font-size: 11px;
             color: #e2e8f0;
             line-height: 1.4;
+            margin-top: 8px;
+        }
+
+        /* Compact Filter Drawer Toggle */
+        .filter-drawer-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 10px;
+            padding-top: 8px;
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .btn-more-filters {
+            background: rgba(59, 130, 246, 0.1);
+            border: 1px solid rgba(59, 130, 246, 0.28);
+            color: #93c5fd;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 5px 11px;
+            border-radius: 999px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            transition: all 0.16s ease;
+        }
+
+        .btn-more-filters:active {
+            transform: scale(0.96);
+        }
+
+        .more-filters-panel {
+            display: none;
+            margin-top: 4px;
+            padding-top: 4px;
+        }
+
+        .more-filters-panel.open {
+            display: block;
+        }
+
+        /* Segmented Stats Tabs (Core vs Deep Edge) */
+        .stats-tabs-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            background: rgba(15, 22, 35, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 13px;
+            padding: 5px;
+        }
+
+        .stats-tab-group {
+            display: flex;
+            flex: 1;
+            gap: 4px;
+        }
+
+        .stats-tab-btn {
+            flex: 1;
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 11.5px;
+            font-weight: 700;
+            padding: 7px 10px;
+            border-radius: 9px;
+            cursor: pointer;
+            transition: all 0.16s ease;
+            text-align: center;
+        }
+
+        .stats-tab-btn.active {
+            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+            color: #ffffff;
+            box-shadow: 0 3px 10px rgba(37, 99, 235, 0.35);
+        }
+
+        .tab-pane {
+            display: none;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .tab-pane.active {
+            display: flex;
+        }
+
+        .btn-load-more {
+            width: 100%;
+            background: rgba(59, 130, 246, 0.12);
+            border: 1px solid rgba(59, 130, 246, 0.32);
+            color: #93c5fd;
+            padding: 10px;
+            border-radius: 11px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            margin-top: 4px;
+        }
+
+        .btn-load-more:active {
+            transform: scale(0.98);
         }
 
         .match-scores {
@@ -1270,43 +1383,53 @@
                 </div>
             </div>
 
-            <div class="row-2">
-                <div class="form-group autocomplete-container">
-                    <label>🔢 Pitch No.</label>
-                    <div class="input-wrapper has-arrow" id="wrapFilterPitch">
-                        <input type="text" id="filterPitch" placeholder="All Pitches..." autocomplete="off">
-                        <button type="button" class="btn-field-clear" data-clear="filterPitch" aria-label="Clear pitch">&times;</button>
-                    </div>
-                    <ul class="autocomplete-list" id="filterPitchList"></ul>
-                </div>
-                <div class="form-group autocomplete-container">
-                    <label>🎛️ Same-Pitch Playlist</label>
-                    <div class="input-wrapper has-arrow" id="wrapFilterTrack">
-                        <input type="text" id="filterTrack" placeholder="All Playlists..." autocomplete="off">
-                        <button type="button" class="btn-field-clear" data-clear="filterTrack" aria-label="Clear playlist">&times;</button>
-                    </div>
-                    <ul class="autocomplete-list" id="filterTrackList"></ul>
-                </div>
+            <div class="filter-drawer-bar">
+                <button type="button" class="btn-more-filters" id="toggleMoreFiltersBtn">
+                    <span>🎛️ Pitch / Strip / Form</span>
+                    <span id="moreFiltersArrow">▾</span>
+                </button>
+                <span class="sample-pill" id="sampleSizeBadge">0 MATCHES</span>
             </div>
 
-            <div class="row-2">
-                <div class="form-group">
-                    <label>🌱 Pitch Condition</label>
-                    <select id="filterCondition">
-                        <option value="All">All Conditions</option>
-                        <option value="Batting / Flat">Batting / Flat</option>
-                        <option value="Balanced">Balanced</option>
-                        <option value="Pace / Seam">Pace / Seam</option>
-                        <option value="Slow / Spin / Grip">Slow / Spin / Grip</option>
-                        <option value="Dew / Chase Friendly">Dew / Chase Friendly</option>
-                    </select>
+            <div class="more-filters-panel" id="moreFiltersPanel">
+                <div class="row-2">
+                    <div class="form-group autocomplete-container">
+                        <label>🔢 Pitch No.</label>
+                        <div class="input-wrapper has-arrow" id="wrapFilterPitch">
+                            <input type="text" id="filterPitch" placeholder="All Pitches..." autocomplete="off">
+                            <button type="button" class="btn-field-clear" data-clear="filterPitch" aria-label="Clear pitch">&times;</button>
+                        </div>
+                        <ul class="autocomplete-list" id="filterPitchList"></ul>
+                    </div>
+                    <div class="form-group autocomplete-container">
+                        <label>🎛️ Same-Pitch Playlist</label>
+                        <div class="input-wrapper has-arrow" id="wrapFilterTrack">
+                            <input type="text" id="filterTrack" placeholder="All Playlists..." autocomplete="off">
+                            <button type="button" class="btn-field-clear" data-clear="filterTrack" aria-label="Clear playlist">&times;</button>
+                        </div>
+                        <ul class="autocomplete-list" id="filterTrackList"></ul>
+                    </div>
                 </div>
-                <div class="form-group">
-                    <label>📊 Recent Form Window</label>
-                    <div class="form-pills" role="group" aria-label="Recent matches filter">
-                        <button type="button" class="form-pill-btn active" data-limit="all">All</button>
-                        <button type="button" class="form-pill-btn" data-limit="5">Last 5</button>
-                        <button type="button" class="form-pill-btn" data-limit="10">Last 10</button>
+
+                <div class="row-2">
+                    <div class="form-group">
+                        <label>🌱 Pitch Condition</label>
+                        <select id="filterCondition">
+                            <option value="All">All Conditions</option>
+                            <option value="Batting / Flat">Batting / Flat</option>
+                            <option value="Balanced">Balanced</option>
+                            <option value="Pace / Seam">Pace / Seam</option>
+                            <option value="Slow / Spin / Grip">Slow / Spin / Grip</option>
+                            <option value="Dew / Chase Friendly">Dew / Chase Friendly</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>📊 Recent Form Window</label>
+                        <div class="form-pills" role="group" aria-label="Recent matches filter">
+                            <button type="button" class="form-pill-btn active" data-limit="all">All</button>
+                            <button type="button" class="form-pill-btn" data-limit="5">Last 5</button>
+                            <button type="button" class="form-pill-btn" data-limit="10">Last 10</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1314,141 +1437,155 @@
             <div class="team-venue-banner" id="teamVenueBanner"></div>
         </section>
 
-        <!-- Minimal Tipping & Prediction Edge Bar -->
-        <section class="edge-bar" id="predictionEdgeBar">
-            <div class="edge-bar-top">
-                <span class="sample-pill" id="sampleSizeBadge">SAMPLE: 0 MATCHES</span>
-                <span id="chaseEdgeHint" style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Select filters for match & session edge</span>
+        <!-- Clean Segmented Tabs: Surface Core Stats vs Deep Wkts & Edge -->
+        <div class="stats-tabs-bar">
+            <div class="stats-tab-group">
+                <button type="button" class="stats-tab-btn active" data-stat-tab="core">⚡ Core Stats</button>
+                <button type="button" class="stats-tab-btn" data-stat-tab="deep">📊 Deep Wkts & Edge</button>
             </div>
-            <div class="edge-metrics-row">
-                <div class="edge-mini">
-                    <span class="em-lbl">10o → Est Final</span>
-                    <span class="em-val teal-txt" id="projFinal10o">-</span>
-                </div>
-                <div class="edge-mini">
-                    <span class="em-lbl">Pace / Spin Wkt %</span>
-                    <span class="em-val purple-txt" id="paceSpinShare">-</span>
-                </div>
-                <div class="edge-mini">
-                    <span class="em-lbl">1st vs 2nd Shift</span>
-                    <span class="em-val cyan-txt" id="innsShiftVal">-</span>
-                </div>
-            </div>
-        </section>
+        </div>
 
-        <!-- Minimal Paired Stats Grid (Half the height, cleaner reading) -->
-        <section class="stats-grid">
-            <div class="stat-box">
-                <span class="label">1ST BAT WIN %</span>
-                <span class="value green-txt" id="win1stPct">0%</span>
-            </div>
-            <div class="stat-box">
-                <span class="label">2ND BAT (CHASE) WIN %</span>
-                <span class="value cyan-txt" id="win2ndPct">0%</span>
-            </div>
+        <!-- TAB 1: Core Overview (Compact, Zero Bloat) -->
+        <div class="tab-pane active" id="tabPaneCore">
+            <section class="stats-grid">
+                <div class="stat-box">
+                    <span class="label">1ST BAT WIN %</span>
+                    <span class="value green-txt" id="win1stPct">0%</span>
+                </div>
+                <div class="stat-box">
+                    <span class="label">2ND BAT (CHASE) WIN %</span>
+                    <span class="value cyan-txt" id="win2ndPct">0%</span>
+                </div>
 
-            <div class="stat-pair-card">
-                <div class="stat-pair-title">INNS SCORE</div>
-                <div class="stat-pair-row">
-                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val main-color-txt" id="avg1stScore">0</span></div>
-                    <div class="stat-pair-divider"></div>
-                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val cyan-txt" id="avg2ndScore">0</span></div>
+                <div class="stat-pair-card">
+                    <div class="stat-pair-title">INNS SCORE</div>
+                    <div class="stat-pair-row">
+                        <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val main-color-txt" id="avg1stScore">0</span></div>
+                        <div class="stat-pair-divider"></div>
+                        <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val cyan-txt" id="avg2ndScore">0</span></div>
+                    </div>
                 </div>
-            </div>
-            <div class="stat-pair-card">
-                <div class="stat-pair-title">TOTAL INNS WKTS</div>
-                <div class="stat-pair-row">
-                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val orange-txt" id="avg1stWkts">0</span></div>
-                    <div class="stat-pair-divider"></div>
-                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val orange-txt" id="avg2ndWkts">0</span></div>
+                <div class="stat-pair-card">
+                    <div class="stat-pair-title">TOTAL INNS WKTS</div>
+                    <div class="stat-pair-row">
+                        <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val orange-txt" id="avg1stWkts">0</span></div>
+                        <div class="stat-pair-divider"></div>
+                        <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val orange-txt" id="avg2ndWkts">0</span></div>
+                    </div>
                 </div>
-            </div>
 
-            <div class="stat-pair-card">
-                <div class="stat-pair-title">6 OV SESSION</div>
-                <div class="stat-pair-row">
-                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val teal-txt" id="avg1stOv6">0</span></div>
-                    <div class="stat-pair-divider"></div>
-                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val teal-txt" id="avg2ndOv6">0</span></div>
+                <div class="stat-pair-card">
+                    <div class="stat-pair-title">6 OV SESSION</div>
+                    <div class="stat-pair-row">
+                        <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val teal-txt" id="avg1stOv6">0</span></div>
+                        <div class="stat-pair-divider"></div>
+                        <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val teal-txt" id="avg2ndOv6">0</span></div>
+                    </div>
                 </div>
-            </div>
-            <div class="stat-pair-card">
-                <div class="stat-pair-title">10 OV SESSION</div>
-                <div class="stat-pair-row">
-                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val teal-txt" id="avg1stOv10">0</span></div>
-                    <div class="stat-pair-divider"></div>
-                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val teal-txt" id="avg2ndOv10">0</span></div>
+                <div class="stat-pair-card">
+                    <div class="stat-pair-title">10 OV SESSION</div>
+                    <div class="stat-pair-row">
+                        <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val teal-txt" id="avg1stOv10">0</span></div>
+                        <div class="stat-pair-divider"></div>
+                        <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val teal-txt" id="avg2ndOv10">0</span></div>
+                    </div>
                 </div>
-            </div>
 
-            <div class="stat-pair-card">
-                <div class="stat-pair-title">15 OV SESSION</div>
-                <div class="stat-pair-row">
-                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val teal-txt" id="avg1stOv15">0</span></div>
-                    <div class="stat-pair-divider"></div>
-                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val teal-txt" id="avg2ndOv15">0</span></div>
+                <div class="stat-pair-card">
+                    <div class="stat-pair-title">15 OV SESSION</div>
+                    <div class="stat-pair-row">
+                        <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val teal-txt" id="avg1stOv15">0</span></div>
+                        <div class="stat-pair-divider"></div>
+                        <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val teal-txt" id="avg2ndOv15">0</span></div>
+                    </div>
                 </div>
-            </div>
-            <div class="stat-pair-card">
-                <div class="stat-pair-title">20 OV SESSION</div>
-                <div class="stat-pair-row">
-                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val teal-txt" id="avg1stOv20">0</span></div>
-                    <div class="stat-pair-divider"></div>
-                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val teal-txt" id="avg2ndOv20">0</span></div>
+                <div class="stat-pair-card">
+                    <div class="stat-pair-title">20 OV SESSION</div>
+                    <div class="stat-pair-row">
+                        <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val teal-txt" id="avg1stOv20">0</span></div>
+                        <div class="stat-pair-divider"></div>
+                        <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val teal-txt" id="avg2ndOv20">0</span></div>
+                    </div>
                 </div>
-            </div>
+            </section>
+        </div>
 
-            <div class="stat-pair-card">
-                <div class="stat-pair-title">1ST INN TOTAL PACE / SPIN</div>
-                <div class="stat-pair-row">
-                    <div class="stat-pair-col"><span class="stat-sub">PACE</span><span class="stat-pair-val purple-txt" id="avg1stPacers">0</span></div>
-                    <div class="stat-pair-divider"></div>
-                    <div class="stat-pair-col right"><span class="stat-sub">SPIN</span><span class="stat-pair-val purple-txt" id="avg1stSpinners">0</span></div>
+        <!-- TAB 2: Deep Wkts, Bowling & Tipping Edge (Inside Layer) -->
+        <div class="tab-pane" id="tabPaneDeep">
+            <section class="edge-bar" id="predictionEdgeBar">
+                <div class="edge-bar-top">
+                    <span style="font-size: 10.5px; font-weight: 800; color: #93c5fd; letter-spacing: 0.4px;">PREDICTION EDGE</span>
+                    <span id="chaseEdgeHint" style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Select filters for match & session edge</span>
                 </div>
-            </div>
-            <div class="stat-pair-card">
-                <div class="stat-pair-title">2ND INN TOTAL PACE / SPIN</div>
-                <div class="stat-pair-row">
-                    <div class="stat-pair-col"><span class="stat-sub">PACE</span><span class="stat-pair-val purple-txt" id="avg2ndPacers">0</span></div>
-                    <div class="stat-pair-divider"></div>
-                    <div class="stat-pair-col right"><span class="stat-sub">SPIN</span><span class="stat-pair-val purple-txt" id="avg2ndSpinners">0</span></div>
+                <div class="edge-metrics-row">
+                    <div class="edge-mini">
+                        <span class="em-lbl">10o → Est Final</span>
+                        <span class="em-val teal-txt" id="projFinal10o">-</span>
+                    </div>
+                    <div class="edge-mini">
+                        <span class="em-lbl">Pace / Spin Wkt %</span>
+                        <span class="em-val purple-txt" id="paceSpinShare">-</span>
+                    </div>
+                    <div class="edge-mini">
+                        <span class="em-lbl">1st vs 2nd Shift</span>
+                        <span class="em-val cyan-txt" id="innsShiftVal">-</span>
+                    </div>
                 </div>
-            </div>
+            </section>
 
-            <div class="stat-pair-card">
-                <div class="stat-pair-title">6 OV TOTAL WKTS</div>
-                <div class="stat-pair-row">
-                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val orange-txt" id="avg1stOv6Wkt">0</span></div>
-                    <div class="stat-pair-divider"></div>
-                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val orange-txt" id="avg2ndOv6Wkt">0</span></div>
+            <section class="stats-grid">
+                <div class="stat-pair-card">
+                    <div class="stat-pair-title">1ST INN TOTAL PACE / SPIN</div>
+                    <div class="stat-pair-row">
+                        <div class="stat-pair-col"><span class="stat-sub">PACE</span><span class="stat-pair-val purple-txt" id="avg1stPacers">0</span></div>
+                        <div class="stat-pair-divider"></div>
+                        <div class="stat-pair-col right"><span class="stat-sub">SPIN</span><span class="stat-pair-val purple-txt" id="avg1stSpinners">0</span></div>
+                    </div>
                 </div>
-            </div>
-            <div class="stat-pair-card">
-                <div class="stat-pair-title">10 OV TOTAL WKTS</div>
-                <div class="stat-pair-row">
-                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val orange-txt" id="avg1stOv10Wkt">0</span></div>
-                    <div class="stat-pair-divider"></div>
-                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val orange-txt" id="avg2ndOv10Wkt">0</span></div>
+                <div class="stat-pair-card">
+                    <div class="stat-pair-title">2ND INN TOTAL PACE / SPIN</div>
+                    <div class="stat-pair-row">
+                        <div class="stat-pair-col"><span class="stat-sub">PACE</span><span class="stat-pair-val purple-txt" id="avg2ndPacers">0</span></div>
+                        <div class="stat-pair-divider"></div>
+                        <div class="stat-pair-col right"><span class="stat-sub">SPIN</span><span class="stat-pair-val purple-txt" id="avg2ndSpinners">0</span></div>
+                    </div>
                 </div>
-            </div>
 
-            <div class="stat-pair-card">
-                <div class="stat-pair-title">15 OV TOTAL WKTS</div>
-                <div class="stat-pair-row">
-                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val orange-txt" id="avg1stOv15Wkt">0</span></div>
-                    <div class="stat-pair-divider"></div>
-                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val orange-txt" id="avg2ndOv15Wkt">0</span></div>
+                <div class="stat-pair-card">
+                    <div class="stat-pair-title">6 OV TOTAL WKTS</div>
+                    <div class="stat-pair-row">
+                        <div class="stat-pair-col"><span class="stat-sub">1ST <em id="cnt1stOv6Wkt">(0)</em></span><span class="stat-pair-val orange-txt" id="avg1stOv6Wkt">0</span></div>
+                        <div class="stat-pair-divider"></div>
+                        <div class="stat-pair-col right"><span class="stat-sub">2ND <em id="cnt2ndOv6Wkt">(0)</em></span><span class="stat-pair-val orange-txt" id="avg2ndOv6Wkt">0</span></div>
+                    </div>
                 </div>
-            </div>
-            <div class="stat-pair-card">
-                <div class="stat-pair-title">20 OV TOTAL WKTS</div>
-                <div class="stat-pair-row">
-                    <div class="stat-pair-col"><span class="stat-sub">1ST</span><span class="stat-pair-val orange-txt" id="avg1stOv20Wkt">0</span></div>
-                    <div class="stat-pair-divider"></div>
-                    <div class="stat-pair-col right"><span class="stat-sub">2ND</span><span class="stat-pair-val orange-txt" id="avg2ndOv20Wkt">0</span></div>
+                <div class="stat-pair-card">
+                    <div class="stat-pair-title">10 OV TOTAL WKTS</div>
+                    <div class="stat-pair-row">
+                        <div class="stat-pair-col"><span class="stat-sub">1ST <em id="cnt1stOv10Wkt">(0)</em></span><span class="stat-pair-val orange-txt" id="avg1stOv10Wkt">0</span></div>
+                        <div class="stat-pair-divider"></div>
+                        <div class="stat-pair-col right"><span class="stat-sub">2ND <em id="cnt2ndOv10Wkt">(0)</em></span><span class="stat-pair-val orange-txt" id="avg2ndOv10Wkt">0</span></div>
+                    </div>
                 </div>
-            </div>
-        </section>
+
+                <div class="stat-pair-card">
+                    <div class="stat-pair-title">15 OV TOTAL WKTS</div>
+                    <div class="stat-pair-row">
+                        <div class="stat-pair-col"><span class="stat-sub">1ST <em id="cnt1stOv15Wkt">(0)</em></span><span class="stat-pair-val orange-txt" id="avg1stOv15Wkt">0</span></div>
+                        <div class="stat-pair-divider"></div>
+                        <div class="stat-pair-col right"><span class="stat-sub">2ND <em id="cnt2ndOv15Wkt">(0)</em></span><span class="stat-pair-val orange-txt" id="avg2ndOv15Wkt">0</span></div>
+                    </div>
+                </div>
+                <div class="stat-pair-card">
+                    <div class="stat-pair-title">20 OV TOTAL WKTS</div>
+                    <div class="stat-pair-row">
+                        <div class="stat-pair-col"><span class="stat-sub">1ST <em id="cnt1stOv20Wkt">(0)</em></span><span class="stat-pair-val orange-txt" id="avg1stOv20Wkt">0</span></div>
+                        <div class="stat-pair-divider"></div>
+                        <div class="stat-pair-col right"><span class="stat-sub">2ND <em id="cnt2ndOv20Wkt">(0)</em></span><span class="stat-pair-val orange-txt" id="avg2ndOv20Wkt">0</span></div>
+                    </div>
+                </div>
+            </section>
+        </div>
 
         <section class="history-section">
             <h2>SAVED SCORECARDS <span id="liveStatus" class="live-dot">Live</span></h2>
@@ -1679,7 +1816,7 @@
 
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
         import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
         const firebaseConfig = {
@@ -1692,13 +1829,30 @@
         };
 
         const app = initializeApp(firebaseConfig);
-        const db = getFirestore(app);
+        let db;
+        try {
+            db = initializeFirestore(app, {
+                localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+            });
+        } catch (e) {
+            db = initializeFirestore(app, {});
+        }
         const auth = getAuth(app);
 
+        const CACHE_KEY = 'pitchstats_matches_v1';
         let allMatches = [];
+        try {
+            const cachedRaw = localStorage.getItem(CACHE_KEY);
+            if (cachedRaw) {
+                const parsed = JSON.parse(cachedRaw);
+                if (Array.isArray(parsed)) allMatches = parsed;
+            }
+        } catch (e) {}
+
         let isAdmin = false;
         let currentEditId = null;
         let recentFormLimit = 'all';
+        let visibleMatchLimit = 25;
 
         const addModal = document.getElementById('addModal');
         const loginModal = document.getElementById('loginModal');
@@ -1975,18 +2129,26 @@
             }
         });
 
+        if (allMatches.length > 0) {
+            setTimeout(() => applyFiltersAndRender(), 0);
+        }
+
         onSnapshot(
             collection(db, "matches"),
             (snapshot) => {
-                allMatches = [];
+                const fresh = [];
                 snapshot.forEach((docSnap) => {
-                    allMatches.push({ id: docSnap.id, ...docSnap.data() });
+                    fresh.push({ id: docSnap.id, ...docSnap.data() });
                 });
+                allMatches = fresh;
+                try {
+                    localStorage.setItem(CACHE_KEY, JSON.stringify(fresh));
+                } catch (e) {}
                 applyFiltersAndRender();
             },
             (err) => {
                 const c = document.getElementById('matchList');
-                if (c) c.innerHTML = `<p class="error-text">Data load error: ${err.message}</p>`;
+                if (c && allMatches.length === 0) c.innerHTML = `<p class="error-text">Data load error: ${err.message}</p>`;
             }
         );
 
@@ -2153,6 +2315,28 @@
             applyFiltersAndRender();
         });
         filterFormat.addEventListener('change', applyFiltersAndRender);
+                // More Filters collapsible drawer toggle
+        const toggleMoreBtn = document.getElementById('toggleMoreFiltersBtn');
+        const moreFiltersPanel = document.getElementById('moreFiltersPanel');
+        const moreFiltersArrow = document.getElementById('moreFiltersArrow');
+        if (toggleMoreBtn && moreFiltersPanel) {
+            toggleMoreBtn.addEventListener('click', () => {
+                const isOpen = moreFiltersPanel.classList.toggle('open');
+                if (moreFiltersArrow) moreFiltersArrow.textContent = isOpen ? '▴' : '▾';
+            });
+        }
+
+        // Core vs Deep Stats Tabs
+        document.querySelectorAll('.stats-tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.stats-tab-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                const target = btn.getAttribute('data-stat-tab');
+                document.getElementById('tabPaneCore').classList.toggle('active', target === 'core');
+                document.getElementById('tabPaneDeep').classList.toggle('active', target === 'deep');
+            });
+        });
+
         document.querySelectorAll('.form-pill-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 document.querySelectorAll('.form-pill-btn').forEach(b => b.classList.remove('active'));
@@ -2479,6 +2663,7 @@
                 }
             }
 
+            visibleMatchLimit = 25;
             updateTeamVenueBanner(filtered, t, v);
             updateStats(filtered);
             renderList(filtered);
@@ -2536,10 +2721,12 @@
                 });
                 ['avg1stOv6Wkt', 'avg2ndOv6Wkt', 'avg1stOv10Wkt', 'avg2ndOv10Wkt', 'avg1stOv15Wkt', 'avg2ndOv15Wkt', 'avg1stOv20Wkt', 'avg2ndOv20Wkt'].forEach(id => {
                     document.getElementById(id).textContent = '0';
+                    const cntEl = document.getElementById(id.replace('avg', 'cnt'));
+                    if (cntEl) cntEl.textContent = '(0)';
                 });
                 document.getElementById('win1stPct').textContent = '0%';
                 document.getElementById('win2ndPct').textContent = '0%';
-                if (sampleBadge) { sampleBadge.textContent = 'SAMPLE: 0 MATCHES'; sampleBadge.classList.add('warn'); }
+                if (sampleBadge) { sampleBadge.textContent = '0 MATCHES'; sampleBadge.classList.add('warn'); }
                 if (chaseHint) chaseHint.textContent = 'No matching scorecards';
                 if (projEl) projEl.textContent = '-';
                 if (shareEl) shareEl.textContent = '-';
@@ -2620,6 +2807,15 @@
             document.getElementById('avg2ndOv15Wkt').textContent = w15_2;
             document.getElementById('avg1stOv20Wkt').textContent = w20_1;
             document.getElementById('avg2ndOv20Wkt').textContent = w20_2;
+
+            document.getElementById('cnt1stOv6Wkt').textContent = `(${w6_1_cnt}/${t})`;
+            document.getElementById('cnt2ndOv6Wkt').textContent = `(${w6_2_cnt}/${t})`;
+            document.getElementById('cnt1stOv10Wkt').textContent = `(${w10_1_cnt}/${t})`;
+            document.getElementById('cnt2ndOv10Wkt').textContent = `(${w10_2_cnt}/${t})`;
+            document.getElementById('cnt1stOv15Wkt').textContent = `(${w15_1_cnt}/${t})`;
+            document.getElementById('cnt2ndOv15Wkt').textContent = `(${w15_2_cnt}/${t})`;
+            document.getElementById('cnt1stOv20Wkt').textContent = `(${w20_1_cnt}/${t})`;
+            document.getElementById('cnt2ndOv20Wkt').textContent = `(${w20_2_cnt}/${t})`;
             document.getElementById('avg1stWkts').textContent = w1;
             document.getElementById('avg2ndWkts').textContent = w2;
             document.getElementById('avg1stPacers').textContent = p1;
@@ -2633,7 +2829,7 @@
             document.getElementById('win2ndPct').textContent = w2Pct + '%';
 
             if (sampleBadge) {
-                sampleBadge.textContent = `SAMPLE: ${t} ${t === 1 ? 'MATCH' : 'MATCHES'}`;
+                sampleBadge.textContent = `${t} ${t === 1 ? 'MATCH' : 'MATCHES'}`;
                 sampleBadge.classList.toggle('warn', t < 5);
             }
 
@@ -2790,7 +2986,8 @@ function fmtSessVal(val) {
                 return;
             }
 
-            c.innerHTML = matches.map(m => {
+            const visibleSlice = matches.slice(0, visibleMatchLimit);
+            c.innerHTML = visibleSlice.map(m => {
                 const fmtCardSess = (inn, rk, wk) => {
                     const rStr = fmtSessVal(inn?.[rk]);
                     const wRaw = inn?.[wk];
@@ -2826,7 +3023,15 @@ function fmtSessVal(val) {
                     </div>
                 </div>
             `;
-            }).join('');
+            }).join('') + (matches.length > visibleMatchLimit ? `<button type="button" class="btn-load-more" id="loadMoreMatchesBtn">Show More (${matches.length - visibleMatchLimit} remaining)</button>` : '');
+
+            const moreBtn = document.getElementById('loadMoreMatchesBtn');
+            if (moreBtn) {
+                moreBtn.addEventListener('click', () => {
+                    visibleMatchLimit += 30;
+                    renderList(matches);
+                });
+            }
         }
     </script>
 
