@@ -9,6 +9,7 @@
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#0b0f17">
     <link rel="apple-touch-icon" href="icon-192.png">
+    <link rel="stylesheet" href="ai-dashboard.css">
     <style>
         :root {
             --bg-dark: #050608;
@@ -893,13 +894,14 @@
             border: none;
             background: transparent;
             color: var(--text-muted);
-            font-size: 11.5px;
+            font-size: 10.5px;
             font-weight: 700;
-            padding: 7px 10px;
+            padding: 7px 5px;
             border-radius: 9px;
             cursor: pointer;
             transition: all 0.16s ease;
             text-align: center;
+            white-space: nowrap;
         }
 
         .stats-tab-btn.active {
@@ -1679,6 +1681,7 @@
                 <button type="button" class="stats-tab-btn active" data-stat-tab="core">⚡ Core Stats</button>
                 <button type="button" class="stats-tab-btn" data-stat-tab="deep">📊 Wkts & Edge</button>
                 <button type="button" class="stats-tab-btn" data-stat-tab="teams">🏏 Defend / Chase</button>
+                <button type="button" class="stats-tab-btn" data-stat-tab="ai">🧠 AI Hub</button>
             </div>
         </div>
 
@@ -1829,6 +1832,11 @@
             <div class="team-dc-list" id="teamDefendChaseList">
                 <p class="empty-state">Loading team Defend vs Chase stats...</p>
             </div>
+        </div>
+
+        <!-- TAB 4: AI Cricket Analysis, Prediction & Trading Intelligence Hub -->
+        <div class="tab-pane" id="tabPaneAi">
+            <div id="aiDashboardRoot"></div>
         </div>
 
         <section class="history-section">
@@ -2062,6 +2070,9 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
         import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
         import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import { initAiDashboard, updateAiDashboard } from "./ai-dashboard.js";
+        import { normalizeInnings, runEngineSelfTests } from "./ai-cricket-engine.js";
+        window.runPitchStatsEngineTests = runEngineSelfTests;
 
         const firebaseConfig = {
             apiKey: "AIzaSyB7bi_YlW0_HAqzkTlEZS-phoQpak1iB_w",
@@ -2579,6 +2590,8 @@
                 document.getElementById('tabPaneCore').classList.toggle('active', target === 'core');
                 document.getElementById('tabPaneDeep').classList.toggle('active', target === 'deep');
                 document.getElementById('tabPaneTeams').classList.toggle('active', target === 'teams');
+                const aiPane = document.getElementById('tabPaneAi');
+                if (aiPane) aiPane.classList.toggle('active', target === 'ai');
             });
         });
 
@@ -2894,6 +2907,16 @@
             updateTeamVenueBanner(filtered, t, v);
             updateStats(filtered);
             updateSmartFilterRecap(filtered, { league: l, venue: v, team: t, pitch: p, track: trk, cond: cond, format: f });
+            initAiDashboard('aiDashboardRoot', {
+                onMatchClick: (matchId) => {
+                    if (typeof window.openMatchPreview === 'function') window.openMatchPreview(matchId);
+                }
+            });
+            updateAiDashboard({
+                allMatches,
+                filteredMatches: filtered,
+                context: { league: l, venue: v, team: t, pitch: p, track: trk, cond: cond, format: f }
+            });
             renderList(filtered);
         }
 
@@ -3519,13 +3542,22 @@
 
             const avg1 = Math.round(r1 / t);
             const avg2 = Math.round(r2 / t);
-            const avg10_1 = ov10_1_cnt > 0 ? Math.round(ov10_1 / ov10_1_cnt) : 0;
-            const avg20_1 = ov20_1_cnt > 0 ? Math.round(ov20_1 / ov20_1_cnt) : avg1;
+            let cum10Sum = 0, cum10Cnt = 0, cum10FinalSum = 0;
+            matches.forEach(m => {
+                const norm1 = normalizeInnings(m.inn1, m.format || 'T20');
+                if (norm1.cumulative.ov10 !== null && norm1.cumulative.ov10 > 0 && norm1.runs > 0) {
+                    cum10Sum += norm1.cumulative.ov10;
+                    cum10FinalSum += norm1.runs;
+                    cum10Cnt++;
+                }
+            });
 
             if (projEl) {
-                if (avg10_1 > 0 && avg20_1 > 0) {
-                    const mult = (avg20_1 / avg10_1).toFixed(2);
-                    projEl.textContent = `~${avg20_1} (${mult}x)`;
+                if (cum10Cnt > 0) {
+                    const avgCum10 = cum10Sum / cum10Cnt;
+                    const avgFinalFrom10 = Math.round(cum10FinalSum / cum10Cnt);
+                    const mult = (avgFinalFrom10 / avgCum10).toFixed(2);
+                    projEl.textContent = `~${avgFinalFrom10} (${mult}x)`;
                 } else {
                     projEl.textContent = `~${avg1}`;
                 }
