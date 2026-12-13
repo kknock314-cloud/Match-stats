@@ -2746,7 +2746,14 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
         import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
         import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-        import { createAIDashboard } from "./ai-dashboard.js";
+        let createAIDashboard = null;
+        try {
+            const mod = await import("./ai-dashboard.js");
+            createAIDashboard = mod.createAIDashboard;
+        } catch (aiModErr) {
+            console.warn("AI Dashboard module fallback:", aiModErr);
+            createAIDashboard = () => ({ update: () => {} });
+        }
 
         const firebaseConfig = {
             apiKey: "AIzaSyB7bi_YlW0_HAqzkTlEZS-phoQpak1iB_w",
@@ -3791,6 +3798,7 @@
         setupSmartDropdown('filterTrack', 'filterTrackList', m => m.pitchTrack, true);
 
         function applyFiltersAndRender() {
+            try {
             const s = searchInput.value.toLowerCase().trim();
             const searchTerms = getExpandedSearchTerms(s);
 
@@ -3851,6 +3859,9 @@
                     team: document.getElementById('filterTeam')?.value.trim() || ''
                 }
             });
+            } catch (renderErr) {
+                console.error("applyFiltersAndRender error:", renderErr);
+            }
         }
 
         function updateTeamVenueBanner(matches, teamQuery, venueQuery) {
