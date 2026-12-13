@@ -2299,6 +2299,107 @@
             color: #fde047;
         }
 
+
+        .crex-player-top-3 {
+            display: grid;
+            grid-template-columns: 1fr auto auto;
+            gap: 5px;
+            align-items: center;
+        }
+
+        .crex-player-top-3 input {
+            padding: 7px 9px;
+            font-size: 12.5px;
+            border-radius: 8px;
+        }
+
+        .crex-flag-btn {
+            border: 1px solid rgba(250, 204, 21, 0.35);
+            background: rgba(250, 204, 21, 0.12);
+            color: #fde047;
+            font-size: 10px;
+            font-weight: 800;
+            padding: 6px 8px;
+            border-radius: 8px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .crex-flag-btn.is-out {
+            border-color: rgba(248, 113, 113, 0.45);
+            background: rgba(248, 113, 113, 0.16);
+            color: #fca5a5;
+        }
+
+        .crex-flag-btn.is-notout {
+            border-color: rgba(52, 211, 153, 0.45);
+            background: rgba(52, 211, 153, 0.15);
+            color: #6ee7b7;
+        }
+
+        .crex-flag-btn.is-spin {
+            border-color: rgba(192, 132, 252, 0.45);
+            background: rgba(168, 85, 247, 0.18);
+            color: #e9d5ff;
+        }
+
+        .crex-flag-btn.is-pace {
+            border-color: rgba(56, 189, 248, 0.45);
+            background: rgba(56, 189, 248, 0.16);
+            color: #7dd3fc;
+        }
+
+        .crex-notout-tag {
+            color: #34d399;
+            font-size: 9.5px;
+            font-weight: 800;
+            margin-left: 4px;
+        }
+
+        .crex-role-tag {
+            font-size: 9px;
+            font-weight: 800;
+            padding: 1px 5px;
+            border-radius: 4px;
+            margin-left: 5px;
+            background: rgba(255, 255, 255, 0.08);
+            color: #cbd5e1;
+        }
+
+        .preview-view-bar {
+            display: flex;
+            justify-content: flex-end;
+            margin-bottom: 10px;
+        }
+
+        .preview-side-btn {
+            background: rgba(250, 204, 21, 0.14);
+            border: 1px solid rgba(250, 204, 21, 0.38);
+            color: #fde047;
+            font-size: 10.5px;
+            font-weight: 800;
+            padding: 5px 11px;
+            border-radius: 999px;
+            cursor: pointer;
+        }
+
+        .preview-inns-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .preview-inns-stack.side-by-side {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            align-items: start;
+        }
+
+        .preview-sheet.wide-sheet {
+            max-width: 720px;
+        }
+
         .btn-player-sc {
             background: rgba(250, 204, 21, 0.12);
             color: #fde047;
@@ -3335,12 +3436,17 @@
         function createBatterRowEl(data = {}, getTeamNameFn = () => '') {
             const card = document.createElement('div');
             card.className = 'crex-player-card crex-bat-row';
+            let statusVal = data.status === 'not_out' ? 'not_out' : 'out';
+            card.dataset.status = statusVal;
+            const statusLabel = statusVal === 'not_out' ? 'Not Out*' : 'Out';
+            const statusClass = statusVal === 'not_out' ? 'is-notout' : 'is-out';
             card.innerHTML = `
-                <div class="crex-player-top">
+                <div class="crex-player-top-3">
                     <div class="yt-suggest-wrap">
                         <input type="text" class="c-bat-name" placeholder="Search or type batter name..." autocomplete="off" value="${String(data.name ?? '').replace(/"/g, '&quot;')}">
                         <ul class="yt-suggest-list"></ul>
                     </div>
+                    <button type="button" class="crex-flag-btn c-bat-status-btn ${statusClass}" title="Toggle Out / Not Out">${statusLabel}</button>
                     <button type="button" class="crex-remove-btn" title="Remove row" aria-label="Remove batter row">&times;</button>
                 </div>
                 <div class="crex-stat-grid-bat">
@@ -3360,6 +3466,13 @@
                 const bVal = card.querySelector('.c-bat-b').value;
                 card.querySelector('.c-bat-sr').textContent = calcStrikeRate(rVal, bVal);
             };
+            const statusBtn = card.querySelector('.c-bat-status-btn');
+            statusBtn.addEventListener('click', () => {
+                const nextSt = card.dataset.status === 'not_out' ? 'out' : 'not_out';
+                card.dataset.status = nextSt;
+                statusBtn.textContent = nextSt === 'not_out' ? 'Not Out*' : 'Out';
+                statusBtn.className = `crex-flag-btn c-bat-status-btn ${nextSt === 'not_out' ? 'is-notout' : 'is-out'}`;
+            });
             card.querySelectorAll('.c-bat-r, .c-bat-b').forEach(inp => inp.addEventListener('input', refreshSR));
             card.querySelector('.crex-remove-btn').addEventListener('click', () => card.remove());
             attachYtSearchSuggest(card.querySelector('.c-bat-name'), card.querySelector('.yt-suggest-list'), getTeamNameFn, 'bat');
@@ -3370,12 +3483,17 @@
         function createBowlerRowEl(data = {}, getTeamNameFn = () => '') {
             const card = document.createElement('div');
             card.className = 'crex-player-card crex-bowl-row';
+            const bType = data.bowlType === 'spin' ? 'spin' : 'pace';
+            card.dataset.bowlType = bType;
+            const typeLabel = bType === 'spin' ? 'Spin' : 'Pace';
+            const typeClass = bType === 'spin' ? 'is-spin' : 'is-pace';
             card.innerHTML = `
-                <div class="crex-player-top">
+                <div class="crex-player-top-3">
                     <div class="yt-suggest-wrap">
                         <input type="text" class="c-bowl-name" placeholder="Search or type bowler name..." autocomplete="off" value="${String(data.name ?? '').replace(/"/g, '&quot;')}">
                         <ul class="yt-suggest-list"></ul>
                     </div>
+                    <button type="button" class="crex-flag-btn c-bowl-type-btn ${typeClass}" title="Toggle Pace / Spin">${typeLabel}</button>
                     <button type="button" class="crex-remove-btn" title="Remove row" aria-label="Remove bowler row">&times;</button>
                 </div>
                 <div class="crex-stat-grid-bowl">
@@ -3395,6 +3513,13 @@
                 const oVal = card.querySelector('.c-bowl-ov').value;
                 card.querySelector('.c-bowl-econ').textContent = calcEconomy(rVal, oVal);
             };
+            const typeBtn = card.querySelector('.c-bowl-type-btn');
+            typeBtn.addEventListener('click', () => {
+                const nextType = card.dataset.bowlType === 'spin' ? 'pace' : 'spin';
+                card.dataset.bowlType = nextType;
+                typeBtn.textContent = nextType === 'spin' ? 'Spin' : 'Pace';
+                typeBtn.className = `crex-flag-btn c-bowl-type-btn ${nextType === 'spin' ? 'is-spin' : 'is-pace'}`;
+            });
             card.querySelectorAll('.c-bowl-r, .c-bowl-ov').forEach(inp => inp.addEventListener('input', refreshEcon));
             card.querySelector('.crex-remove-btn').addEventListener('click', () => card.remove());
             attachYtSearchSuggest(card.querySelector('.c-bowl-name'), card.querySelector('.yt-suggest-list'), getTeamNameFn, 'bowl');
@@ -3439,7 +3564,8 @@
                 const f4Raw = row.querySelector('.c-bat-4s').value.trim();
                 const s6Raw = row.querySelector('.c-bat-6s').value.trim();
                 if (!name && rRaw === '' && bRaw === '' && f4Raw === '' && s6Raw === '') return;
-                const entry = { name: name || 'Batter' };
+                const st = row.dataset.status === 'not_out' ? 'not_out' : 'out';
+                const entry = { name: name || 'Batter', status: st };
                 if (rRaw !== '') entry.r = Math.max(0, parseInt(rRaw, 10) || 0);
                 if (bRaw !== '') entry.b = Math.max(0, parseInt(bRaw, 10) || 0);
                 if (f4Raw !== '') entry.fours = Math.max(0, parseInt(f4Raw, 10) || 0);
@@ -3460,7 +3586,8 @@
                 const rRaw = row.querySelector('.c-bowl-r').value.trim();
                 const wRaw = row.querySelector('.c-bowl-w').value.trim();
                 if (!name && oRaw === '' && mRaw === '' && rRaw === '' && wRaw === '') return;
-                const entry = { name: name || 'Bowler' };
+                const bt = row.dataset.bowlType === 'spin' ? 'spin' : 'pace';
+                const entry = { name: name || 'Bowler', bowlType: bt };
                 if (oRaw !== '') entry.o = Math.max(0, parseFloat(oRaw) || 0);
                 if (mRaw !== '') entry.m = Math.max(0, parseInt(mRaw, 10) || 0);
                 if (rRaw !== '') entry.r = Math.max(0, parseInt(rRaw, 10) || 0);
@@ -3492,8 +3619,9 @@
                                     const f4Disp = (b.fours !== undefined && b.fours !== null) ? b.fours : '-';
                                     const s6Disp = (b.sixes !== undefined && b.sixes !== null) ? b.sixes : '-';
                                     const srDisp = calcStrikeRate(b.r, b.b);
+                                    const notOutMark = b.status === 'not_out' ? '<span class="crex-notout-tag">NOT OUT*</span>' : '';
                                     return `<tr>
-                                        <td>${String(b.name || 'Batter').replace(/</g, '&lt;')}</td>
+                                        <td>${String(b.name || 'Batter').replace(/</g, '&lt;')}${notOutMark}</td>
                                         <td class="crex-hi">${rDisp}</td>
                                         <td>${bDisp}</td>
                                         <td>${f4Disp}</td>
@@ -3523,8 +3651,9 @@
                                     const rDisp = (bw.r !== undefined && bw.r !== null) ? bw.r : '-';
                                     const wDisp = (bw.w !== undefined && bw.w !== null) ? bw.w : '-';
                                     const econDisp = calcEconomy(bw.r, bw.o);
+                                    const roleBadge = bw.bowlType === 'spin' ? '<span class="crex-role-tag">Spin</span>' : (bw.bowlType === 'pace' ? '<span class="crex-role-tag">Pace</span>' : '');
                                     return `<tr>
-                                        <td>${String(bw.name || 'Bowler').replace(/</g, '&lt;')}</td>
+                                        <td>${String(bw.name || 'Bowler').replace(/</g, '&lt;')}${roleBadge}</td>
                                         <td>${oDisp}</td>
                                         <td>${mDisp}</td>
                                         <td>${rDisp}</td>
@@ -4439,6 +4568,9 @@ function fmtSessVal(val) {
             };
 
             document.getElementById('previewBody').innerHTML = `
+                <div class="preview-view-bar">
+                    <button type="button" class="preview-side-btn" id="toggleSideBySideBtn">↔️ Side-by-Side Innings</button>
+                </div>
                 <div class="preview-meta-grid">
                     <div class="preview-meta-pill"><span>League / Series</span><span>${m.leagueName || '-'}</span></div>
                     <div class="preview-meta-pill"><span>Match & Format</span><span>#${m.matchNo || '-'} • ${m.format || 'T20'}</span></div>
@@ -4446,36 +4578,48 @@ function fmtSessVal(val) {
                     <div class="preview-meta-pill"><span>Pitch / Playlist</span><span>${m.pitchTrack ? `🎛️ ${m.pitchTrack}` : (isUnlistedPitch(m.pitchNo) ? 'No Pitch #' : m.pitchNo)}</span></div>
                 </div>${m.pitchCondition ? `<div class="preview-meta-pill" style="margin-bottom:12px;"><span>Pitch Condition</span><span>🌱 ${m.pitchCondition}</span></div>` : ''}
 
-                <div class="preview-inn-box">
-                    <div class="preview-inn-top">
-                        <span class="preview-inn-title">1st Innings</span>
-                        <span class="preview-inn-score">${m.inn1?.runs ?? 0}/${m.inn1?.wkts ?? 0} (${m.inn1?.overs ?? 0} ov)</span>
+                <div class="preview-inns-stack" id="previewInnsStack">
+                    <div class="preview-inn-box" style="margin-bottom:0;">
+                        <div class="preview-inn-top">
+                            <span class="preview-inn-title">1st Innings</span>
+                            <span class="preview-inn-score">${m.inn1?.runs ?? 0}/${m.inn1?.wkts ?? 0} (${m.inn1?.overs ?? 0} ov)</span>
+                        </div>
+                        ${buildSessGrid(m.inn1)}
+                        <div class="preview-bowl-line">
+                            <span>Pacers Wkts: <strong>${m.inn1?.pacers ?? 0}</strong></span>
+                            <span>Spinners Wkts: <strong>${m.inn1?.spinners ?? 0}</strong></span>
+                        </div>
+                        ${buildCrexPreviewTables(m.inn1)}
                     </div>
-                    ${buildSessGrid(m.inn1)}
-                    <div class="preview-bowl-line">
-                        <span>Pacers Wkts: <strong>${m.inn1?.pacers ?? 0}</strong></span>
-                        <span>Spinners Wkts: <strong>${m.inn1?.spinners ?? 0}</strong></span>
-                    </div>
-                    ${buildCrexPreviewTables(m.inn1)}
-                </div>
 
-                <div class="preview-inn-box">
-                    <div class="preview-inn-top">
-                        <span class="preview-inn-title">2nd Innings</span>
-                        <span class="preview-inn-score">${m.inn2?.runs ?? 0}/${m.inn2?.wkts ?? 0} (${m.inn2?.overs ?? 0} ov)</span>
+                    <div class="preview-inn-box" style="margin-bottom:0;">
+                        <div class="preview-inn-top">
+                            <span class="preview-inn-title">2nd Innings</span>
+                            <span class="preview-inn-score">${m.inn2?.runs ?? 0}/${m.inn2?.wkts ?? 0} (${m.inn2?.overs ?? 0} ov)</span>
+                        </div>
+                        ${buildSessGrid(m.inn2)}
+                        <div class="preview-bowl-line">
+                            <span>Pacers Wkts: <strong>${m.inn2?.pacers ?? 0}</strong></span>
+                            <span>Spinners Wkts: <strong>${m.inn2?.spinners ?? 0}</strong></span>
+                        </div>
+                        ${buildCrexPreviewTables(m.inn2)}
                     </div>
-                    ${buildSessGrid(m.inn2)}
-                    <div class="preview-bowl-line">
-                        <span>Pacers Wkts: <strong>${m.inn2?.pacers ?? 0}</strong></span>
-                        <span>Spinners Wkts: <strong>${m.inn2?.spinners ?? 0}</strong></span>
-                    </div>
-                    ${buildCrexPreviewTables(m.inn2)}
                 </div>
 
                 <div class="match-footer" style="margin-top: 12px; padding-top: 10px;">🏆 ${m.winner || 'Result Decided'}</div>
                 ${isAdmin ? `<button type="button" class="btn-primary" style="margin-top:10px;padding:10px;font-size:12.5px;" onclick="previewModal.style.display='none'; openPlayerScorecard('${m.id}');">🏏 Open Full Match Player Scorecard</button>` : ''}
             `;
 
+            const sbsBtn = document.getElementById('toggleSideBySideBtn');
+            const sbsStack = document.getElementById('previewInnsStack');
+            const pSheet = previewModal.querySelector('.preview-sheet');
+            if (sbsBtn && sbsStack && pSheet) {
+                sbsBtn.addEventListener('click', () => {
+                    const isSide = sbsStack.classList.toggle('side-by-side');
+                    pSheet.classList.toggle('wide-sheet', isSide);
+                    sbsBtn.textContent = isSide ? '↕️ Stacked Innings' : '↔️ Side-by-Side Innings';
+                });
+            }
             previewModal.style.display = 'flex';
             pushAppState('previewModal');
         };
