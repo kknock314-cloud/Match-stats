@@ -1,11 +1,31 @@
 /**
- * PitchStats Pro — AI Cricket Analysis, Prediction & Trading Intelligence Engine
+ * PitchStats Pro — Professional T20 Cricket Statistician & AI Analysis Engine
  * 100% Client-Side Deterministic Statistical Engine (Zero Fake Data, Zero API Cost)
- * Strictly separates ACTUAL STATISTICS from AI PROJECTIONS.
+ *
+ * Key Audit Corrections Implemented:
+ * 1. Strict Cricket Terminology & Overs/Balls Math:
+ *    - Never calls raw runs (e.g. 22 runs or 45 runs) "fast" or "slow" without actual overs/balls & RPO.
+ *    - Converts overs in cricket notation (e.g. 14.3 -> 14.5 overs = 87 balls) accurately.
+ *    - Explicitly documents what is/isn't stored in PitchStats Pro records (SR, Dot %, Boundary % are
+ *      omitted or strictly scoped to available innings/phase/over fields — never fabricated).
+ * 2. Context-Aware T20 Run-Rate & Phase Classification:
+ *    - Uses baseline reference bands (<6.00 Slow, 6.00-7.49 Below-Avg, 7.50-8.99 Moderate/Competitive,
+ *      9.00-10.99 Fast, 11.00-12.99 Very Fast, 13.00+ Extremely Aggressive), dynamically adjusted
+ *      for phase (PP 1-6, Middle 7-15, Death 16-20), format (T20/ODI/Test), wickets in hand, and
+ *      venue par/average scoring.
+ * 3. RPO-First Fastest / Slowest Phase & Period Detection:
+ *    - Compares Run Rate (RPO = runs / overs faced) and normalized scoring rate across phases/periods,
+ *      never raw run totals (e.g. 30 in 3 ov = 10.00 RPO is faster than 40 in 6 ov = 6.67 RPO).
+ *    - Also guards against short/all-out/incomplete innings distortion when ranking fastest/slowest periods.
+ * 4. Sample Size & Statistical Reliability Guardrails:
+ *    - Explicitly flags LOW SAMPLE SIZE when n < 4 (and especially n <= 2), showing exact match counts,
+ *      innings counts, and phase/over sample counts while withholding strong venue/claim certainty.
+ * 5. Mathematically Grounded Predictions & Win Probability:
+ *    - Phase projections, Par Score, Batting/Chasing advantage, and Win Probability are computed from
+ *      observed data with shrinkage toward priors and explicit sample/confidence disclosures.
  */
 
 export const CricketAIEngine = (() => {
-    // --- Utility Helpers ---
     const isNum = (v) => v !== null && v !== undefined && v !== '' && !isNaN(Number(v));
     const toNum = (v, fallback = null) => (isNum(v) ? Number(v) : fallback);
     const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
@@ -14,20 +34,59 @@ export const CricketAIEngine = (() => {
     const round0 = (v) => (v === null || isNaN(v) ? null : Math.round(v));
 
     /**
-     * Converts cricket overs notation (e.g. 14.3 -> 14.5 overs, 19.5 -> 19.833)
-     * Rejects invalid ball counts > 5 by capping fractional part safely.
+     * Converts cricket overs notation (e.g. 6.0 -> 6.0 ov / 36 balls, 14.3 -> 14.5 ov / 87 balls)
+     * into exact decimal overs and legal balls faced.
      */
+    function parseOversNotation(ov, fallbackFullOvers = null) {
+        const raw = toNum(ov, null);
+        if (raw === null || raw <= 0) {
+            if (fallbackFullOvers !== null && fallbackFullOvers > 0) {
+                return {
+                    decimalOvers: fallbackFullOvers,
+                    balls: fallbackFullOvers * 6,
+                    displayOvers: `${fallbackFullOvers}.0`,
+                    isEstimated: true
+                };
+            }
+            return {
+                decimalOvers: 0,
+                balls: 0,
+                displayOvers: '0.0',
+                isEstimated: true
+            };
+        }
+        const whole = Math.floor(raw);
+        const ballsPart = Math.round((raw - whole) * 10);
+        if (ballsPart >= 6) {
+            const adjWhole = whole + 1;
+            return {
+                decimalOvers: adjWhole,
+                balls: adjWhole * 6,
+                displayOvers: `${adjWhole}.0`,
+                isEstimated: false
+            };
+        }
+        const dec = whole + (ballsPart / 6);
+        const balls = whole * 6 + ballsPart;
+        return {
+            decimalOvers: dec,
+            balls,
+            displayOvers: `${whole}.${ballsPart}`,
+            isEstimated: false
+        };
+    }
+
     function cricketOversToDecimal(ov) {
-        const n = toNum(ov, 0);
-        if (n <= 0) return 0;
-        const whole = Math.floor(n);
-        const balls = Math.round((n - whole) * 10);
-        if (balls >= 6) return whole + 1;
-        return whole + (balls / 6);
+        return parseOversNotation(ov).decimalOvers;
     }
 
     function decimalOversToBalls(decOv) {
         return Math.max(0, Math.round(decOv * 6));
+    }
+
+    function formatBallsAsOvers(balls) {
+        const b = Math.max(0, Math.round(balls || 0));
+        return `${Math.floor(b / 6)}.${b % 6}`;
     }
 
     function getFormatMaxOvers(format) {
@@ -106,13 +165,10 @@ export const CricketAIEngine = (() => {
     }
 
     /**
-     * CRITICAL DATA ACCURACY FUNCTION:
+     * AUDIT FIX — Phase vs Cumulative Disambiguation:
      * Never confuse cumulative runs (6o, 10o, 15o, 20o totals) with individual phase runs
-     * (1-6o, 7-10o, 11-15o, 16-20o brackets).
-     * PitchStats Pro UI labels entries as individual brackets (1-6o, 7-10o, 11-15o, 16-20o),
-     * but older Firestore records might contain cumulative scores.
-     * This validator detects legacy cumulative records deterministically and converts them
-     * to pure individual phase runs before any phase math runs.
+     * (1-6o, 7-10o, 11-15o, 16-20o brackets). Detects legacy cumulative entries and
+     * converts them cleanly into individual over-bracket runs/wickets.
      */
     function normalizeInningsPhases(inn) {
         if (!inn) {
@@ -139,8 +195,6 @@ export const CricketAIEngine = (() => {
         const presentRuns = [r6, r10, r15, r20].filter(v => v !== null && v > 0);
         const sumPresent = presentRuns.reduce((a, b) => a + b, 0);
 
-        // Heuristic detection for legacy cumulative entries:
-        // Strictly monotonic non-decreasing across >= 3 checkpoints AND sum drastically exceeds totalRuns
         let isCumulativeRuns = false;
         if (presentRuns.length >= 3 && totalRuns > 0) {
             const mono = (r6 === null || r10 === null || r10 >= r6) &&
@@ -153,10 +207,10 @@ export const CricketAIEngine = (() => {
             }
         }
 
-        let p1_6 = r6 && r6 > 0 ? r6 : null;
-        let p7_10 = r10 && r10 > 0 ? r10 : null;
-        let p11_15 = r15 && r15 > 0 ? r15 : null;
-        let p16_20 = r20 && r20 > 0 ? r20 : null;
+        let p1_6 = r6 !== null && r6 >= 0 ? r6 : null;
+        let p7_10 = r10 !== null && r10 >= 0 ? r10 : null;
+        let p11_15 = r15 !== null && r15 >= 0 ? r15 : null;
+        let p16_20 = r20 !== null && r20 >= 0 ? r20 : null;
 
         if (isCumulativeRuns) {
             p1_6 = r6 !== null ? r6 : null;
@@ -165,7 +219,6 @@ export const CricketAIEngine = (() => {
             p16_20 = (r20 !== null && r15 !== null && r20 >= r15) ? (r20 - r15) : null;
         }
 
-        // Same defensive check for wickets
         const totalWkts = toNum(inn.wkts, 0);
         const presentWkts = [w6, w10, w15, w20].filter(v => v !== null);
         const sumWkts = presentWkts.reduce((a, b) => a + b, 0);
@@ -187,7 +240,6 @@ export const CricketAIEngine = (() => {
             nw20 = (w20 !== null && w15 !== null && w20 >= w15) ? (w20 - w15) : null;
         }
 
-        // Combine Middle Overs (7-15) ONLY when BOTH 7-10 and 11-15 are actually recorded
         const middle_7_15 = (p7_10 !== null && p11_15 !== null) ? (p7_10 + p11_15) : null;
         const wMiddle_7_15 = (nw10 !== null && nw15 !== null) ? (nw10 + nw15) : null;
 
@@ -198,37 +250,166 @@ export const CricketAIEngine = (() => {
         };
     }
 
-    function computeConfidence(sampleSize, dataCompleteness = 1) {
-        if (sampleSize <= 0) return { level: 'None', score: 0, badgeClass: 'conf-none', note: 'No historical matches in sample.' };
-        let baseScore = 0;
-        if (sampleSize >= 20) baseScore = 90;
-        else if (sampleSize >= 12) baseScore = 80;
-        else if (sampleSize >= 7) baseScore = 68;
-        else if (sampleSize >= 4) baseScore = 54;
-        else baseScore = 28 + sampleSize * 6;
+    // =========================================================================
+    // RUN RATE CLASSIFICATION & CRICKET TERMINOLOGY HELPERS
+    // =========================================================================
+    /**
+     * Context-aware T20 Run Rate classification.
+     * Reference T20 RPO scale:
+     *  < 6.00        : Slow scoring
+     *  6.00 - 7.49   : Below-average scoring
+     *  7.50 - 8.99   : Moderate/competitive scoring
+     *  9.00 - 10.99  : Fast scoring
+     *  11.00 - 12.99 : Very fast scoring
+     *  >= 13.00      : Extremely aggressive scoring
+     * Adjusted dynamically for phase ('powerplay' | 'middle' | 'death' | 'overall'),
+     * format ('T20' | 'ODI' | 'Test'), wickets lost, and venue par/average shift.
+     */
+    function classifyRunRate(rpo, options = {}) {
+        if (rpo === null || rpo === undefined || isNaN(rpo) || rpo < 0) {
+            return { label: 'Insufficient Data', band: 'unknown', rpo: null };
+        }
 
-        const finalScore = round0(clamp(baseScore * (0.65 + 0.35 * clamp(dataCompleteness, 0, 1)), 15, 95));
-        if (sampleSize < 4 || finalScore < 45) {
+        const phase = options.phase || 'overall';
+        const format = options.format || 'T20';
+        const wktsLost = toNum(options.wktsLost, null);
+        const venueAvgRPO = toNum(options.venueAvgRPO, null);
+
+        // Shift effective threshold gently for phase or venue context
+        let shift = 0;
+        if (format === 'ODI') shift += 2.2;
+        else if (format === 'Test') shift += 4.5;
+        else {
+            if (phase === 'powerplay') shift -= 0.4;     // Powerplay RPO naturally runs slightly higher
+            else if (phase === 'middle') shift += 0.35; // Middle-over consolidation has slightly lower RPO
+            else if (phase === 'death') shift -= 0.75;  // Death overs demand higher RPO
+        }
+
+        if (venueAvgRPO !== null && venueAvgRPO > 0) {
+            const expectedBaseRPO = format === 'ODI' ? 5.5 : (format === 'Test' ? 3.2 : 8.2);
+            shift += clamp((venueAvgRPO - expectedBaseRPO) * 0.35, -1.2, 1.2);
+        }
+
+        // High wicket loss dampens aggressive classification
+        let collapseCap = false;
+        if (wktsLost !== null && wktsLost >= 6) {
+            collapseCap = true;
+        }
+
+        const effRPO = rpo + shift;
+
+        let label;
+        let band;
+        if (effRPO < 6.0) {
+            label = 'Slow Scoring';
+            band = 'slow';
+        } else if (effRPO < 7.5) {
+            label = 'Below-Average Scoring';
+            band = 'below_avg';
+        } else if (effRPO < 9.0) {
+            label = 'Moderate / Competitive Scoring';
+            band = 'moderate';
+        } else if (effRPO < 11.0) {
+            label = 'Fast Scoring';
+            band = 'fast';
+        } else if (effRPO < 13.0) {
+            label = 'Very Fast Scoring';
+            band = 'very_fast';
+        } else {
+            label = 'Extremely Aggressive Scoring';
+            band = 'aggressive';
+        }
+
+        if (collapseCap && (band === 'fast' || band === 'very_fast' || band === 'aggressive')) {
+            label = `${label} (Under Wicket Pressure)`;
+        }
+
+        return {
+            label,
+            band,
+            rpo: round2(rpo),
+            effectiveRPO: round2(effRPO),
+            phase,
+            format
+        };
+    }
+
+    function classifyScoreVsPar(score, parScore) {
+        if (score === null || parScore === null || parScore <= 0) {
+            return { label: 'Par Benchmark Unavailable', diff: null };
+        }
+        const diff = round0(score - parScore);
+        if (diff <= -15) return { label: `Below-Par Score (${diff} vs Par ${parScore})`, diff };
+        if (diff >= 15) return { label: `Above-Par Score (+${diff} vs Par ${parScore})`, diff };
+        return { label: `Competitive Total (${diff >= 0 ? '+' : ''}${diff} vs Par ${parScore})`, diff };
+    }
+
+    // =========================================================================
+    // SAMPLE SIZE & STATISTICAL RELIABILITY (STRICTLY GUARDED)
+    // =========================================================================
+    function computeConfidence(sampleSize, dataCompleteness = 1, inningsCount = null) {
+        const effInns = inningsCount !== null ? inningsCount : sampleSize;
+        if (sampleSize <= 0 || effInns <= 0) {
+            return {
+                level: 'No Data',
+                reliability: 'No Sample',
+                score: 0,
+                badgeClass: 'conf-none',
+                isLowSample: true,
+                note: 'No historical matches available in current selection.'
+            };
+        }
+
+        let baseScore = 0;
+        if (sampleSize >= 20) baseScore = 88;
+        else if (sampleSize >= 12) baseScore = 78;
+        else if (sampleSize >= 7) baseScore = 66;
+        else if (sampleSize >= 4) baseScore = 52;
+        else if (sampleSize === 3) baseScore = 36;
+        else baseScore = 22; // n = 1 or 2 -> strictly Low Sample
+
+        const finalScore = round0(clamp(baseScore * (0.65 + 0.35 * clamp(dataCompleteness, 0, 1)), 12, 92));
+
+        if (sampleSize <= 2) {
             return {
                 level: 'Low',
+                reliability: 'LOW SAMPLE SIZE',
                 score: finalScore,
                 badgeClass: 'conf-low',
-                note: `Small sample size (${sampleSize} match${sampleSize === 1 ? '' : 'es'}) — treat projections as directional only.`
+                isLowSample: true,
+                note: `LOW SAMPLE SIZE (${sampleSize} match${sampleSize === 1 ? '' : 'es'}, ${effInns} inns): Do not treat as a proven venue or team trend.`
             };
         }
-        if (sampleSize < 10 || finalScore < 72) {
+
+        if (sampleSize < 5 || finalScore < 45) {
+            return {
+                level: 'Low',
+                reliability: 'LOW SAMPLE SIZE',
+                score: finalScore,
+                badgeClass: 'conf-low',
+                isLowSample: true,
+                note: `Small sample (${sampleSize} matches, ${effInns} inns) — high variance; interpret as directional only.`
+            };
+        }
+
+        if (sampleSize < 10 || finalScore < 70) {
             return {
                 level: 'Moderate',
+                reliability: 'MODERATE SAMPLE',
                 score: finalScore,
                 badgeClass: 'conf-med',
-                note: `Moderate sample (${sampleSize} matches) — reliable baseline with normal T20 variance.`
+                isLowSample: false,
+                note: `Moderate sample (${sampleSize} matches, ${effInns} inns) — reasonable baseline with normal T20 dispersion.`
             };
         }
+
         return {
             level: 'High',
+            reliability: 'ESTABLISHED SAMPLE',
             score: finalScore,
             badgeClass: 'conf-high',
-            note: `Strong sample (${sampleSize} matches) with validated innings splits.`
+            isLowSample: false,
+            note: `Established sample (${sampleSize} matches, ${effInns} inns) with validated innings records.`
         };
     }
 
@@ -256,23 +437,40 @@ export const CricketAIEngine = (() => {
         if (n === 0) {
             return {
                 sampleSize: 0,
-                confidence: computeConfidence(0),
-                avg1st: null, avg2nd: null, high1st: null, low1st: null, high2nd: null, low2nd: null,
+                innings1Count: 0,
+                innings2Count: 0,
+                totalInningsCount: 0,
+                confidence: computeConfidence(0, 0, 0),
+                avg1st: null, avg2nd: null, avg1stRPO: null, avg2ndRPO: null,
+                high1st: null, low1st: null, high2nd: null, low2nd: null,
                 bat1stWins: 0, chaseWins: 0, ties: 0, decidedCount: 0,
                 bat1stWinPct: null, chaseWinPct: null,
                 parScore: null, parSampleSize: 0,
-                trendSeries: [], recentTrendDelta: null, recentTrendLabel: 'Insufficient Data'
+                trendSeries: [], recentTrendDelta: null,
+                recentTrendLabel: 'Insufficient Data',
+                recentTrendObservation: 'No matches in selection.'
             };
         }
 
         const inn1Runs = [], inn2Runs = [], winning1stRuns = [];
+        const inn1RPOs = [], inn2RPOs = [];
         let bat1stWins = 0, chaseWins = 0, ties = 0;
 
         const trendSeries = sorted.map((m, idx) => {
             const r1 = toNum(m.inn1?.runs, null);
             const r2 = toNum(m.inn2?.runs, null);
-            if (r1 !== null && r1 > 0) inn1Runs.push(r1);
-            if (r2 !== null && r2 > 0) inn2Runs.push(r2);
+            const maxOv = getFormatMaxOvers(m.format);
+            const ov1 = parseOversNotation(m.inn1?.overs, r1 && r1 > 0 ? maxOv : null);
+            const ov2 = parseOversNotation(m.inn2?.overs, r2 && r2 > 0 ? maxOv : null);
+
+            if (r1 !== null && r1 > 0) {
+                inn1Runs.push(r1);
+                if (ov1.decimalOvers > 0) inn1RPOs.push(r1 / ov1.decimalOvers);
+            }
+            if (r2 !== null && r2 > 0) {
+                inn2Runs.push(r2);
+                if (ov2.decimalOvers > 0) inn2RPOs.push(r2 / ov2.decimalOvers);
+            }
 
             const out = getMatchOutcome(m);
             if (out === 'bat1st') {
@@ -297,35 +495,50 @@ export const CricketAIEngine = (() => {
         const decidedCount = bat1stWins + chaseWins;
         const avg1st = round1(mean(inn1Runs));
         const avg2nd = round1(mean(inn2Runs));
+        const avg1stRPO = round2(mean(inn1RPOs));
+        const avg2ndRPO = round2(mean(inn2RPOs));
         const med1st = median(inn1Runs);
         const avgWin1st = mean(winning1stRuns);
 
-        // Historical Par Score: blend of winning 1st-innings average & overall 1st-innings median
         let parScore = null;
         if (winning1stRuns.length >= 2 && med1st !== null) {
             parScore = round0(avgWin1st * 0.6 + med1st * 0.4);
         } else if (avg1st !== null) {
-            parScore = round0(avg1st + (decidedCount > 0 && chaseWins > bat1stWins ? 6 : 0));
+            parScore = round0(avg1st + (decidedCount > 0 && chaseWins > bat1stWins ? 5 : 0));
         }
 
-        // Recent scoring trend: compare recent window vs earlier matches
+        const totalInningsCount = inn1Runs.length + inn2Runs.length;
+        const conf = computeConfidence(n, inn1Runs.length / n, totalInningsCount);
+
         let recentTrendDelta = null;
-        let recentTrendLabel = 'Stable (Need ≥4 matches)';
+        let recentTrendLabel = 'Insufficient Sample for Trend (Need ≥4 matches)';
+        let recentTrendObservation = `Only ${n} match${n === 1 ? '' : 'es'} in current slice — trend reliability is low.`;
+
         if (inn1Runs.length >= 4) {
             const split = Math.min(5, Math.floor(inn1Runs.length / 2));
             const recentAvg = mean(inn1Runs.slice(-split));
             const earlierAvg = mean(inn1Runs.slice(0, inn1Runs.length - split));
             recentTrendDelta = round1(recentAvg - earlierAvg);
-            if (recentTrendDelta >= 10) recentTrendLabel = `Trending Higher (+${recentTrendDelta} runs recently)`;
-            else if (recentTrendDelta <= -10) recentTrendLabel = `Slowing Down (${recentTrendDelta} runs recently)`;
-            else recentTrendLabel = `Consistent Scoring (${recentTrendDelta >= 0 ? '+' : ''}${recentTrendDelta} runs)`;
+            if (recentTrendDelta >= 10) {
+                recentTrendLabel = `Higher Recent 1st-Inns Totals (+${recentTrendDelta} runs over last ${split}m)`;
+            } else if (recentTrendDelta <= -10) {
+                recentTrendLabel = `Lower Recent 1st-Inns Totals (${recentTrendDelta} runs over last ${split}m)`;
+            } else {
+                recentTrendLabel = `Steady 1st-Inns Scoring (${recentTrendDelta >= 0 ? '+' : ''}${recentTrendDelta} runs vs prior)`;
+            }
+            recentTrendObservation = `Last ${split} 1st innings avg ${round1(recentAvg)} vs prior ${inn1Runs.length - split} avg ${round1(earlierAvg)}.`;
         }
 
         return {
             sampleSize: n,
-            confidence: computeConfidence(n, inn1Runs.length / n),
+            innings1Count: inn1Runs.length,
+            innings2Count: inn2Runs.length,
+            totalInningsCount,
+            confidence: conf,
             avg1st,
             avg2nd,
+            avg1stRPO,
+            avg2ndRPO,
             median1st: round1(med1st),
             std1st: round1(stdDev(inn1Runs)),
             high1st: inn1Runs.length ? Math.max(...inn1Runs) : null,
@@ -340,28 +553,30 @@ export const CricketAIEngine = (() => {
             chaseWinPct: decidedCount > 0 ? round1((chaseWins / decidedCount) * 100) : null,
             parScore,
             parSampleSize: winning1stRuns.length,
-            trendSeries: trendSeries.slice(-14), // Clean chart density on mobile
+            trendSeries: trendSeries.slice(-14),
             recentTrendDelta,
-            recentTrendLabel
+            recentTrendLabel,
+            recentTrendObservation
         };
     }
 
     // =========================================================================
-    // FEATURE 2: PITCH ANALYSIS
+    // FEATURE 2: PITCH ANALYSIS (Terminology-Accurate)
     // =========================================================================
     function analyzePitch(scopedMatches, baselineMatches) {
         const n = scopedMatches.length;
         if (n === 0) {
             return {
                 sampleSize: 0,
-                confidence: computeConfidence(0),
+                bowlerSampleSize: 0,
+                confidence: computeConfidence(0, 0, 0),
                 advantageLabel: 'No Data',
                 advantageScore: 0,
                 paceWktsTotal: 0, spinWktsTotal: 0,
                 pacePct: null, spinPct: null,
                 paceInn1Avg: null, spinInn1Avg: null, paceInn2Avg: null, spinInn2Avg: null,
-                bowlingBiasLabel: 'No Bowling Breakdown',
-                freshVsUsed: { available: false, label: 'No multi-match pitch history', details: 'Log Pitch No. or Same-Pitch Playlist across matches to compare Fresh vs Used degradation.' },
+                bowlingBiasLabel: 'Pace/Spin Wickets Not Logged',
+                freshVsUsed: { available: false, label: 'No Repeated Strip History', details: 'Log Pitch No. or Same-Pitch Playlist across matches to compare Fresh vs Used degradation.' },
                 inningsAdvantage: { label: 'Insufficient Data', scoreDelta: null, wktDelta: null },
                 expectedConditions: 'No Data',
                 conditionTags: []
@@ -396,20 +611,17 @@ export const CricketAIEngine = (() => {
         const avgW2 = w2Sum / n;
         const avgTotalWkts = avgW1 + avgW2;
 
-        // Baseline comparison from broader database (same format)
         const baseInn1 = baselineMatches.map(m => toNum(m.inn1?.runs, 0)).filter(x => x > 0);
         const baseAvg1 = baseInn1.length >= 3 ? mean(baseInn1) : 165;
         const runDiffVsBase = avg1 !== null ? avg1 - baseAvg1 : 0;
 
-        // Batting vs Bowling Advantage Index (-100 strong bowling to +100 strong batting)
         const advantageScore = round0(clamp((runDiffVsBase * 2.2) + ((12.5 - avgTotalWkts) * 6), -100, 100));
         let advantageLabel = 'Balanced Surface';
-        if (advantageScore >= 25) advantageLabel = 'Strong Batting Advantage';
+        if (advantageScore >= 25) advantageLabel = 'Batting-Friendly Surface';
         else if (advantageScore >= 10) advantageLabel = 'Slight Batting Edge';
-        else if (advantageScore <= -25) advantageLabel = 'Strong Bowling Advantage';
+        else if (advantageScore <= -25) advantageLabel = 'Bowler-Friendly Surface';
         else if (advantageScore <= -10) advantageLabel = 'Slight Bowling Edge';
 
-        // Pace vs Spin
         const paceTotal = p1 + p2;
         const spinTotal = s1 + s2;
         const totalPS = paceTotal + spinTotal;
@@ -418,12 +630,12 @@ export const CricketAIEngine = (() => {
 
         let bowlingBiasLabel = 'Pace/Spin Wickets Not Logged';
         if (totalPS > 0) {
-            if (pacePct >= 66) bowlingBiasLabel = `Pace Dominant (${pacePct}% Pace)`;
-            else if (spinPct >= 46) bowlingBiasLabel = `Spin Friendly (${spinPct}% Spin)`;
+            if (pacePct >= 66) bowlingBiasLabel = `Pace Dominance (${pacePct}% Pace Wkts)`;
+            else if (spinPct >= 46) bowlingBiasLabel = `Spin Dominance (${spinPct}% Spin Wkts)`;
             else bowlingBiasLabel = `Balanced Pace & Spin (${pacePct}%P / ${spinPct}%S)`;
         }
 
-        // Fresh vs Used Pitch Analysis using pitchTrack or venue+pitchNo sequences
+        // Fresh vs Used Strip Analysis
         const stripGroups = {};
         sortMatchesChronological(scopedMatches).forEach(m => {
             const key = m.pitchTrack
@@ -459,6 +671,8 @@ export const CricketAIEngine = (() => {
             const delta = round1(uAvg - fAvg);
             const fSpin = freshSpinPct.length ? round1(mean(freshSpinPct)) : null;
             const uSpin = usedSpinPct.length ? round1(mean(usedSpinPct)) : null;
+            const lowStripSample = (freshRuns.length + usedRuns.length) < 4;
+
             freshVsUsed = {
                 available: true,
                 freshAvg: fAvg,
@@ -468,8 +682,8 @@ export const CricketAIEngine = (() => {
                 usedSpinPct: uSpin,
                 freshCount: freshRuns.length,
                 usedCount: usedRuns.length,
-                label: delta <= -8 ? `Used Pitch Slows (${delta} runs)` : (delta >= 8 ? `Used Pitch Plays True (+${delta} runs)` : `Minimal Wear (${delta >= 0 ? '+' : ''}${delta} runs)`),
-                details: `Fresh strip avg: ${fAvg} (${freshRuns.length}m) vs Used strip avg: ${uAvg} (${usedRuns.length}m)` +
+                label: (delta <= -8 ? `Used Strip Lower Scoring (${delta}r)` : (delta >= 8 ? `Used Strip Higher Scoring (+${delta}r)` : `Similar Scoring Across Strip (${delta >= 0 ? '+' : ''}${delta}r)`)) + (lowStripSample ? ' [Small Sample]' : ''),
+                details: `Fresh (n=${freshRuns.length}): ${fAvg} vs Used (n=${usedRuns.length}): ${uAvg}` +
                          (fSpin !== null && uSpin !== null ? ` • Spin share ${fSpin}% → ${uSpin}%` : '')
             };
         } else {
@@ -477,35 +691,33 @@ export const CricketAIEngine = (() => {
             freshVsUsed = {
                 available: false,
                 label: taggedConds.length ? `Tagged: ${taggedConds[0][0]}` : 'No Repeated Strip Sequence',
-                details: 'Requires ≥2 matches logged on the same Pitch No. or Same-Pitch Playlist to measure Fresh vs Used degradation.'
+                details: 'Requires ≥2 matches on the same Pitch No. or Same-Pitch Playlist to compare Fresh vs Used scoring.'
             };
         }
 
-        // 1st vs 2nd Innings Advantage
         const scoreDelta = (avg1 !== null && avg2 !== null) ? round1(avg2 - avg1) : null;
         const wktDelta = round1(avgW2 - avgW1);
-        let innAdvLabel = 'Balanced Across Innings';
+        let innAdvLabel = 'Balanced Innings Comparison';
         if (scoreDelta !== null) {
-            if (scoreDelta >= 6 || wktDelta <= -0.8) innAdvLabel = '2nd Innings Batting Easier (Chase / Dew Bias)';
-            else if (scoreDelta <= -10 || wktDelta >= 0.9) innAdvLabel = '1st Innings Batting Advantage (Pitch Deteriorates)';
+            if (scoreDelta >= 6 || wktDelta <= -0.8) innAdvLabel = 'Chasing / 2nd-Inns Edge in Observed Sample';
+            else if (scoreDelta <= -10 || wktDelta >= 0.9) innAdvLabel = 'Batting-First / 1st-Inns Edge in Observed Sample';
         }
 
-        // Expected Scoring Conditions Summary
         let expectedConditions = 'Balanced Contest';
         const topCond = Object.entries(condCounts).sort((a, b) => b[1] - a[1])[0]?.[0];
         if (topCond) {
             expectedConditions = `${topCond} (${advantageLabel})`;
         } else if (avg1 !== null) {
-            if (avg1 >= 185) expectedConditions = 'High-Scoring Batting Deck (185+ Par)';
-            else if (avg1 >= 165) expectedConditions = 'Good Batting Strip with Fair Bowler Support';
-            else if (avg1 >= 145) expectedConditions = 'Sporting / Tactical Surface (145–165)';
-            else expectedConditions = 'Low-Scoring / Bowler-Dominated Surface (<145)';
+            if (avg1 >= 185) expectedConditions = 'High-Scoring Surface (185+ Avg 1st Inns)';
+            else if (avg1 >= 165) expectedConditions = 'Competitive Batting Surface (165–184 Avg)';
+            else if (avg1 >= 145) expectedConditions = 'Tactical / Two-Paced Surface (145–164 Avg)';
+            else expectedConditions = 'Low-Scoring / Bowler-Aided Surface (<145 Avg)';
         }
 
         return {
             sampleSize: n,
             bowlerSampleSize: bowlerSample,
-            confidence: computeConfidence(n, bowlerSample / n),
+            confidence: computeConfidence(n, bowlerSample / n, r1Cnt + r2Cnt),
             advantageScore,
             advantageLabel,
             baselineAvg1: round1(baseAvg1),
@@ -532,9 +744,63 @@ export const CricketAIEngine = (() => {
     }
 
     // =========================================================================
-    // FEATURE 4: PHASE-WISE ANALYSIS (Strict Separation of Phase vs Cumulative)
+    // FEATURE 4: PHASE-WISE ANALYSIS (RPO-First, Balls/Overs, Rate-Based Rank)
     // =========================================================================
-    function aggregatePhases(matches) {
+    function buildPhaseMetric(runsArr, wktsArr, oversCount, phaseKey, format, venueAvgRPO) {
+        const runSample = runsArr.length;
+        const wktSample = wktsArr.length;
+        const avgRuns = round1(mean(runsArr));
+        const avgWkts = round2(mean(wktsArr));
+        const rpo = avgRuns !== null && oversCount > 0 ? round2(avgRuns / oversCount) : null;
+        const ballsPerPhase = oversCount * 6;
+        const totalBallsFaced = runSample * ballsPerPhase;
+        const totalOversFaced = round1(runSample * oversCount);
+        const totalRunsSampled = runSample > 0 ? round0(avgRuns * runSample) : 0;
+
+        const rateClass = rpo !== null
+            ? classifyRunRate(rpo, { phase: phaseKey, format, wktsLost: avgWkts, venueAvgRPO })
+            : { label: 'No Data', band: 'unknown' };
+
+        // Cricket phase interpretation based on RPO + wickets (never raw runs alone!)
+        let phaseStyle = 'No Phase Data';
+        if (rpo !== null) {
+            if (phaseKey === 'powerplay') {
+                if (rpo >= 9.0 && (avgWkts === null || avgWkts <= 1.8)) phaseStyle = 'Aggressive Batting (Powerplay)';
+                else if (rpo >= 7.5) phaseStyle = 'Steady Scoring (Powerplay)';
+                else if (avgWkts !== null && avgWkts >= 2.0) phaseStyle = 'Slow Start Under Wicket Pressure';
+                else phaseStyle = 'Slow Start (Powerplay)';
+            } else if (phaseKey === 'middle' || phaseKey === 'middle7_10' || phaseKey === 'middle11_15') {
+                if (rpo >= 8.5 && (avgWkts === null || avgWkts <= 1.8)) phaseStyle = 'Scoring Acceleration in Middle';
+                else if (avgWkts !== null && avgWkts >= 2.2) phaseStyle = 'Wicket Pressure / Consolidation';
+                else if (rpo >= 6.8) phaseStyle = 'Middle-Over Consolidation';
+                else phaseStyle = 'Slow / Contained Middle Overs';
+            } else if (phaseKey === 'death') {
+                if (rpo >= 10.5) phaseStyle = 'Death-Over Acceleration';
+                else if (rpo >= 8.5) phaseStyle = 'Competitive Death Scoring';
+                else phaseStyle = 'Contained / Stalled Death Overs';
+            }
+        }
+
+        return {
+            avgRuns,
+            avgWkts,
+            runRate: rpo,
+            overs: oversCount,
+            ballsPerInnings: ballsPerPhase,
+            totalRunsSampled,
+            totalOversFaced,
+            totalBallsFaced,
+            runSample,
+            wktSample,
+            rateClassification: rateClass.label,
+            rateBand: rateClass.band,
+            phaseStyle,
+            boundaries: null,     // Not in PitchStats Pro schema — never fabricated
+            dotBallPct: null      // Ball-by-ball dot balls not in schema — never fabricated
+        };
+    }
+
+    function aggregatePhases(matches, format = 'T20') {
         const makeBucket = () => ({
             ppRuns: [], ppWkts: [],
             m7_10Runs: [], m7_10Wkts: [],
@@ -564,28 +830,56 @@ export const CricketAIEngine = (() => {
             });
         });
 
-        const summarize = (runsArr, wktsArr, oversCount) => {
-            const avgR = round1(mean(runsArr));
-            const avgW = round2(mean(wktsArr));
-            const rr = avgR !== null ? round2(avgR / oversCount) : null;
+        const buildInnSummary = (b) => {
+            const pp = buildPhaseMetric(b.ppRuns, b.ppWkts, 6, 'powerplay', format, null);
+            const mid = buildPhaseMetric(b.midRuns, b.midWkts, 9, 'middle', format, null);
+            const m7_10 = buildPhaseMetric(b.m7_10Runs, b.m7_10Wkts, 4, 'middle7_10', format, null);
+            const m11_15 = buildPhaseMetric(b.m11_15Runs, b.m11_15Wkts, 5, 'middle11_15', format, null);
+            const dth = buildPhaseMetric(b.deathRuns, b.deathWkts, 5, 'death', format, null);
+
+            // Rank fastest and slowest phases strictly by RPO (Run Rate per over), never raw runs!
+            const rankedCandidates = [
+                { key: 'powerplay', name: 'Powerplay (1–6 ov)', metric: pp },
+                { key: 'middle', name: 'Middle Overs (7–15 ov)', metric: mid },
+                { key: 'death', name: 'Death Overs (16–20 ov)', metric: dth }
+            ].filter(x => x.metric.runRate !== null && x.metric.runSample > 0);
+
+            rankedCandidates.sort((a, b2) => b2.metric.runRate - a.metric.runRate);
+
+            const fastestPhase = rankedCandidates.length > 0 ? {
+                name: rankedCandidates[0].name,
+                rpo: rankedCandidates[0].metric.runRate,
+                avgRuns: rankedCandidates[0].metric.avgRuns,
+                overs: rankedCandidates[0].metric.overs,
+                sampleSize: rankedCandidates[0].metric.runSample,
+                isLowSample: rankedCandidates[0].metric.runSample < 3
+            } : null;
+
+            const slowestPhase = rankedCandidates.length > 1 ? {
+                name: rankedCandidates[rankedCandidates.length - 1].name,
+                rpo: rankedCandidates[rankedCandidates.length - 1].metric.runRate,
+                avgRuns: rankedCandidates[rankedCandidates.length - 1].metric.avgRuns,
+                overs: rankedCandidates[rankedCandidates.length - 1].metric.overs,
+                sampleSize: rankedCandidates[rankedCandidates.length - 1].metric.runSample,
+                isLowSample: rankedCandidates[rankedCandidates.length - 1].metric.runSample < 3
+            } : null;
+
+            // Scoring acceleration from Middle (7–15) to Death (16–20) measured in RPO delta
+            const accelerationRPO = (mid.runRate !== null && dth.runRate !== null)
+                ? round2(dth.runRate - mid.runRate)
+                : null;
+
             return {
-                avgRuns: avgR,
-                avgWkts: avgW,
-                runRate: rr,
-                runSample: runsArr.length,
-                wktSample: wktsArr.length,
-                overs: oversCount,
-                boundaries: null // Strictly NOT invented — not in Firestore schema
+                powerplay: pp,
+                middle: mid,
+                middle7_10: m7_10,
+                middle11_15: m11_15,
+                death: dth,
+                fastestPhase,
+                slowestPhase,
+                accelerationRPO
             };
         };
-
-        const buildInnSummary = (b) => ({
-            powerplay: summarize(b.ppRuns, b.ppWkts, 6),
-            middle: summarize(b.midRuns, b.midWkts, 9),
-            middle7_10: summarize(b.m7_10Runs, b.m7_10Wkts, 4),
-            middle11_15: summarize(b.m11_15Runs, b.m11_15Wkts, 5),
-            death: summarize(b.deathRuns, b.deathWkts, 5)
-        });
 
         return {
             inn1: buildInnSummary(inn1),
@@ -594,26 +888,30 @@ export const CricketAIEngine = (() => {
         };
     }
 
-    function analyzePhases(scopedMatches, baselineMatches) {
+    function analyzePhases(scopedMatches, baselineMatches, format = 'T20') {
         const n = scopedMatches.length;
-        const scoped = aggregatePhases(scopedMatches);
-        const baseline = aggregatePhases(baselineMatches);
+        const scoped = aggregatePhases(scopedMatches, format);
+        const baseline = aggregatePhases(baselineMatches, format);
 
         const diff = (val, baseVal) => (val !== null && baseVal !== null) ? round1(val - baseVal) : null;
 
         const maxPhaseSample = Math.max(
             scoped.inn1.powerplay.runSample,
             scoped.inn1.middle.runSample,
-            scoped.inn1.death.runSample
+            scoped.inn1.death.runSample,
+            scoped.inn2.powerplay.runSample,
+            scoped.inn2.middle.runSample,
+            scoped.inn2.death.runSample
         );
 
         return {
             sampleSize: n,
             phaseSampleSize: maxPhaseSample,
-            confidence: computeConfidence(maxPhaseSample, n > 0 ? maxPhaseSample / n : 0),
+            confidence: computeConfidence(maxPhaseSample, n > 0 ? maxPhaseSample / n : 0, maxPhaseSample),
             legacyConvertedCount: scoped.legacyConvertedCount,
             boundariesAvailable: false,
-            boundariesNote: 'Boundary (4s/6s) counts are not stored in current scorecard fields — omitted to preserve 100% data accuracy.',
+            dotBallAvailable: false,
+            metricsNote: 'Boundary (4s/6s) and dot-ball % are not stored in PitchStats Pro records — all speed comparisons use actual overs/balls and RPO.',
             inn1: scoped.inn1,
             inn2: scoped.inn2,
             vsBaselineInn1: {
@@ -647,8 +945,9 @@ export const CricketAIEngine = (() => {
 
         let wins = 0, losses = 0, ties = 0;
         let bat1Count = 0, bat1Wins = 0, chaseCount = 0, chaseWins = 0;
-        const runsFor = [], runsAgainst = [], wktsLost = [], wktsTaken = [];
-        const ppBat = [], midBat = [], deathBat = [], deathCollapsedRuns = [];
+        const runsFor = [], runsAgainst = [], rpoFor = [], rpoAgainst = [];
+        const wktsLost = [], wktsTaken = [];
+        const ppBat = [], midBat = [], deathBat = [];
         let bowlPaceWkts = 0, bowlSpinWkts = 0, batPaceWktsConceded = 0, batSpinWktsConceded = 0;
         const form = [];
 
@@ -657,6 +956,7 @@ export const CricketAIEngine = (() => {
             const myInn = isT1 ? m.inn1 : m.inn2;
             const oppInn = isT1 ? m.inn2 : m.inn1;
             const out = getMatchOutcome(m);
+            const maxOv = getFormatMaxOvers(m.format);
 
             let res = 'T';
             if (isT1) {
@@ -674,40 +974,44 @@ export const CricketAIEngine = (() => {
 
             const myR = toNum(myInn?.runs, 0), oppR = toNum(oppInn?.runs, 0);
             const myW = toNum(myInn?.wkts, 0), oppW = toNum(oppInn?.wkts, 0);
-            if (myR > 0) runsFor.push(myR);
-            if (oppR > 0) runsAgainst.push(oppR);
+            const ovMy = parseOversNotation(myInn?.overs, myR > 0 ? maxOv : null);
+            const ovOpp = parseOversNotation(oppInn?.overs, oppR > 0 ? maxOv : null);
+
+            if (myR > 0) {
+                runsFor.push(myR);
+                if (ovMy.decimalOvers > 0) rpoFor.push(myR / ovMy.decimalOvers);
+            }
+            if (oppR > 0) {
+                runsAgainst.push(oppR);
+                if (ovOpp.decimalOvers > 0) rpoAgainst.push(oppR / ovOpp.decimalOvers);
+            }
             wktsLost.push(myW);
             wktsTaken.push(oppW);
 
-            // Bowling attack wickets taken = wickets recorded in opponent's batting innings
             bowlPaceWkts += toNum(oppInn?.pacers, 0);
             bowlSpinWkts += toNum(oppInn?.spinners, 0);
-            // Batting vulnerability = pace/spin wickets recorded in own batting innings
             batPaceWktsConceded += toNum(myInn?.pacers, 0);
             batSpinWktsConceded += toNum(myInn?.spinners, 0);
 
             const norm = normalizeInningsPhases(myInn);
             if (norm.p1_6 !== null) ppBat.push(norm.p1_6);
             if (norm.middle_7_15 !== null) midBat.push(norm.middle_7_15);
-            if (norm.p16_20 !== null) {
-                deathBat.push(norm.p16_20);
-                if (myW >= 5) deathCollapsedRuns.push(norm.p16_20);
-            }
+            if (norm.p16_20 !== null) deathBat.push(norm.p16_20);
         });
 
         const decided = wins + losses;
         const winPct = decided > 0 ? round1((wins / decided) * 100) : null;
         const avgBat = round1(mean(runsFor));
         const avgBowlConceded = round1(mean(runsAgainst));
+        const avgBatRPO = round2(mean(rpoFor));
+        const avgBowlRPO = round2(mean(rpoAgainst));
         const avgWktsLost = round1(mean(wktsLost));
         const avgWktsTaken = round1(mean(wktsTaken));
-
-        // Batting depth proxy: runs per wicket lost + lower-order death resilience
         const runsPerWkt = (avgBat !== null && avgWktsLost > 0) ? round1(avgBat / Math.max(1, avgWktsLost)) : null;
+
         const recent5 = form.slice(-5);
         const recent5Wins = recent5.filter(x => x === 'W').length;
 
-        // Strength ratings (0-100) relative to realistic T20 scale
         const batRating = avgBat !== null ? round0(clamp(((avgBat - 115) / 95) * 100, 15, 98)) : null;
         const bowlRating = avgBowlConceded !== null
             ? round0(clamp((((205 - avgBowlConceded) / 85) * 70) + ((avgWktsTaken / 10) * 30), 15, 98))
@@ -724,6 +1028,8 @@ export const CricketAIEngine = (() => {
             chaseRecord: `${chaseWins}/${chaseCount}`,
             avgBat,
             avgBowlConceded,
+            avgBatRPO,
+            avgBowlRPO,
             netRunDiff: (avgBat !== null && avgBowlConceded !== null) ? round1(avgBat - avgBowlConceded) : null,
             avgWktsLost,
             avgWktsTaken,
@@ -736,8 +1042,7 @@ export const CricketAIEngine = (() => {
             phases: {
                 pp: round1(mean(ppBat)),
                 middle: round1(mean(midBat)),
-                death: round1(mean(deathBat)),
-                deathUnderPressure: round1(mean(deathCollapsedRuns))
+                death: round1(mean(deathBat))
             },
             paceSpin: {
                 bowlPacePerMatch: round2(bowlPaceWkts / n),
@@ -754,14 +1059,13 @@ export const CricketAIEngine = (() => {
         if (!teamAName || !teamBName || teamAName.toLowerCase() === teamBName.toLowerCase()) {
             return {
                 available: false,
-                reason: 'Select two distinct teams in the Match Setup bar to unlock Team Comparison, H2H, and Matchup Win Probability.'
+                reason: 'Select two distinct teams in the Match Setup bar to compare batting/bowling strength, RPO, H2H, and matchup advantages.'
             };
         }
 
         const teamA = buildTeamProfile(teamAName, allMatches, formatFilter);
         const teamB = buildTeamProfile(teamBName, allMatches, formatFilter);
 
-        // Head-to-Head
         const aLow = teamAName.trim().toLowerCase();
         const bLow = teamBName.trim().toLowerCase();
         const h2hMatches = sortMatchesChronological(allMatches.filter(m => {
@@ -780,34 +1084,33 @@ export const CricketAIEngine = (() => {
             else if (out === 'tied') h2hTies++;
         });
 
-        // Matchup Advantages (purely data-derived)
         const advantages = [];
         if (teamA.avgBat !== null && teamB.avgBat !== null) {
             const diff = round1(teamA.avgBat - teamB.avgBat);
             if (Math.abs(diff) >= 6) {
-                advantages.push(`${diff > 0 ? teamA.name : teamB.name} hold a +${Math.abs(diff)} run batting average edge.`);
+                advantages.push(`${diff > 0 ? teamA.name : teamB.name} average +${Math.abs(diff)} runs higher per innings (n=${diff > 0 ? teamA.sampleSize : teamB.sampleSize}).`);
             }
         }
         if (teamA.avgBowlConceded !== null && teamB.avgBowlConceded !== null) {
             const diff = round1(teamB.avgBowlConceded - teamA.avgBowlConceded);
             if (Math.abs(diff) >= 6) {
-                advantages.push(`${diff > 0 ? teamA.name : teamB.name} concede ${Math.abs(diff)} fewer runs/match on average.`);
+                advantages.push(`${diff > 0 ? teamA.name : teamB.name} concede ${Math.abs(diff)} fewer runs/innings on average.`);
             }
         }
         if (pitchAnalysis?.spinPct !== null && pitchAnalysis.spinPct >= 42 && teamA.sampleSize > 0 && teamB.sampleSize > 0) {
             const spinDiff = round2(teamA.paceSpin.bowlSpinPerMatch - teamB.paceSpin.bowlSpinPerMatch);
             if (Math.abs(spinDiff) >= 0.4) {
-                advantages.push(`Spin-pitch alignment: ${spinDiff > 0 ? teamA.name : teamB.name} take +${Math.abs(spinDiff)} more spin wkts/match.`);
+                advantages.push(`Spin-wickets edge: ${spinDiff > 0 ? teamA.name : teamB.name} average +${Math.abs(spinDiff)} spin wkts/match.`);
             }
         }
         if (pitchAnalysis?.pacePct !== null && pitchAnalysis.pacePct >= 62 && teamA.sampleSize > 0 && teamB.sampleSize > 0) {
             const paceDiff = round2(teamA.paceSpin.bowlPacePerMatch - teamB.paceSpin.bowlPacePerMatch);
             if (Math.abs(paceDiff) >= 0.4) {
-                advantages.push(`Pace-pitch alignment: ${paceDiff > 0 ? teamA.name : teamB.name} take +${Math.abs(paceDiff)} more pace wkts/match.`);
+                advantages.push(`Pace-wickets edge: ${paceDiff > 0 ? teamA.name : teamB.name} average +${Math.abs(paceDiff)} pace wkts/match.`);
             }
         }
         if (h2hMatches.length >= 2 && aH2HWins !== bH2HWins) {
-            advantages.push(`Head-to-Head edge: ${aH2HWins > bH2HWins ? teamA.name : teamB.name} lead ${Math.max(aH2HWins, bH2HWins)}–${Math.min(aH2HWins, bH2HWins)}.`);
+            advantages.push(`H2H in sample (n=${h2hMatches.length}): ${aH2HWins > bH2HWins ? teamA.name : teamB.name} lead ${Math.max(aH2HWins, bH2HWins)}–${Math.min(aH2HWins, bH2HWins)}.`);
         }
 
         const minSample = Math.min(teamA.sampleSize, teamB.sampleSize);
@@ -823,7 +1126,7 @@ export const CricketAIEngine = (() => {
                 recent: h2hMatches.slice(-5).reverse()
             },
             advantages,
-            confidence: computeConfidence(minSample)
+            confidence: computeConfidence(minSample, 1, teamA.sampleSize + teamB.sampleSize)
         };
     }
 
@@ -837,16 +1140,15 @@ export const CricketAIEngine = (() => {
             return {
                 available: false,
                 sampleSize: 0,
-                confidence: computeConfidence(0)
+                confidence: computeConfidence(0, 0, 0)
             };
         }
 
         const baseAvg = mean(inn1Scores);
-        const sd = stdDev(inn1Scores) || 14; // Minimum natural T20 dispersion if n=1
+        const sd = stdDev(inn1Scores) || 14;
 
-        // Team-adjusted 1st innings projection (Bayesian shrinkage prevents overfitting small samples)
         let teamAdj = 0;
-        let battingTeamLabel = 'Venue Average (No Team Selected)';
+        let battingTeamLabel = 'Venue 1st-Inns Baseline';
         if (teamComp?.available) {
             const batTeam = tossMode === 'teamB_bat1' ? teamComp.teamB : (tossMode === 'teamA_bat1' ? teamComp.teamA : null);
             const bowlTeam = tossMode === 'teamB_bat1' ? teamComp.teamA : (tossMode === 'teamA_bat1' ? teamComp.teamB : null);
@@ -857,7 +1159,7 @@ export const CricketAIEngine = (() => {
                 const batDelta = (batTeam.avgBat - baseAvg) * wBat * 0.45;
                 const bowlDelta = (bowlTeam.avgBowlConceded - baseAvg) * wBowl * 0.45;
                 teamAdj = clamp(batDelta + bowlDelta, -22, 22);
-                battingTeamLabel = `${batTeam.name} batting 1st vs ${bowlTeam.name}`;
+                battingTeamLabel = `${batTeam.name} Bat 1st vs ${bowlTeam.name}`;
             } else if (teamComp.teamA.avgBat !== null && teamComp.teamB.avgBat !== null) {
                 const combinedBat = (teamComp.teamA.avgBat + teamComp.teamB.avgBat) / 2;
                 const w = Math.min(teamComp.teamA.sampleSize, teamComp.teamB.sampleSize) / (Math.min(teamComp.teamA.sampleSize, teamComp.teamB.sampleSize) + 6);
@@ -871,12 +1173,10 @@ export const CricketAIEngine = (() => {
         const rangeLow = Math.max(60, expected1st - rangeHalf);
         const rangeHigh = expected1st + rangeHalf;
 
-        // Scenarios derived from real historical percentiles (or SD fallback if n < 4)
         const minScenario = n >= 4 ? round0(percentile(inn1Scores, 15) + teamAdj * 0.7) : Math.max(60, round0(expected1st - sd * 1.15));
         const normalScenario = expected1st;
         const highScenario = n >= 4 ? round0(percentile(inn1Scores, 85) + teamAdj * 0.7) : round0(expected1st + sd * 1.15);
 
-        // Phase-wise projections reconciled to equal Expected 1st Innings Score
         const ppBase = phaseAnalysis.inn1.powerplay.avgRuns;
         const midBase = phaseAnalysis.inn1.middle.avgRuns;
         const deathBase = phaseAnalysis.inn1.death.avgRuns;
@@ -890,28 +1190,34 @@ export const CricketAIEngine = (() => {
             phaseProjections = {
                 available: true,
                 powerplay: ppProj,
+                powerplayRPO: round2(ppProj / 6),
                 middle: midProj,
+                middleRPO: round2(midProj / 9),
                 death: deathProj,
+                deathRPO: round2(deathProj / 5),
                 sampleSize: Math.min(
                     phaseAnalysis.inn1.powerplay.runSample,
                     phaseAnalysis.inn1.middle.runSample,
                     phaseAnalysis.inn1.death.runSample
                 ),
-                source: 'Reconciled from actual venue phase splits'
+                source: 'Scaled proportionally from observed phase splits & reconciled to projected 1st-innings total'
             };
         } else {
             phaseProjections = {
                 available: false,
-                note: 'Log complete 1–6o, 7–10o, 11–15o, and 16–20o runs in scorecards to unlock exact phase-reconciled projections.'
+                note: 'Complete 1–6o, 7–10o, 11–15o, and 16–20o phase runs are needed to project phase-wise totals.'
             };
         }
+
+        const vsPar = classifyScoreVsPar(expected1st, venueAnalysis.parScore);
 
         return {
             available: true,
             sampleSize: n,
-            confidence: computeConfidence(n),
+            confidence: computeConfidence(n, 1, n),
             battingTeamLabel,
             expected1st,
+            expectedRPO: round2(expected1st / 20),
             teamAdjustment: round1(teamAdj),
             range: { low: rangeLow, high: rangeHigh },
             scenarios: {
@@ -920,6 +1226,7 @@ export const CricketAIEngine = (() => {
                 high: Math.max(highScenario, rangeHigh)
             },
             parScore: venueAnalysis.parScore,
+            vsParLabel: vsPar.label,
             phaseProjections
         };
     }
@@ -932,18 +1239,19 @@ export const CricketAIEngine = (() => {
     }
 
     function calculateWinProbability(venueAnalysis, pitchAnalysis, teamComp, tossMode) {
-        // Case 1: No two teams selected -> show pure Batting 1st vs Chasing Win Probability
         if (!teamComp || !teamComp.available) {
             const bat1 = venueAnalysis.bat1stWinPct;
             const chase = venueAnalysis.chaseWinPct;
-            if (bat1 === null || chase === null) {
+            if (bat1 === null || chase === null || venueAnalysis.decidedCount === 0) {
                 return {
                     mode: 'venue_only',
                     available: false,
-                    confidence: computeConfidence(0),
-                    reasoning: ['No decided matches found in the current filter.']
+                    sampleSize: 0,
+                    confidence: computeConfidence(0, 0, 0),
+                    reasoning: ['No decided match results in current selection.']
                 };
             }
+            const conf = computeConfidence(venueAnalysis.decidedCount, 1, venueAnalysis.decidedCount);
             return {
                 mode: 'venue_only',
                 available: true,
@@ -953,58 +1261,51 @@ export const CricketAIEngine = (() => {
                 probB: round1(chase),
                 tossImpactPct: round1(Math.abs(bat1 - chase) / 2),
                 bat1stAdvantagePct: round1(bat1 - 50),
-                confidence: computeConfidence(venueAnalysis.decidedCount),
+                confidence: conf,
                 sampleSize: venueAnalysis.decidedCount,
                 reasoning: [
-                    `Based on ${venueAnalysis.decidedCount} decided matches: Batting 1st won ${venueAnalysis.bat1stWins} (${bat1}%) vs Chasing ${venueAnalysis.chaseWins} (${chase}%).`,
-                    'Select Team A and Team B above to compute head-to-head team win probabilities.'
+                    `Observed split across ${venueAnalysis.decidedCount} decided match${venueAnalysis.decidedCount === 1 ? '' : 'es'}: Batting 1st won ${venueAnalysis.bat1stWins} (${bat1}%) vs Chasing ${venueAnalysis.chaseWins} (${chase}%).`,
+                    conf.isLowSample ? 'Small sample — treat innings bias as provisional.' : 'Select Team A and Team B to model head-to-head win probability.'
                 ]
             };
         }
 
-        // Case 2: Full Team A vs Team B Statistical Model
         const A = teamComp.teamA;
         const B = teamComp.teamB;
         const reasoning = [];
         let logit = 0;
 
-        // 1. Overall Win Rate & Net Run Differential (Bayesian smoothed)
         if (A.sampleSize > 0 && B.sampleSize > 0) {
             const aSmoothedWin = (A.wins + 2.5) / (A.decided + 5);
             const bSmoothedWin = (B.wins + 2.5) / (B.decided + 5);
-            const winDiff = aSmoothedWin - bSmoothedWin;
-            const cWin = winDiff * 2.2;
+            const cWin = (aSmoothedWin - bSmoothedWin) * 2.2;
             logit += cWin;
-            reasoning.push(`Historical Win Rate (smoothed): ${A.name} ${A.wins}/${A.decided} vs ${B.name} ${B.wins}/${B.decided} (${cWin >= 0 ? '+' : ''}${round1(cWin * 12)}% lean).`);
+            reasoning.push(`Smoothed win record: ${A.name} ${A.wins}/${A.decided} vs ${B.name} ${B.wins}/${B.decided} (n=${A.sampleSize} & n=${B.sampleSize}).`);
 
             if (A.netRunDiff !== null && B.netRunDiff !== null) {
                 const nrdWeight = Math.min(A.sampleSize, B.sampleSize) / (Math.min(A.sampleSize, B.sampleSize) + 4);
                 const cNrd = clamp((A.netRunDiff - B.netRunDiff) * 0.022 * nrdWeight, -0.55, 0.55);
                 logit += cNrd;
-                reasoning.push(`Net Scoring Margin: ${A.name} (${A.netRunDiff >= 0 ? '+' : ''}${A.netRunDiff}) vs ${B.name} (${B.netRunDiff >= 0 ? '+' : ''}${B.netRunDiff}).`);
+                reasoning.push(`Avg scoring margin: ${A.name} (${A.netRunDiff >= 0 ? '+' : ''}${A.netRunDiff}) vs ${B.name} (${B.netRunDiff >= 0 ? '+' : ''}${B.netRunDiff}).`);
             }
         } else {
-            reasoning.push(`Limited team match history (${A.name}: ${A.sampleSize}m, ${B.name}: ${B.sampleSize}m) — baseline anchored near 50/50.`);
+            reasoning.push(`Insufficient team sample (${A.name}: n=${A.sampleSize}, ${B.name}: n=${B.sampleSize}) — anchored near neutral prior.`);
         }
 
-        // 2. Recent Form (Last 5)
         if (A.recentFormWinPct !== null && B.recentFormWinPct !== null) {
             const cForm = ((A.recentFormWinPct - B.recentFormWinPct) / 100) * 0.55;
             logit += cForm;
             if (Math.abs(cForm) >= 0.08) {
-                reasoning.push(`Recent 5-Match Form: ${A.name} (${A.recentForm.join('')}) vs ${B.name} (${B.recentForm.join('')}).`);
+                reasoning.push(`Last-5 form: ${A.name} (${A.recentForm.join('')}) vs ${B.name} (${B.recentForm.join('')}).`);
             }
         }
 
-        // 3. Head-to-Head Edge
         if (teamComp.h2h.total > 0) {
             const h2hDiff = (teamComp.h2h.teamAWins - teamComp.h2h.teamBWins) / (teamComp.h2h.total + 3);
-            const cH2H = h2hDiff * 0.9;
-            logit += cH2H;
-            reasoning.push(`Head-to-Head: ${A.name} ${teamComp.h2h.teamAWins}–${teamComp.h2h.teamBWins} ${B.name} (${teamComp.h2h.total}m).`);
+            logit += h2hDiff * 0.9;
+            reasoning.push(`H2H in sample (n=${teamComp.h2h.total}): ${A.name} ${teamComp.h2h.teamAWins}–${teamComp.h2h.teamBWins} ${B.name}.`);
         }
 
-        // 4. Venue Toss / Batting-First vs Chasing Impact
         let tossLogit = 0;
         let tossImpactPct = 0;
         if (venueAnalysis.decidedCount >= 2 && venueAnalysis.bat1stWinPct !== null) {
@@ -1012,35 +1313,29 @@ export const CricketAIEngine = (() => {
             const bat1Edge = ((venueAnalysis.bat1stWinPct - 50) / 50) * 0.75 * venueWeight;
             if (tossMode === 'teamA_bat1') {
                 tossLogit = bat1Edge;
-                reasoning.push(`Toss Impact (${A.name} Bat 1st): Venue 1st-bat win rate is ${venueAnalysis.bat1stWinPct}% (${venueAnalysis.decidedCount}m).`);
+                reasoning.push(`Toss (${A.name} Bat 1st): Venue Bat-1st win rate is ${venueAnalysis.bat1stWinPct}% (n=${venueAnalysis.decidedCount}).`);
             } else if (tossMode === 'teamB_bat1') {
                 tossLogit = -bat1Edge;
-                reasoning.push(`Toss Impact (${B.name} Bat 1st / ${A.name} Chase): Venue chase win rate is ${venueAnalysis.chaseWinPct}% (${venueAnalysis.decidedCount}m).`);
+                reasoning.push(`Toss (${B.name} Bat 1st / ${A.name} Chase): Venue Chase win rate is ${venueAnalysis.chaseWinPct}% (n=${venueAnalysis.decidedCount}).`);
             } else {
-                reasoning.push(`Pre-Toss Neutral: Venue bias is ${venueAnalysis.bat1stWinPct}% Bat 1st vs ${venueAnalysis.chaseWinPct}% Chase.`);
+                reasoning.push(`Pre-Toss: Venue split is ${venueAnalysis.bat1stWinPct}% Bat 1st vs ${venueAnalysis.chaseWinPct}% Chase (n=${venueAnalysis.decidedCount}).`);
             }
             const probWithoutToss = sigmoid(logit) * 100;
             const probWithToss = sigmoid(logit + Math.abs(bat1Edge)) * 100;
             tossImpactPct = round1(Math.abs(probWithToss - probWithoutToss));
         }
 
-        // 5. Pitch Bowling-Style Alignment
         if (pitchAnalysis?.spinPct !== null && A.sampleSize > 0 && B.sampleSize > 0) {
-            const spinWeight = (pitchAnalysis.spinPct - 35) / 40; // Positive on spin-heavy tracks
+            const spinWeight = (pitchAnalysis.spinPct - 35) / 40;
             const cPitch = clamp((A.paceSpin.bowlSpinPerMatch - B.paceSpin.bowlSpinPerMatch) * spinWeight * 0.14, -0.25, 0.25);
             if (Math.abs(cPitch) >= 0.05) {
                 logit += cPitch;
-                reasoning.push(`Pitch-Attack Matchup: Surface is ${pitchAnalysis.spinPct}% spin — slight edge to ${cPitch > 0 ? A.name : B.name}.`);
+                reasoning.push(`Spin-wicket alignment (${pitchAnalysis.spinPct}% spin in sample): slight lean to ${cPitch > 0 ? A.name : B.name}.`);
             }
         }
 
         const finalProbA = round1(clamp(sigmoid(logit + tossLogit) * 100, 5, 95));
         const finalProbB = round1(100 - finalProbA);
-
-        const combinedSample = Math.min(
-            Math.max(A.sampleSize, 0) + Math.max(B.sampleSize, 0),
-            venueAnalysis.sampleSize + A.sampleSize + B.sampleSize
-        );
         const effSample = Math.min(venueAnalysis.sampleSize || 1, Math.min(A.sampleSize, B.sampleSize));
 
         return {
@@ -1054,8 +1349,8 @@ export const CricketAIEngine = (() => {
             tossMode,
             tossImpactPct,
             bat1stAdvantagePct: venueAnalysis.bat1stWinPct !== null ? round1(venueAnalysis.bat1stWinPct - 50) : null,
-            sampleSize: combinedSample,
-            confidence: computeConfidence(effSample),
+            sampleSize: Math.max(A.sampleSize, B.sampleSize),
+            confidence: computeConfidence(effSample, 1, A.sampleSize + B.sampleSize),
             reasoning
         };
     }
@@ -1064,7 +1359,6 @@ export const CricketAIEngine = (() => {
     // FEATURE 8 & 9: LIVE MATCH ANALYSIS + ADVANCED TRADING INTELLIGENCE
     // =========================================================================
     function getExpectedAtOver(decOvers, maxOvers, innPhaseStats, fallbackTotal) {
-        // Builds piecewise cumulative expected runs & wickets from actual venue phase stats
         const pp = innPhaseStats?.powerplay?.avgRuns;
         const m1 = innPhaseStats?.middle7_10?.avgRuns;
         const m2 = innPhaseStats?.middle11_15?.avgRuns;
@@ -1115,16 +1409,16 @@ export const CricketAIEngine = (() => {
             }
         });
 
-        // Current phase metadata
-        let currentPhase = 'Powerplay (1–6)';
+        let currentPhase = 'Powerplay (1–6 ov)';
+        let phaseKey = 'powerplay';
         let currentPhaseExpectedRR = segs[0].runs / (segs[0].end - segs[0].start);
-        let currentPhaseWktRate = segs[0].wkts / (segs[0].end - segs[0].start);
+        let currentPhaseWktRate = segs[0].wkts / (segs[0].end - s.start || 1);
         for (const s of segs) {
             if (decOvers <= s.end) {
-                if (s.start === 0) currentPhase = 'Powerplay (1–6)';
-                else if (s.start === 6) currentPhase = 'Early Middle (7–10)';
-                else if (s.start === 10) currentPhase = 'Late Middle (11–15)';
-                else currentPhase = 'Death Overs (16–20)';
+                if (s.start === 0) { currentPhase = 'Powerplay (1–6 ov)'; phaseKey = 'powerplay'; }
+                else if (s.start === 6) { currentPhase = 'Early Middle (7–10 ov)'; phaseKey = 'middle7_10'; }
+                else if (s.start === 10) { currentPhase = 'Late Middle (11–15 ov)'; phaseKey = 'middle11_15'; }
+                else { currentPhase = 'Death Overs (16–20 ov)'; phaseKey = 'death'; }
                 currentPhaseExpectedRR = s.runs / (s.end - s.start);
                 currentPhaseWktRate = s.wkts / (s.end - s.start);
                 break;
@@ -1137,6 +1431,7 @@ export const CricketAIEngine = (() => {
             remExpRuns,
             totalCurveRuns,
             currentPhase,
+            phaseKey,
             currentPhaseExpectedRR,
             currentPhaseWktRate,
             segments: segs
@@ -1147,8 +1442,6 @@ export const CricketAIEngine = (() => {
         if (rawInput === null || rawInput === undefined || String(rawInput).trim() === '') return null;
         const val = Number(rawInput);
         if (isNaN(val) || val <= 0) return null;
-        // Support Indian Bhav / Paise notation (e.g., 65 -> 1.65 decimal) if >= 10 and <= 99,
-        // or Decimal Odds (e.g., 1.85, 2.40). Values between 1.01 and 9.99 are decimal.
         if (val >= 1.01 && val < 10) return round2(val);
         if (val >= 10 && val <= 99) return round2(1 + val / 100);
         if (val >= 100) return round2(1 + val / 100);
@@ -1160,11 +1453,13 @@ export const CricketAIEngine = (() => {
             return { enabled: false };
         }
 
-        const maxOvers = getFormatMaxOvers(format || 'T20');
+        const fmt = format || 'T20';
+        const maxOvers = getFormatMaxOvers(fmt);
         const innings = liveInput.innings === 2 ? 2 : 1;
         const runs = Math.max(0, toNum(liveInput.runs, 0));
         const wkts = clamp(toNum(liveInput.wkts, 0), 0, 10);
-        const decOvers = clamp(cricketOversToDecimal(liveInput.overs), 0, maxOvers);
+        const ovParsed = parseOversNotation(liveInput.overs);
+        const decOvers = clamp(ovParsed.decimalOvers, 0, maxOvers);
         const target = innings === 2 ? toNum(liveInput.target, null) : null;
         const recentRuns3Ov = toNum(liveInput.recentRuns, null);
         const recentWkts3Ov = toNum(liveInput.recentWkts, null);
@@ -1179,15 +1474,17 @@ export const CricketAIEngine = (() => {
         const curve = getExpectedAtOver(decOvers, maxOvers, innPhases, fallbackTotal);
 
         const crr = decOvers > 0 ? round2(runs / decOvers) : 0;
+        const crrClass = decOvers > 0
+            ? classifyRunRate(crr, { phase: curve.phaseKey, format: fmt, wktsLost: wkts })
+            : { label: 'Awaiting Overs', band: 'unknown' };
+
         const expRR = decOvers > 0 ? round2(curve.expRuns / decOvers) : round2(curve.currentPhaseExpectedRR);
         const runDelta = round1(runs - curve.expRuns);
         const wktDelta = round1(wkts - curve.expWkts);
 
-        // Wicket-in-hand resource multiplier (DLS-inspired non-linear decay)
         const wktsRemaining = Math.max(0, 10 - wkts);
         const wktFactor = wkts >= 10 ? 0 : clamp(0.32 + 0.78 * Math.pow(wktsRemaining / 10, 0.58), 0.25, 1.08);
 
-        // Scoring tempo multiplier (blends current scoring pace smoothly with venue remaining expectation)
         const paceRatio = (decOvers >= 3 && curve.expRuns > 10)
             ? clamp(runs / curve.expRuns, 0.68, 1.38)
             : 1.0;
@@ -1199,61 +1496,63 @@ export const CricketAIEngine = (() => {
 
         const projectedScore = round0(runs + projectedRemaining);
 
-        // 2nd Innings Chase Metrics
-        let runsNeeded = null, rrr = null, chaseDifficulty = null;
+        let runsNeeded = null, rrr = null, rrrClass = null, chaseDifficulty = null;
         if (innings === 2 && target !== null && target > 0) {
             runsNeeded = Math.max(0, target - runs);
             rrr = oversRemaining > 0 ? round2(runsNeeded / oversRemaining) : (runsNeeded === 0 ? 0 : 99.9);
+            rrrClass = classifyRunRate(rrr, { phase: curve.phaseKey, format: fmt, wktsLost: wkts });
             const expRemRR = oversRemaining > 0 ? (curve.remExpRuns / oversRemaining) : 0;
             chaseDifficulty = round2(rrr - expRemRR);
         }
 
-        // Momentum Analysis (-100 to +100)
-        const recentRR = (recentRuns3Ov !== null && decOvers >= 1) ? (recentRuns3Ov / Math.min(3, decOvers)) : crr;
-        const accelDelta = round2(recentRR - curve.currentPhaseExpectedRR);
+        // Recent scoring rate (RPO) over actual recent window (up to 3 overs)
+        const recentWindowOvers = decOvers > 0 ? Math.min(3, decOvers) : 0;
+        const recentRPO = (recentRuns3Ov !== null && recentWindowOvers > 0)
+            ? round2(recentRuns3Ov / recentWindowOvers)
+            : crr;
+        const accelDelta = round2(recentRPO - curve.currentPhaseExpectedRR);
+
         let momentumRaw = ((crr - expRR) * 14) + (accelDelta * 10) - (wktDelta * 14);
         if (recentWkts3Ov !== null) momentumRaw -= recentWkts3Ov * 16;
         const momentumScore = round0(clamp(momentumRaw, -100, 100));
 
-        let momentumLabel = 'Neutral / Balanced';
-        if (momentumScore >= 35) momentumLabel = 'Strong Batting Surge';
-        else if (momentumScore >= 12) momentumLabel = 'Batting Control';
-        else if (momentumScore <= -35) momentumLabel = 'Bowling Dominance / Collapse Pressure';
-        else if (momentumScore <= -12) momentumLabel = 'Bowling Squeeze';
+        let momentumLabel = 'Steady Scoring';
+        if (momentumScore >= 35) momentumLabel = 'Aggressive Batting / Surge';
+        else if (momentumScore >= 12) momentumLabel = 'Scoring Acceleration';
+        else if (momentumScore <= -35) momentumLabel = 'Batting Collapse / Bowling Dominance';
+        else if (momentumScore <= -12) momentumLabel = 'Wicket Pressure / Squeeze';
 
-        // Wicket-Loss Risk & Batting Collapse Indicators
         const collapseFlags = [];
         let riskPoints = 20;
         if (decOvers <= 6 && wkts >= 3) {
-            collapseFlags.push(`Powerplay collapse (${wkts} wkts down inside 6 ov)`);
+            collapseFlags.push(`Powerplay wicket loss (${wkts} wkts in ${ovParsed.displayOvers} ov)`);
             riskPoints += 32;
         }
         if (wktDelta >= 1.5) {
-            collapseFlags.push(`+${wktDelta} more wickets lost than venue average at ${liveInput.overs} ov`);
+            collapseFlags.push(`+${wktDelta} more wickets lost than phase norm at ${ovParsed.displayOvers} ov`);
             riskPoints += 22;
         }
         if (recentWkts3Ov !== null && recentWkts3Ov >= 2) {
-            collapseFlags.push(`Wicket cluster: ${recentWkts3Ov} wickets fell in last 3 overs`);
+            collapseFlags.push(`${recentWkts3Ov} wickets lost in last ${recentWindowOvers.toFixed(1)} ov`);
             riskPoints += 28;
         }
         if (wkts >= 6 && oversRemaining >= 4) {
-            collapseFlags.push(`Lower order / tail exposed (${wkts} down with ${round1(oversRemaining)} ov left)`);
+            collapseFlags.push(`Lower order exposed (${wkts} down, ${formatBallsAsOvers(ballsRemaining)} ov left)`);
             riskPoints += 25;
         }
         if (innings === 2 && rrr !== null && rrr >= 12 && oversRemaining >= 2) {
-            collapseFlags.push(`High scoreboard pressure (RRR ${rrr} forces high-risk shots)`);
+            collapseFlags.push(`Steep Required Run Rate (${rrr} RPO with ${formatBallsAsOvers(ballsRemaining)} ov left)`);
             riskPoints += 18;
         }
         if (curve.currentPhaseWktRate >= 0.42) {
             riskPoints += 12;
         }
         const wicketRiskScore = clamp(round0(riskPoints), 5, 98);
-        let wicketRiskLabel = 'Low';
-        if (wicketRiskScore >= 72) wicketRiskLabel = 'Critical';
-        else if (wicketRiskScore >= 50) wicketRiskLabel = 'Elevated';
-        else if (wicketRiskScore >= 30) wicketRiskLabel = 'Moderate';
+        let wicketRiskLabel = 'Low Wicket Pressure';
+        if (wicketRiskScore >= 72) wicketRiskLabel = 'High Batting Collapse Risk';
+        else if (wicketRiskScore >= 50) wicketRiskLabel = 'Elevated Wicket Pressure';
+        else if (wicketRiskScore >= 30) wicketRiskLabel = 'Moderate Wicket Risk';
 
-        // Live Updated Win Probability (for Batting Team vs Bowling Team)
         const preProbBat = (() => {
             if (!winProb?.available) return 50;
             if (winProb.mode === 'venue_only') return innings === 1 ? winProb.probA : winProb.probB;
@@ -1285,7 +1584,6 @@ export const CricketAIEngine = (() => {
         const liveBatWinProb = round1(clamp(sigmoid(liveLogit) * 100, 1, 99));
         const liveBowlWinProb = round1(100 - liveBatWinProb);
 
-        // Market Odds Comparison (Trading Intelligence)
         const decOddsBat = parseMarketOddsToDecimal(liveInput.oddsBat);
         const decOddsBowl = parseMarketOddsToDecimal(liveInput.oddsBowl);
         let marketComparison = { available: false };
@@ -1318,13 +1616,13 @@ export const CricketAIEngine = (() => {
             const lowConf = (venueAnalysis.sampleSize < 4);
 
             if (lowConf) {
-                mispricingSignal = `Statistical divergence (${edgeBat >= 0 ? '+' : ''}${edgeBat}%), but LOW sample confidence — do not rely blindly.`;
+                mispricingSignal = `Model vs market gap (${edgeBat >= 0 ? '+' : ''}${edgeBat}%), but LOW SAMPLE SIZE (n=${venueAnalysis.sampleSize}) — low statistical reliability.`;
             } else if (absEdge >= 7) {
                 const side = edgeBat > 0 ? 'Batting Side' : 'Bowling Side';
-                mispricingSignal = `Potential Market Discrepancy: Model rates ${side} +${absEdge}% higher than market implied probability (informational variance, not guaranteed).`;
+                mispricingSignal = `Statistical Variance: Model estimates ${side} +${absEdge}% above market implied probability (not a guaranteed edge).`;
             } else if (absEdge >= 3.5) {
                 const side = edgeBat > 0 ? 'Batting Side' : 'Bowling Side';
-                mispricingSignal = `Mild Variance: ${side} shows +${absEdge}% model-vs-market gap.`;
+                mispricingSignal = `Minor Variance: ${side} shows +${absEdge}% model-vs-market gap.`;
             }
 
             marketComparison = {
@@ -1341,16 +1639,28 @@ export const CricketAIEngine = (() => {
         return {
             enabled: true,
             innings,
-            runs, wkts, overs: liveInput.overs, decOvers: round2(decOvers),
+            runs,
+            wkts,
+            overs: ovParsed.displayOvers,
+            ballsBowled,
+            decOvers: round2(decOvers),
             oversRemaining: round1(oversRemaining),
+            oversRemainingFormatted: formatBallsAsOvers(ballsRemaining),
             ballsRemaining,
-            target, runsNeeded,
-            crr, expRR, rrr,
+            target,
+            runsNeeded,
+            crr,
+            crrClassification: crrClass.label,
+            expRR,
+            rrr,
+            rrrClassification: rrrClass?.label || null,
             chaseDifficulty,
             currentPhase: curve.currentPhase,
+            recentRPO,
             expectedAtOver: { runs: round1(curve.expRuns), wkts: round1(curve.expWkts) },
             performanceDelta: { runs: runDelta, wkts: wktDelta },
             projectedScore,
+            projectedRPO: round2(projectedScore / maxOvers),
             parBenchmark,
             momentum: { score: momentumScore, label: momentumLabel, accelDelta },
             wicketRisk: { score: wicketRiskScore, label: wicketRiskLabel, collapseFlags },
@@ -1389,7 +1699,6 @@ export const CricketAIEngine = (() => {
         const candidates = allMatches.filter(m => !format || m.format === format);
         if (candidates.length === 0) return { matches: [], summary: null };
 
-        // Determine nearest phase checkpoint if live mode is active
         let liveCheckpoint = null;
         if (liveAnalysis?.enabled && liveAnalysis.decOvers >= 3) {
             const ov = liveAnalysis.decOvers;
@@ -1403,7 +1712,6 @@ export const CricketAIEngine = (() => {
             let maxPossible = 0;
             const reasons = [];
 
-            // 1. Venue similarity (35 pts)
             if (venueLow) {
                 maxPossible += 35;
                 if (String(m.venue || '').trim().toLowerCase().includes(venueLow)) {
@@ -1412,7 +1720,6 @@ export const CricketAIEngine = (() => {
                 }
             }
 
-            // 2. Pitch Track / Condition similarity (20 pts)
             if (trackLow || condLow) {
                 maxPossible += 20;
                 if (trackLow && String(m.pitchTrack || '').trim().toLowerCase().includes(trackLow)) {
@@ -1424,7 +1731,6 @@ export const CricketAIEngine = (() => {
                 }
             }
 
-            // 3. Team overlap (25 pts)
             if (tALow || tBLow) {
                 maxPossible += 25;
                 const mt1 = String(m.team1 || '').trim().toLowerCase();
@@ -1440,7 +1746,6 @@ export const CricketAIEngine = (() => {
                 }
             }
 
-            // 4. Live Game-State Situation Similarity (30 pts) OR Scoring Range Similarity (20 pts)
             if (liveCheckpoint) {
                 const innKey = liveAnalysis.innings === 2 ? 'inn2' : 'inn1';
                 const norm = normalizeInningsPhases(m[innKey]);
@@ -1464,7 +1769,7 @@ export const CricketAIEngine = (() => {
                     const diff = Math.abs(r1 - context.expectedScore);
                     const pts = clamp(20 - diff * 0.65, 0, 20);
                     score += pts;
-                    if (pts >= 13) reasons.push(`Similar scoring band (${r1})`);
+                    if (pts >= 13) reasons.push(`Similar 1st-inns band (${r1})`);
                 }
             }
 
@@ -1490,6 +1795,7 @@ export const CricketAIEngine = (() => {
         const chaseWins = topMatches.filter(x => x.outcome === 'chase').length;
         const avg1st = round0(mean(topMatches.map(x => toNum(x.match.inn1?.runs, 0)).filter(v => v > 0)));
         const avg2nd = round0(mean(topMatches.map(x => toNum(x.match.inn2?.runs, 0)).filter(v => v > 0)));
+        const isSmallSim = topMatches.length < 4;
 
         return {
             matches: topMatches,
@@ -1499,11 +1805,14 @@ export const CricketAIEngine = (() => {
                 chaseWins,
                 avg1st,
                 avg2nd,
-                patternNote: chaseWins > bat1Wins
-                    ? `${chaseWins} of ${topMatches.length} most similar historical games were won chasing (Avg 1st: ${avg1st ?? '-'}).`
-                    : (bat1Wins > chaseWins
-                        ? `${bat1Wins} of ${topMatches.length} most similar historical games were won batting first (Avg 1st: ${avg1st ?? '-'}).`
-                        : `Even split (${bat1Wins} Bat 1st / ${chaseWins} Chase) across top ${topMatches.length} historical matches.`)
+                isLowSample: isSmallSim,
+                patternNote: (isSmallSim ? `[Small n=${topMatches.length}] ` : '') + (
+                    chaseWins > bat1Wins
+                        ? `${chaseWins}/${topMatches.length} similar games won chasing (Avg 1st: ${avg1st ?? '-'}).`
+                        : (bat1Wins > chaseWins
+                            ? `${bat1Wins}/${topMatches.length} similar games won batting 1st (Avg 1st: ${avg1st ?? '-'}).`
+                            : `Even split (${bat1Wins} Bat 1st / ${chaseWins} Chase) across ${topMatches.length} similar games.`)
+                )
             }
         };
     }
@@ -1513,6 +1822,7 @@ export const CricketAIEngine = (() => {
     // =========================================================================
     function runFullAnalysis({ allMatches = [], scopedMatches = [], context = {}, liveInput = { enabled: false } }) {
         const format = context.format || 'All';
+        const effectiveFormat = format === 'All' ? 'T20' : format;
         const baselineMatches = format === 'All'
             ? allMatches
             : allMatches.filter(m => m.format === format);
@@ -1521,60 +1831,78 @@ export const CricketAIEngine = (() => {
 
         const venue = analyzeVenue(activeSlice);
         const pitch = analyzePitch(activeSlice, baselineMatches);
-        const phases = analyzePhases(activeSlice, baselineMatches);
+        const phases = analyzePhases(activeSlice, baselineMatches, effectiveFormat);
         const teams = compareTeams(context.teamA, context.teamB, allMatches, format, pitch);
         const scorePrediction = predictScore(activeSlice, venue, phases, teams, context.tossMode || 'neutral');
         const winProbability = calculateWinProbability(venue, pitch, teams, context.tossMode || 'neutral');
-        const liveTrading = analyzeLiveAndTrading(liveInput, venue, phases, scorePrediction, winProbability, format === 'All' ? 'T20' : format);
+        const liveTrading = analyzeLiveAndTrading(liveInput, venue, phases, scorePrediction, winProbability, effectiveFormat);
         const similarity = findSimilarMatches(allMatches, {
             ...context,
             expectedScore: scorePrediction?.expected1st
         }, liveTrading);
 
-        // Synthesize strictly tagged Executive Insights (Actual vs AI Projection)
         const insights = [];
         if (venue.sampleSize === 0) {
             insights.push({
                 type: 'WARNING',
-                text: 'No historical scorecards match the selected filters. Broaden Venue/League/Pitch filters or add scorecards.'
+                text: 'No historical matches in current filter. Broaden filters or log match scorecards.'
             });
         } else {
+            const sampleTag = `n=${venue.sampleSize} match${venue.sampleSize === 1 ? '' : 'es'}, ${venue.totalInningsCount} inns`;
             if (venue.avg1st !== null) {
+                const rpoTxt = venue.avg1stRPO ? ` (${venue.avg1stRPO} RPO)` : '';
                 insights.push({
                     type: 'ACTUAL',
-                    text: `Across ${venue.sampleSize} historical match${venue.sampleSize === 1 ? '' : 'es'}, 1st innings averages ${venue.avg1st} (2nd: ${venue.avg2nd ?? '-'}). ${venue.decidedCount > 0 ? `Chase win rate: ${venue.chaseWinPct}% (${venue.chaseWins}/${venue.decidedCount}).` : ''}`
+                    text: `Observed (${sampleTag}): 1st inns avg ${venue.avg1st}${rpoTxt}, 2nd inns avg ${venue.avg2nd ?? 'N/A'}. ${venue.decidedCount > 0 ? `Chase won ${venue.chaseWins}/${venue.decidedCount} (${venue.chaseWinPct}%).` : ''}`
                 });
             }
+
+            // RPO-based fastest/slowest phase summary (never raw runs!)
+            const fp = phases.inn1.fastestPhase || phases.inn2.fastestPhase;
+            const sp = phases.inn1.slowestPhase || phases.inn2.slowestPhase;
+            if (fp) {
+                const slowPart = sp ? ` • Slowest rate: ${sp.name} (${sp.rpo} RPO, n=${sp.sampleSize})` : '';
+                insights.push({
+                    type: 'ACTUAL',
+                    text: `Run-Rate Comparison: Fastest scoring rate in ${fp.name} at ${fp.rpo} RPO (${fp.avgRuns} avg in ${fp.overs} ov, n=${fp.sampleSize})${slowPart}.`
+                });
+            }
+
             if (pitch.pacePct !== null) {
                 insights.push({
                     type: 'ACTUAL',
-                    text: `Bowling split (${pitch.bowlerSampleSize}m): ${pitch.bowlingBiasLabel}. ${pitch.inningsAdvantage.label}.`
+                    text: `Bowling Wickets (${pitch.bowlerSampleSize}m): ${pitch.bowlingBiasLabel} • ${pitch.inningsAdvantage.label}.`
                 });
             }
+
             if (scorePrediction.available) {
+                const confPrefix = scorePrediction.confidence.isLowSample ? `[Low Sample n=${scorePrediction.sampleSize}] ` : `[n=${scorePrediction.sampleSize}] `;
                 insights.push({
                     type: 'PROJECTION',
-                    text: `Projected 1st Innings Score: ${scorePrediction.expected1st} (Range ${scorePrediction.range.low}–${scorePrediction.range.high}, Par ~${scorePrediction.parScore ?? '-'}).`
+                    text: `${confPrefix}Projected 1st Inns: ${scorePrediction.expected1st} (${scorePrediction.expectedRPO} RPO) • Range ${scorePrediction.range.low}–${scorePrediction.range.high} • ${scorePrediction.vsParLabel}.`
                 });
             }
+
             if (winProbability.available) {
                 const fav = winProbability.probA >= winProbability.probB ? winProbability.labelA : winProbability.labelB;
                 const favPct = Math.max(winProbability.probA, winProbability.probB);
                 insights.push({
                     type: 'PROJECTION',
-                    text: `Model leans ${fav} (${favPct}%) — Confidence: ${winProbability.confidence.level}.`
+                    text: `Model Lean (n=${winProbability.sampleSize}): ${fav} ${favPct}% — ${winProbability.confidence.reliability} (${winProbability.confidence.score}%).`
                 });
             }
+
             if (liveTrading.enabled) {
                 insights.push({
                     type: 'PROJECTION',
-                    text: `LIVE (${liveTrading.runs}/${liveTrading.wkts} in ${liveTrading.overs} ov): Projected ${liveTrading.projectedScore} | Momentum: ${liveTrading.momentum.label} | Wicket Risk: ${liveTrading.wicketRisk.label}.`
+                    text: `LIVE (${liveTrading.runs}/${liveTrading.wkts} in ${liveTrading.overs} ov, CRR ${liveTrading.crr} [${liveTrading.crrClassification}]): Projected ${liveTrading.projectedScore} • ${liveTrading.momentum.label} • ${liveTrading.wicketRisk.label}.`
                 });
             }
+
             if (phases.legacyConvertedCount > 0) {
                 insights.push({
                     type: 'ACTUAL',
-                    text: `Data Integrity Guard auto-normalized ${phases.legacyConvertedCount} legacy cumulative innings record(s) into pure phase runs.`
+                    text: `Normalized ${phases.legacyConvertedCount} legacy cumulative innings record(s) into pure phase runs.`
                 });
             }
         }
@@ -1600,7 +1928,10 @@ export const CricketAIEngine = (() => {
     return {
         runFullAnalysis,
         normalizeInningsPhases,
+        parseOversNotation,
         cricketOversToDecimal,
+        classifyRunRate,
+        classifyScoreVsPar,
         parseMarketOddsToDecimal,
         computeConfidence
     };

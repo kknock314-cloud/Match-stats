@@ -1,7 +1,7 @@
 /**
  * PitchStats Pro — AI Cricket Analysis & Trading Dashboard UI
- * Renders interactive charts, probability meters, live trading desk,
- * pitch/venue/phase/team/similarity modules directly inside #tabPaneAI.
+ * Displays strictly verified actual statistics, RPO-based phase speed rankings,
+ * context-aware run-rate classifications, sample counts, and AI projections.
  */
 
 import { CricketAIEngine } from './ai-engine.js';
@@ -16,8 +16,7 @@ export function createAIDashboard(containerEl) {
         setup: {
             teamA: '',
             teamB: '',
-            tossMode: 'neutral', // 'neutral' | 'teamA_bat1' | 'teamB_bat1'
-            syncWithMainFilters: true
+            tossMode: 'neutral' // 'neutral' | 'teamA_bat1' | 'teamB_bat1'
         },
         live: {
             enabled: false,
@@ -69,11 +68,11 @@ export function createAIDashboard(containerEl) {
     }
 
     // =========================================================================
-    // LIGHTWEIGHT INTERACTIVE SVG CHARTS (Zero CDN bloat, instant on mobile PWA)
+    // LIGHTWEIGHT INTERACTIVE SVG CHARTS
     // =========================================================================
     function renderVenueTrendSVG(trendSeries, parScore) {
         if (!trendSeries || trendSeries.length < 2) {
-            return `<div class="ai-empty-mini">Need at least 2 matches to plot venue scoring trend.</div>`;
+            return `<div class="ai-empty-mini">Need ≥2 matches in current slice to plot scoring trend.</div>`;
         }
         const W = 340, H = 148, padL = 32, padR = 14, padT = 16, padB = 26;
         const vals = [];
@@ -142,9 +141,9 @@ export function createAIDashboard(containerEl) {
 
     function renderPhaseBarSVG(phases) {
         const items = [
-            { lbl: '1–6o PP', r1: phases.inn1.powerplay.avgRuns, r2: phases.inn2.powerplay.avgRuns, w1: phases.inn1.powerplay.avgWkts, w2: phases.inn2.powerplay.avgWkts },
-            { lbl: '7–15o Mid', r1: phases.inn1.middle.avgRuns, r2: phases.inn2.middle.avgRuns, w1: phases.inn1.middle.avgWkts, w2: phases.inn2.middle.avgWkts },
-            { lbl: '16–20o Dth', r1: phases.inn1.death.avgRuns, r2: phases.inn2.death.avgRuns, w1: phases.inn1.death.avgWkts, w2: phases.inn2.death.avgWkts }
+            { lbl: '1–6o PP', r1: phases.inn1.powerplay.avgRuns, r2: phases.inn2.powerplay.avgRuns, rr1: phases.inn1.powerplay.runRate, rr2: phases.inn2.powerplay.runRate },
+            { lbl: '7–15o Mid', r1: phases.inn1.middle.avgRuns, r2: phases.inn2.middle.avgRuns, rr1: phases.inn1.middle.runRate, rr2: phases.inn2.middle.runRate },
+            { lbl: '16–20o Dth', r1: phases.inn1.death.avgRuns, r2: phases.inn2.death.avgRuns, rr1: phases.inn1.death.runRate, rr2: phases.inn2.death.runRate }
         ];
         const allVals = items.flatMap(x => [x.r1, x.r2]).filter(v => v !== null);
         if (allVals.length === 0) {
@@ -166,11 +165,11 @@ export function createAIDashboard(containerEl) {
             return `
                 ${it.r1 !== null ? `
                     <rect x="${cx - barW - 3}" y="${y1.toFixed(1)}" width="${barW}" height="${h1.toFixed(1)}" rx="5" fill="url(#aiGoldGrad)"/>
-                    <text x="${cx - barW / 2 - 3}" y="${(y1 - 5).toFixed(1)}" text-anchor="middle" fill="#facc15" font-size="9.5" font-weight="800">${Math.round(it.r1)}</text>
+                    <text x="${cx - barW / 2 - 3}" y="${(y1 - 5).toFixed(1)}" text-anchor="middle" fill="#facc15" font-size="9" font-weight="800">${Math.round(it.r1)} (${it.rr1 ?? '-'})</text>
                 ` : `<text x="${cx - barW / 2 - 3}" y="${padT + plotH - 6}" text-anchor="middle" fill="#475569" font-size="8.5">N/A</text>`}
                 ${it.r2 !== null ? `
                     <rect x="${cx + 3}" y="${y2.toFixed(1)}" width="${barW}" height="${h2.toFixed(1)}" rx="5" fill="url(#aiCyanGrad)"/>
-                    <text x="${cx + barW / 2 + 3}" y="${(y2 - 5).toFixed(1)}" text-anchor="middle" fill="#38bdf8" font-size="9.5" font-weight="800">${Math.round(it.r2)}</text>
+                    <text x="${cx + barW / 2 + 3}" y="${(y2 - 5).toFixed(1)}" text-anchor="middle" fill="#38bdf8" font-size="9" font-weight="800">${Math.round(it.r2)} (${it.rr2 ?? '-'})</text>
                 ` : `<text x="${cx + barW / 2 + 3}" y="${padT + plotH - 6}" text-anchor="middle" fill="#475569" font-size="8.5">N/A</text>`}
                 <text x="${cx}" y="${H - 8}" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="700">${it.lbl}</text>
             `;
@@ -179,10 +178,10 @@ export function createAIDashboard(containerEl) {
         return `
         <div class="ai-chart-wrap">
             <div class="ai-chart-legend">
-                <span><i style="background:#facc15"></i>1st Inns Avg Runs</span>
-                <span><i style="background:#38bdf8"></i>2nd Inns Avg Runs</span>
+                <span><i style="background:#facc15"></i>1st Inns Avg (RPO)</span>
+                <span><i style="background:#38bdf8"></i>2nd Inns Avg (RPO)</span>
             </div>
-            <svg viewBox="0 0 ${W} ${H}" class="ai-svg-chart" role="img" aria-label="Phase Wise Runs Comparison">
+            <svg viewBox="0 0 ${W} ${H}" class="ai-svg-chart" role="img" aria-label="Phase Wise Runs and RPO Comparison">
                 <defs>
                     <linearGradient id="aiGoldGrad" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stop-color="#fde047"/>
@@ -233,8 +232,8 @@ export function createAIDashboard(containerEl) {
         return `
         <div class="ai-chart-wrap" style="margin-top:10px;">
             <div class="ai-chart-legend">
-                <span><i style="background:#64748b"></i>Venue Expected</span>
-                <span><i style="background:#facc15"></i>Live Score</span>
+                <span><i style="background:#64748b"></i>Expected Curve</span>
+                <span><i style="background:#facc15"></i>Actual (${traj.currentRuns})</span>
                 <span><i style="background:#22c55e"></i>Projected (${traj.projectedFinal})</span>
             </div>
             <svg viewBox="0 0 ${W} ${H}" class="ai-svg-chart">
@@ -258,8 +257,8 @@ export function createAIDashboard(containerEl) {
             ? `<span class="ai-pill ai-pill-proj">AI PROJECTION</span>`
             : (badgeType === 'hybrid'
                 ? `<span class="ai-pill ai-pill-hybrid">ACTUAL + AI</span>`
-                : `<span class="ai-pill ai-pill-actual">ACTUAL DATA</span>`);
-        const confHtml = confObj ? `<span class="ai-conf-dot ${confObj.badgeClass}" title="${esc(confObj.note)}">${esc(confObj.level)}</span>` : '';
+                : `<span class="ai-pill ai-pill-actual">OBSERVED</span>`);
+        const confHtml = confObj ? `<span class="ai-conf-dot ${confObj.badgeClass}" title="${esc(confObj.note)}">${esc(confObj.reliability || confObj.level)}</span>` : '';
 
         return `
         <button type="button" class="ai-acc-head" data-acc="${key}">
@@ -290,16 +289,16 @@ export function createAIDashboard(containerEl) {
         <div class="ai-card ai-setup-card">
             <div class="ai-setup-top">
                 <div>
-                    <div class="ai-kicker">AI MATCH INTELLIGENCE ENGINE</div>
+                    <div class="ai-kicker">CRICKET STATISTICIAN & AI ENGINE</div>
                     <div class="ai-scope-txt">${esc(filterScopeLabel)}</div>
                 </div>
                 <span class="ai-conf-badge ${data.overallConfidence.badgeClass}">
-                    ${data.sampleSize}M • ${esc(data.overallConfidence.level.toUpperCase())} CONF
+                    ${data.sampleSize}M • ${data.venue.totalInningsCount}INNS • ${esc(data.overallConfidence.level.toUpperCase())}
                 </span>
             </div>
 
-            ${data.usingFallbackBaseline ? `<div class="ai-warn-strip">⚠️ Current main filters returned 0 matches — displaying same-format database baseline (${data.sampleSize} matches).</div>` : ''}
-            ${data.overallConfidence.level === 'Low' && data.sampleSize > 0 ? `<div class="ai-warn-strip">⚠️ ${esc(data.overallConfidence.note)}</div>` : ''}
+            ${data.usingFallbackBaseline ? `<div class="ai-warn-strip">⚠️ Active filter returned 0 matches — using same-format slice (${data.sampleSize} matches).</div>` : ''}
+            ${data.overallConfidence.isLowSample && data.sampleSize > 0 ? `<div class="ai-warn-strip">⚠️ ${esc(data.overallConfidence.note)}</div>` : ''}
 
             <div class="ai-setup-grid">
                 <div class="ai-field">
@@ -329,18 +328,18 @@ export function createAIDashboard(containerEl) {
             <div class="ai-insight-list">
                 ${data.insights.map(ins => `
                     <div class="ai-insight-item ai-ins-${ins.type.toLowerCase()}">
-                        <span class="ai-ins-tag">${ins.type === 'ACTUAL' ? 'ACTUAL' : (ins.type === 'PROJECTION' ? 'AI MODEL' : 'ALERT')}</span>
+                        <span class="ai-ins-tag">${ins.type === 'ACTUAL' ? 'OBSERVED' : (ins.type === 'PROJECTION' ? 'AI MODEL' : 'ALERT')}</span>
                         <span>${esc(ins.text)}</span>
                     </div>
                 `).join('')}
             </div>
         </div>` : '';
 
-        return `<section class="ai-card">${sectionHeader('intel', '🧠', 'AI Match Intelligence', `n=${data.sampleSize}`, 'hybrid', data.overallConfidence)}${body}</section>`;
+        return `<section class="ai-card">${sectionHeader('intel', '🧠', 'Match Intelligence Summary', `${data.sampleSize}m / ${data.venue.totalInningsCount} inns`, 'hybrid', data.overallConfidence)}${body}</section>`;
     }
 
     function renderWinProbSection(wp) {
-        let content = `<div class="ai-empty-mini">No decided matches available to compute win probability.</div>`;
+        let content = `<div class="ai-empty-mini">No decided matches in current slice to estimate win probability.</div>`;
         if (wp.available) {
             content = `
                 <div class="ai-prob-head">
@@ -360,10 +359,10 @@ export function createAIDashboard(containerEl) {
                 <div class="ai-kv-row">
                     <div class="ai-kv"><span>Toss Swing</span><strong>±${fmtVal(wp.tossImpactPct, '%')}</strong></div>
                     <div class="ai-kv"><span>Bat 1st Edge</span><strong>${fmtSign(wp.bat1stAdvantagePct, '%')}</strong></div>
-                    <div class="ai-kv"><span>Confidence</span><strong>${esc(wp.confidence.level)} (${wp.confidence.score}%)</strong></div>
+                    <div class="ai-kv"><span>Reliability</span><strong>${esc(wp.confidence.level)} (${wp.confidence.score}%)</strong></div>
                 </div>
                 <div class="ai-reason-box">
-                    <div class="ai-sub-h">Statistical Reasoning</div>
+                    <div class="ai-sub-h">Statistical Basis (Sample n=${wp.sampleSize})</div>
                     <ul>${wp.reasoning.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
                 </div>`;
         }
@@ -373,7 +372,7 @@ export function createAIDashboard(containerEl) {
     }
 
     function renderScorePredictionSection(sp) {
-        let content = `<div class="ai-empty-mini">Add at least 1 match with a 1st innings score to generate projections.</div>`;
+        let content = `<div class="ai-empty-mini">Need ≥1 match with a 1st-innings score to compute score projections.</div>`;
         if (sp.available) {
             const minV = sp.scenarios.minimum, highV = sp.scenarios.high, expV = sp.expected1st, parV = sp.parScore;
             const span = Math.max(10, highV - minV);
@@ -381,11 +380,11 @@ export function createAIDashboard(containerEl) {
             const posPar = parV ? Math.max(4, Math.min(96, ((parV - minV) / span) * 100)) : null;
 
             const phaseProjHtml = sp.phaseProjections?.available ? `
-                <div class="ai-sub-h" style="margin-top:11px;">Projected Phase Breakdown (Reconciled to ${sp.expected1st})</div>
+                <div class="ai-sub-h" style="margin-top:11px;">Projected Phase Runs & RPO (Total = ${sp.expected1st})</div>
                 <div class="ai-kv-row">
-                    <div class="ai-kv"><span>Powerplay (1–6)</span><strong class="gold">${sp.phaseProjections.powerplay}</strong></div>
-                    <div class="ai-kv"><span>Middle (7–15)</span><strong class="cyan">${sp.phaseProjections.middle}</strong></div>
-                    <div class="ai-kv"><span>Death (16–20)</span><strong class="emerald">${sp.phaseProjections.death}</strong></div>
+                    <div class="ai-kv"><span>1–6o PP</span><strong class="gold">${sp.phaseProjections.powerplay} <em class="ai-muted">(${sp.phaseProjections.powerplayRPO})</em></strong></div>
+                    <div class="ai-kv"><span>7–15o Mid</span><strong class="cyan">${sp.phaseProjections.middle} <em class="ai-muted">(${sp.phaseProjections.middleRPO})</em></strong></div>
+                    <div class="ai-kv"><span>16–20o Dth</span><strong class="emerald">${sp.phaseProjections.death} <em class="ai-muted">(${sp.phaseProjections.deathRPO})</em></strong></div>
                 </div>
                 <div class="ai-footnote">${esc(sp.phaseProjections.source)} (n=${sp.phaseProjections.sampleSize} complete phase records)</div>
             ` : `<div class="ai-footnote" style="margin-top:8px;">ℹ️ ${esc(sp.phaseProjections?.note || '')}</div>`;
@@ -393,8 +392,8 @@ export function createAIDashboard(containerEl) {
             content = `
                 <div class="ai-score-hero">
                     <div>
-                        <div class="ai-kicker">${esc(sp.battingTeamLabel)}</div>
-                        <div class="ai-big-score">${sp.expected1st} <span class="ai-range-tag">Range ${sp.range.low}–${sp.range.high}</span></div>
+                        <div class="ai-kicker">${esc(sp.battingTeamLabel)} • ${esc(sp.vsParLabel)}</div>
+                        <div class="ai-big-score">${sp.expected1st} <span class="ai-range-tag">${sp.expectedRPO} RPO • Range ${sp.range.low}–${sp.range.high}</span></div>
                     </div>
                     <div class="ai-par-chip">
                         <span>PAR SCORE</span>
@@ -404,12 +403,12 @@ export function createAIDashboard(containerEl) {
 
                 <div class="ai-range-viz">
                     <div class="ai-range-track">
-                        <div class="ai-range-pin exp" style="left:${posExp.toFixed(1)}%" title="Expected: ${expV}"></div>
+                        <div class="ai-range-pin exp" style="left:${posExp.toFixed(1)}%" title="Projected: ${expV}"></div>
                         ${posPar !== null ? `<div class="ai-range-pin par" style="left:${posPar.toFixed(1)}%" title="Par: ${parV}"></div>` : ''}
                     </div>
                     <div class="ai-range-labels">
                         <span>Low: <b>${sp.scenarios.minimum}</b></span>
-                        <span>Normal: <b class="gold">${sp.scenarios.normal}</b></span>
+                        <span>Projected: <b class="gold">${sp.scenarios.normal}</b></span>
                         <span>High: <b class="emerald">${sp.scenarios.high}</b></span>
                     </div>
                 </div>
@@ -417,7 +416,7 @@ export function createAIDashboard(containerEl) {
         }
 
         const body = state.openSections.scorePred ? `<div class="ai-acc-body">${content}</div>` : '';
-        return `<section class="ai-card">${sectionHeader('scorePred', '🎯', 'Score Prediction & Scenarios', `n=${sp.sampleSize || 0}`, 'projection', sp.confidence)}${body}</section>`;
+        return `<section class="ai-card">${sectionHeader('scorePred', '🎯', '1st-Innings Score & Par Projection', `n=${sp.sampleSize || 0}`, 'projection', sp.confidence)}${body}</section>`;
     }
 
     function renderLiveResultsOnly(lt) {
@@ -425,16 +424,22 @@ export function createAIDashboard(containerEl) {
         const momColor = lt.momentum.score >= 12 ? 'emerald' : (lt.momentum.score <= -12 ? 'rose' : 'gold');
         const riskColor = lt.wicketRisk.score >= 70 ? 'rose' : (lt.wicketRisk.score >= 45 ? 'amber' : 'emerald');
         const momBarLeft = Math.max(0, Math.min(100, (lt.momentum.score + 100) / 2));
+
         return `
             <div class="ai-live-results">
                 <div class="ai-kv-row">
-                    <div class="ai-kv"><span>Live Projected</span><strong class="gold">${lt.projectedScore}</strong></div>
-                    <div class="ai-kv"><span>CRR vs Exp RR</span><strong>${lt.crr} <em class="ai-muted">/ ${lt.expRR}</em></strong></div>
-                    <div class="ai-kv"><span>${lt.innings === 2 && lt.rrr !== null ? 'Req RR (RRR)' : 'vs Venue Exp'}</span><strong class="${lt.innings === 2 ? 'cyan' : (lt.performanceDelta.runs >= 0 ? 'emerald' : 'rose')}">${lt.innings === 2 && lt.rrr !== null ? lt.rrr : fmtSign(lt.performanceDelta.runs, 'r')}</strong></div>
+                    <div class="ai-kv"><span>Projected Total</span><strong class="gold">${lt.projectedScore} <em class="ai-muted">(${lt.projectedRPO})</em></strong></div>
+                    <div class="ai-kv"><span>CRR / Exp RR</span><strong>${lt.crr} <em class="ai-muted">/ ${lt.expRR}</em></strong></div>
+                    <div class="ai-kv"><span>${lt.innings === 2 && lt.rrr !== null ? 'Req RR (RRR)' : 'Runs vs Exp'}</span><strong class="${lt.innings === 2 ? 'cyan' : (lt.performanceDelta.runs >= 0 ? 'emerald' : 'rose')}">${lt.innings === 2 && lt.rrr !== null ? lt.rrr : fmtSign(lt.performanceDelta.runs)}</strong></div>
+                </div>
+
+                <div class="ai-footnote" style="margin-top:6px;">
+                    <strong>Rate Classification:</strong> CRR ${lt.crr} RPO (${esc(lt.crrClassification)}) • ${lt.ballsBowled} balls bowled (${lt.overs} ov), ${lt.ballsRemaining} balls (${lt.oversRemainingFormatted} ov) left.
+                    ${lt.innings === 2 && lt.rrr !== null ? `RRR ${lt.rrr} RPO (${esc(lt.rrrClassification)}).` : ''}
                 </div>
 
                 ${lt.innings === 2 && lt.runsNeeded !== null ? `
-                    <div class="ai-chase-banner">Need <strong>${lt.runsNeeded} runs</strong> from <strong>${lt.ballsRemaining} balls</strong> (${lt.oversRemaining} ov) • Chase Difficulty vs Venue: <strong>${fmtSign(lt.chaseDifficulty, ' RPO')}</strong></div>
+                    <div class="ai-chase-banner">Need <strong>${lt.runsNeeded} runs</strong> from <strong>${lt.ballsRemaining} balls</strong> (${lt.oversRemainingFormatted} ov) • RRR vs Venue Pace: <strong>${fmtSign(lt.chaseDifficulty, ' RPO')}</strong></div>
                 ` : ''}
 
                 <div class="ai-sub-h" style="margin-top:10px;">Live Updated Win Probability</div>
@@ -447,24 +452,24 @@ export function createAIDashboard(containerEl) {
                     <div class="ai-prob-fill-b" style="width:${lt.liveWinProb.bowlingTeam}%"></div>
                 </div>
 
-                <div class="ai-sub-h" style="margin-top:11px;">Trading Momentum & Collapse Monitor</div>
+                <div class="ai-sub-h" style="margin-top:11px;">Run Rate Momentum & Wicket Pressure</div>
                 <div class="ai-kv-row-2">
                     <div class="ai-mini-panel">
-                        <div class="ai-mp-lbl">Momentum (${lt.currentPhase})</div>
+                        <div class="ai-mp-lbl">${esc(lt.currentPhase)}</div>
                         <div class="ai-mp-val ${momColor}">${esc(lt.momentum.label)} (${fmtSign(lt.momentum.score)})</div>
                         <div class="ai-meter"><div class="ai-meter-dot" style="left:${momBarLeft}%"></div></div>
-                        <div class="ai-mp-sub">Accel vs Phase: ${fmtSign(lt.momentum.accelDelta, ' RPO')} • Exp @ ${lt.overs || 0}o: ${lt.expectedAtOver.runs}/${lt.expectedAtOver.wkts}</div>
+                        <div class="ai-mp-sub">Recent Pace: ${lt.recentRPO} RPO (${fmtSign(lt.momentum.accelDelta)} vs phase) • Norm @ ${lt.overs}o: ${lt.expectedAtOver.runs}r / ${lt.expectedAtOver.wkts}w</div>
                     </div>
                     <div class="ai-mini-panel">
-                        <div class="ai-mp-lbl">Wicket-Loss & Collapse Risk</div>
+                        <div class="ai-mp-lbl">Wicket Status & Collapse Risk</div>
                         <div class="ai-mp-val ${riskColor}">${esc(lt.wicketRisk.label)} (${lt.wicketRisk.score}/100)</div>
-                        <div class="ai-mp-sub">Wkt Delta vs Avg: ${fmtSign(lt.performanceDelta.wkts)} wkts</div>
+                        <div class="ai-mp-sub">Wickets Lost: ${lt.wkts} (${fmtSign(lt.performanceDelta.wkts)} vs expected)</div>
                     </div>
                 </div>
 
                 ${lt.wicketRisk.collapseFlags.length > 0 ? `
                     <div class="ai-collapse-box">
-                        <strong>⚠️ Collapse Signals Detected:</strong>
+                        <strong>⚠️ Pressure & Collapse Indicators:</strong>
                         <ul>${lt.wicketRisk.collapseFlags.map(f => `<li>${esc(f)}</li>`).join('')}</ul>
                     </div>
                 ` : ''}
@@ -473,15 +478,15 @@ export function createAIDashboard(containerEl) {
 
                 ${lt.marketComparison.available ? `
                     <div class="ai-market-box">
-                        <div class="ai-sub-h">Statistical Fair Value vs Market Odds</div>
+                        <div class="ai-sub-h">Model Probability vs Market Implied Probability</div>
                         <div class="ai-kv-row">
                             <div class="ai-kv"><span>Model Fair Odds</span><strong class="gold">${lt.marketComparison.fairOddsBat} / ${lt.marketComparison.fairOddsBowl}</strong></div>
                             <div class="ai-kv"><span>Market Implied</span><strong>${lt.marketComparison.impliedBat}% / ${lt.marketComparison.impliedBowl}%</strong></div>
-                            <div class="ai-kv"><span>Model Edge</span><strong class="${Math.abs(lt.marketComparison.edgeBat) >= 5 ? 'emerald' : ''}">${fmtSign(lt.marketComparison.edgeBat, '%')}</strong></div>
+                            <div class="ai-kv"><span>Model Gap</span><strong class="${Math.abs(lt.marketComparison.edgeBat) >= 5 ? 'emerald' : ''}">${fmtSign(lt.marketComparison.edgeBat, '%')}</strong></div>
                         </div>
-                        <div class="ai-market-note">${esc(lt.marketComparison.mispricingSignal)} ${lt.marketComparison.overroundPct !== null ? `(Book Overround: ${lt.marketComparison.overroundPct}%)` : ''}</div>
+                        <div class="ai-market-note">${esc(lt.marketComparison.mispricingSignal)} ${lt.marketComparison.overroundPct !== null ? `(Overround: ${lt.marketComparison.overroundPct}%)` : ''}</div>
                     </div>
-                ` : `<div class="ai-footnote" style="margin-top:8px;">Enter Decimal odds (e.g. 1.85) or Indian Bhav paise (e.g. 85) above to compare market implied probability against statistical fair value.</div>`}
+                ` : `<div class="ai-footnote" style="margin-top:8px;">Optional: enter Decimal odds (e.g. 1.85) or Bhav/Paise (e.g. 85) to compare implied probability against model output.</div>`}
             </div>`;
     }
 
@@ -513,9 +518,8 @@ export function createAIDashboard(containerEl) {
             </div>`;
 
         const outputHtml = renderLiveResultsOnly(lt);
-
         const body = state.openSections.liveTrading ? `<div class="ai-acc-body">${formHtml}<div id="aiLiveResultsSlot">${outputHtml}</div></div>` : '';
-        return `<section class="ai-card">${sectionHeader('liveTrading', '📈', 'Live Match & Trading Intelligence', lt?.enabled ? `${lt.runs}/${lt.wkts} (${lt.overs})` : 'Standby', 'hybrid')}${body}</section>`;
+        return `<section class="ai-card">${sectionHeader('liveTrading', '📈', 'Live Match & Trading Desk', lt?.enabled ? `${lt.runs}/${lt.wkts} (${lt.overs} ov, ${lt.crr} RPO)` : 'Standby', 'hybrid')}${body}</section>`;
     }
 
     function renderPitchSection(pitch) {
@@ -523,51 +527,51 @@ export function createAIDashboard(containerEl) {
         <div class="ai-acc-body">
             <div class="ai-kv-row-2">
                 <div class="ai-mini-panel">
-                    <div class="ai-mp-lbl">Surface Balance</div>
+                    <div class="ai-mp-lbl">Surface Profile (n=${pitch.sampleSize}m)</div>
                     <div class="ai-mp-val gold">${esc(pitch.advantageLabel)}</div>
-                    <div class="ai-mp-sub">Index: ${fmtSign(pitch.advantageScore)} vs format baseline (${fmtVal(pitch.baselineAvg1)})</div>
+                    <div class="ai-mp-sub">Score Index: ${fmtSign(pitch.advantageScore)} vs baseline (${fmtVal(pitch.baselineAvg1)})</div>
                 </div>
                 <div class="ai-mini-panel">
-                    <div class="ai-mp-lbl">Pace vs Spin Split</div>
+                    <div class="ai-mp-lbl">Pace vs Spin Wickets (n=${pitch.bowlerSampleSize}m)</div>
                     <div class="ai-mp-val cyan">${pitch.pacePct !== null ? `${pitch.pacePct}% Pace / ${pitch.spinPct}% Spin` : 'Not Logged'}</div>
                     <div class="ai-mp-sub">1st: ${fmtVal(pitch.paceInn1Avg)}P/${fmtVal(pitch.spinInn1Avg)}S • 2nd: ${fmtVal(pitch.paceInn2Avg)}P/${fmtVal(pitch.spinInn2Avg)}S</div>
                 </div>
             </div>
 
             <div class="ai-mini-panel" style="margin-top:8px;">
-                <div class="ai-mp-lbl">Fresh vs Used Pitch Degradation</div>
+                <div class="ai-mp-lbl">Fresh vs Used Strip Comparison</div>
                 <div class="ai-mp-val">${esc(pitch.freshVsUsed.label)}</div>
                 <div class="ai-mp-sub">${esc(pitch.freshVsUsed.details)}</div>
             </div>
 
             <div class="ai-mini-panel" style="margin-top:8px;">
-                <div class="ai-mp-lbl">1st vs 2nd Innings Behavior & Expected Conditions</div>
+                <div class="ai-mp-lbl">1st vs 2nd Innings Comparison</div>
                 <div class="ai-mp-val emerald">${esc(pitch.inningsAdvantage.label)}</div>
-                <div class="ai-mp-sub">Expected: ${esc(pitch.expectedConditions)} • 2nd vs 1st Score Shift: ${fmtSign(pitch.inningsAdvantage.scoreDelta)}r • Avg Wkts: ${fmtVal(pitch.inningsAdvantage.avgW1)} vs ${fmtVal(pitch.inningsAdvantage.avgW2)}</div>
+                <div class="ai-mp-sub">Conditions: ${esc(pitch.expectedConditions)} • 2nd vs 1st Diff: ${fmtSign(pitch.inningsAdvantage.scoreDelta)}r • Avg Wkts: ${fmtVal(pitch.inningsAdvantage.avgW1)} vs ${fmtVal(pitch.inningsAdvantage.avgW2)}</div>
             </div>
         </div>` : '';
 
-        return `<section class="ai-card">${sectionHeader('pitch', '🌱', 'Pitch Analysis', `n=${pitch.sampleSize}`, 'actual', pitch.confidence)}${body}</section>`;
+        return `<section class="ai-card">${sectionHeader('pitch', '🌱', 'Pitch & Surface Analysis', `n=${pitch.sampleSize}m`, 'actual', pitch.confidence)}${body}</section>`;
     }
 
     function renderVenueSection(venue) {
         const body = state.openSections.venue ? `
         <div class="ai-acc-body">
             <div class="ai-kv-row">
-                <div class="ai-kv"><span>Avg 1st Inns</span><strong class="gold">${fmtVal(venue.avg1st)}</strong></div>
-                <div class="ai-kv"><span>Avg 2nd Inns</span><strong class="cyan">${fmtVal(venue.avg2nd)}</strong></div>
-                <div class="ai-kv"><span>Historical Par</span><strong class="emerald">${fmtVal(venue.parScore)}</strong></div>
+                <div class="ai-kv"><span>1st Inns Avg (n=${venue.innings1Count})</span><strong class="gold">${fmtVal(venue.avg1st)} <em class="ai-muted">(${fmtVal(venue.avg1stRPO)})</em></strong></div>
+                <div class="ai-kv"><span>2nd Inns Avg (n=${venue.innings2Count})</span><strong class="cyan">${fmtVal(venue.avg2nd)} <em class="ai-muted">(${fmtVal(venue.avg2ndRPO)})</em></strong></div>
+                <div class="ai-kv"><span>Par Estimate</span><strong class="emerald">${fmtVal(venue.parScore)}</strong></div>
             </div>
             <div class="ai-kv-row" style="margin-top:6px;">
-                <div class="ai-kv"><span>Bat 1st Win %</span><strong>${fmtVal(venue.bat1stWinPct, '%')} (${venue.bat1stWins})</strong></div>
-                <div class="ai-kv"><span>Chase Win %</span><strong class="cyan">${fmtVal(venue.chaseWinPct, '%')} (${venue.chaseWins})</strong></div>
-                <div class="ai-kv"><span>High / Low 1st</span><strong>${fmtVal(venue.high1st)} / ${fmtVal(venue.low1st)}</strong></div>
+                <div class="ai-kv"><span>Bat 1st (n=${venue.decidedCount})</span><strong>${fmtVal(venue.bat1stWinPct, '%')} (${venue.bat1stWins}W)</strong></div>
+                <div class="ai-kv"><span>Chase (n=${venue.decidedCount})</span><strong class="cyan">${fmtVal(venue.chaseWinPct, '%')} (${venue.chaseWins}W)</strong></div>
+                <div class="ai-kv"><span>1st High / Low</span><strong>${fmtVal(venue.high1st)} / ${fmtVal(venue.low1st)}</strong></div>
             </div>
-            <div class="ai-trend-banner">📊 ${esc(venue.recentTrendLabel)}</div>
+            <div class="ai-trend-banner">📊 <strong>${esc(venue.recentTrendLabel)}</strong> — ${esc(venue.recentTrendObservation)}</div>
             ${renderVenueTrendSVG(venue.trendSeries, venue.parScore)}
         </div>` : '';
 
-        return `<section class="ai-card">${sectionHeader('venue', '🏟️', 'Venue Intelligence & Trend', `n=${venue.sampleSize}`, 'actual', venue.confidence)}${body}</section>`;
+        return `<section class="ai-card">${sectionHeader('venue', '🏟️', 'Venue Intelligence & Trend', `${venue.sampleSize}m / ${venue.totalInningsCount} inns`, 'actual', venue.confidence)}${body}</section>`;
     }
 
     function renderPhaseSection(phases) {
@@ -575,20 +579,36 @@ export function createAIDashboard(containerEl) {
         const p = phases[innKey];
         const deltas = state.phaseViewInn === 2 ? phases.vsBaselineInn2 : phases.vsBaselineInn1;
 
+        const fastestHtml = p.fastestPhase
+            ? `⚡ <strong>Fastest RPO:</strong> ${esc(p.fastestPhase.name)} @ <strong>${p.fastestPhase.rpo} RPO</strong> (${p.fastestPhase.avgRuns} avg in ${p.fastestPhase.overs} ov, n=${p.fastestPhase.sampleSize}${p.fastestPhase.isLowSample ? ' [Low n]' : ''})`
+            : '⚡ <strong>Fastest RPO:</strong> Insufficient phase records';
+
+        const slowestHtml = p.slowestPhase
+            ? ` • 🐢 <strong>Slowest RPO:</strong> ${esc(p.slowestPhase.name)} @ <strong>${p.slowestPhase.rpo} RPO</strong> (n=${p.slowestPhase.sampleSize})`
+            : '';
+
+        const accelHtml = p.accelerationRPO !== null
+            ? ` • 📈 <strong>Mid→Death RPO Shift:</strong> ${fmtSign(p.accelerationRPO)} RPO`
+            : '';
+
         const row = (name, obj, delta) => `
             <tr>
-                <td><strong>${name}</strong><br><span class="ai-tbl-sub">n=${obj.runSample}</span></td>
+                <td>
+                    <strong>${name}</strong><br>
+                    <span class="ai-tbl-sub">n=${obj.runSample} (${obj.totalOversFaced} ov / ${obj.totalBallsFaced}b) • ${esc(obj.rateClassification)}</span>
+                </td>
                 <td><strong class="gold">${fmtVal(obj.avgRuns)}</strong></td>
                 <td>${fmtVal(obj.avgWkts)}</td>
-                <td>${fmtVal(obj.runRate)}</td>
+                <td><strong>${fmtVal(obj.runRate)}</strong></td>
                 <td class="${delta > 0 ? 'emerald' : (delta < 0 ? 'rose' : '')}">${fmtSign(delta)}</td>
             </tr>`;
 
         const body = state.openSections.phases ? `
         <div class="ai-acc-body">
             ${renderPhaseBarSVG(phases)}
+            <div class="ai-trend-banner" style="margin-bottom:8px;">${fastestHtml}${slowestHtml}${accelHtml}</div>
             <div class="ai-phase-switch">
-                <span class="ai-sub-h" style="margin:0;">Phase Breakdown Table</span>
+                <span class="ai-sub-h" style="margin:0;">Phase RPO & Wicket Breakdown</span>
                 <div class="ai-seg-mini">
                     <button type="button" class="ai-phase-inn-btn ${state.phaseViewInn === 1 ? 'active' : ''}" data-phase-inn="1">1st Inns</button>
                     <button type="button" class="ai-phase-inn-btn ${state.phaseViewInn === 2 ? 'active' : ''}" data-phase-inn="2">2nd Inns</button>
@@ -596,20 +616,20 @@ export function createAIDashboard(containerEl) {
             </div>
             <table class="ai-table">
                 <thead>
-                    <tr><th>Phase</th><th>Avg R</th><th>Avg W</th><th>RPO</th><th>vs DB</th></tr>
+                    <tr><th>Phase & Rate Band</th><th>Avg R</th><th>Avg W</th><th>RPO</th><th>vs DB</th></tr>
                 </thead>
                 <tbody>
-                    ${row('Powerplay (1–6)', p.powerplay, deltas.powerplayDelta)}
-                    ${row('Middle (7–15)', p.middle, deltas.middleDelta)}
-                    ${row('↳ Early Mid (7–10)', p.middle7_10, null)}
-                    ${row('↳ Late Mid (11–15)', p.middle11_15, null)}
-                    ${row('Death (16–20)', p.death, deltas.deathDelta)}
+                    ${row('Powerplay (1–6 ov)', p.powerplay, deltas.powerplayDelta)}
+                    ${row('Middle (7–15 ov)', p.middle, deltas.middleDelta)}
+                    ${row('↳ Early Mid (7–10 ov)', p.middle7_10, null)}
+                    ${row('↳ Late Mid (11–15 ov)', p.middle11_15, null)}
+                    ${row('Death (16–20 ov)', p.death, deltas.deathDelta)}
                 </tbody>
             </table>
-            <div class="ai-footnote">ℹ️ ${esc(phases.boundariesNote)}</div>
+            <div class="ai-footnote">ℹ️ ${esc(phases.metricsNote)}</div>
         </div>` : '';
 
-        return `<section class="ai-card">${sectionHeader('phases', '⏱️', 'Phase-Wise Analysis', `n=${phases.phaseSampleSize}/${phases.sampleSize}`, 'actual', phases.confidence)}${body}</section>`;
+        return `<section class="ai-card">${sectionHeader('phases', '⏱️', 'Phase-Wise RPO & Pace Analysis', `max n=${phases.phaseSampleSize}`, 'actual', phases.confidence)}${body}</section>`;
     }
 
     function renderTeamCompSection(tc) {
@@ -629,29 +649,30 @@ export function createAIDashboard(containerEl) {
 
             content = `
                 <div class="ai-cmp-head">
-                    <div><strong>${esc(A.name)}</strong><div class="ai-tbl-sub">n=${A.sampleSize} (${A.wins}W-${A.losses}L)</div></div>
-                    <div class="ai-h2h-pill">H2H: ${tc.h2h.teamAWins}–${tc.h2h.teamBWins}</div>
-                    <div style="text-align:right;"><strong>${esc(B.name)}</strong><div class="ai-tbl-sub">n=${B.sampleSize} (${B.wins}W-${B.losses}L)</div></div>
+                    <div><strong>${esc(A.name)}</strong><div class="ai-tbl-sub">n=${A.sampleSize}m (${A.wins}W-${A.losses}L)</div></div>
+                    <div class="ai-h2h-pill">H2H (n=${tc.h2h.total}): ${tc.h2h.teamAWins}–${tc.h2h.teamBWins}</div>
+                    <div style="text-align:right;"><strong>${esc(B.name)}</strong><div class="ai-tbl-sub">n=${B.sampleSize}m (${B.wins}W-${B.losses}L)</div></div>
                 </div>
-                ${metricRow('Batting Rating', fmtVal(A.batRating, '/100'), fmtVal(B.batRating, '/100'))}
-                ${metricRow('Bowling Rating', fmtVal(A.bowlRating, '/100'), fmtVal(B.bowlRating, '/100'))}
-                ${metricRow('Avg Scored / Conceded', `${fmtVal(A.avgBat)} / ${fmtVal(A.avgBowlConceded)}`, `${fmtVal(B.avgBat)} / ${fmtVal(B.avgBowlConceded)}`)}
-                ${metricRow('Batting Depth (R/Wkt)', fmtVal(A.runsPerWkt), fmtVal(B.runsPerWkt))}
-                ${metricRow('Pace / Spin Taken', `${fmtVal(A.paceSpin?.bowlPacePerMatch)}P / ${fmtVal(A.paceSpin?.bowlSpinPerMatch)}S`, `${fmtVal(B.paceSpin?.bowlPacePerMatch)}P / ${fmtVal(B.paceSpin?.bowlSpinPerMatch)}S`)}
+                ${metricRow('Batting Index', fmtVal(A.batRating, '/100'), fmtVal(B.batRating, '/100'))}
+                ${metricRow('Bowling Index', fmtVal(A.bowlRating, '/100'), fmtVal(B.bowlRating, '/100'))}
+                ${metricRow('Avg Scored (RPO)', `${fmtVal(A.avgBat)} (${fmtVal(A.avgBatRPO)})`, `${fmtVal(B.avgBat)} (${fmtVal(B.avgBatRPO)})`)}
+                ${metricRow('Avg Conceded (RPO)', `${fmtVal(A.avgBowlConceded)} (${fmtVal(A.avgBowlRPO)})`, `${fmtVal(B.avgBowlConceded)} (${fmtVal(B.avgBowlRPO)})`)}
+                ${metricRow('Runs / Wicket Lost', fmtVal(A.runsPerWkt), fmtVal(B.runsPerWkt))}
+                ${metricRow('Pace / Spin Wkts/M', `${fmtVal(A.paceSpin?.bowlPacePerMatch)}P / ${fmtVal(A.paceSpin?.bowlSpinPerMatch)}S`, `${fmtVal(B.paceSpin?.bowlPacePerMatch)}P / ${fmtVal(B.paceSpin?.bowlSpinPerMatch)}S`)}
                 ${metricRow('Recent Form (L5)', formBadges(A.recentForm), formBadges(B.recentForm))}
                 ${tc.advantages.length ? `
                     <div class="ai-reason-box" style="margin-top:9px;">
-                        <div class="ai-sub-h">Matchup Advantages</div>
+                        <div class="ai-sub-h">Observed Matchup Differences</div>
                         <ul>${tc.advantages.map(a => `<li>${esc(a)}</li>`).join('')}</ul>
                     </div>` : ''}`;
         }
 
         const body = state.openSections.teams ? `<div class="ai-acc-body">${content}</div>` : '';
-        return `<section class="ai-card">${sectionHeader('teams', '🏏', 'Team Comparison & H2H', tc?.available ? `${tc.teamA.sampleSize}m vs ${tc.teamB.sampleSize}m` : 'Select Teams', 'actual', tc?.confidence)}${body}</section>`;
+        return `<section class="ai-card">${sectionHeader('teams', '🏏', 'Team Comparison & H2H', tc?.available ? `n=${tc.teamA.sampleSize} vs n=${tc.teamB.sampleSize}` : 'Select Teams', 'actual', tc?.confidence)}${body}</section>`;
     }
 
     function renderSimilaritySection(sim) {
-        let content = `<div class="ai-empty-mini">Not enough historical matches to compute similarity matches.</div>`;
+        let content = `<div class="ai-empty-mini">Not enough matching historical records to rank similar matches.</div>`;
         if (sim && sim.matches && sim.matches.length > 0) {
             content = `
                 <div class="ai-trend-banner">🔎 ${esc(sim.summary.patternNote)}</div>
@@ -664,7 +685,7 @@ export function createAIDashboard(containerEl) {
                                 <span><strong>${esc(m.team1)} vs ${esc(m.team2)}</strong> <em class="ai-muted">#${esc(m.matchNo || '-')}</em></span>
                                 <span class="ai-sim-badge">${item.similarityPct}% Match</span>
                             </div>
-                            <div class="ai-sim-meta">${esc(m.venue || '-')} • 1st: <b>${m.inn1?.runs ?? 0}/${m.inn1?.wkts ?? 0}</b> • 2nd: <b>${m.inn2?.runs ?? 0}/${m.inn2?.wkts ?? 0}</b></div>
+                            <div class="ai-sim-meta">${esc(m.venue || '-')} • 1st: <b>${m.inn1?.runs ?? 0}/${m.inn1?.wkts ?? 0}</b> (${m.inn1?.overs ?? 0} ov) • 2nd: <b>${m.inn2?.runs ?? 0}/${m.inn2?.wkts ?? 0}</b> (${m.inn2?.overs ?? 0} ov)</div>
                             <div class="ai-sim-foot">
                                 <span class="ai-sim-reasons">${item.reasons.map(r => esc(r)).join(' · ')}</span>
                                 <span class="gold" style="font-weight:700;">${esc(m.winner || '')}</span>
@@ -675,11 +696,11 @@ export function createAIDashboard(containerEl) {
         }
 
         const body = state.openSections.similarity ? `<div class="ai-acc-body" id="aiSimBodySlot">${content}</div>` : '';
-        return `<section class="ai-card">${sectionHeader('similarity', '🧬', 'Historical Match Similarity', `Top ${sim?.matches?.length || 0}`, 'actual')}${body}</section>`;
+        return `<section class="ai-card">${sectionHeader('similarity', '🧬', 'Historical Match Similarity', `n=${sim?.matches?.length || 0}`, 'actual')}${body}</section>`;
     }
 
     // =========================================================================
-    // RENDER & EVENT BINDING
+    // RENDER & PARTIAL-DOM LIVE UPDATE (ANDROID KEYBOARD SAFE)
     // =========================================================================
     function computeCurrentAnalysis() {
         const context = {
@@ -705,10 +726,11 @@ export function createAIDashboard(containerEl) {
         const analysis = computeCurrentAnalysis();
         const liveSlot = containerEl.querySelector('#aiLiveResultsSlot');
         if (liveSlot) liveSlot.innerHTML = renderLiveResultsOnly(analysis.liveTrading);
+
         const liveHeadBtn = containerEl.querySelector('[data-acc="liveTrading"] .ai-sample-mini');
         if (liveHeadBtn) {
             liveHeadBtn.textContent = analysis.liveTrading?.enabled
-                ? `${analysis.liveTrading.runs}/${analysis.liveTrading.wkts} (${analysis.liveTrading.overs || 0})`
+                ? `${analysis.liveTrading.runs}/${analysis.liveTrading.wkts} (${analysis.liveTrading.overs} ov, ${analysis.liveTrading.crr} RPO)`
                 : 'Standby';
         }
 
@@ -716,7 +738,7 @@ export function createAIDashboard(containerEl) {
         if (intelSlot) {
             intelSlot.innerHTML = `<div class="ai-insight-list">${analysis.insights.map(ins => `
                 <div class="ai-insight-item ai-ins-${ins.type.toLowerCase()}">
-                    <span class="ai-ins-tag">${ins.type === 'ACTUAL' ? 'ACTUAL' : (ins.type === 'PROJECTION' ? 'AI MODEL' : 'ALERT')}</span>
+                    <span class="ai-ins-tag">${ins.type === 'ACTUAL' ? 'OBSERVED' : (ins.type === 'PROJECTION' ? 'AI MODEL' : 'ALERT')}</span>
                     <span>${esc(ins.text)}</span>
                 </div>
             `).join('')}</div>`;
@@ -735,7 +757,7 @@ export function createAIDashboard(containerEl) {
                                 <span><strong>${esc(m.team1)} vs ${esc(m.team2)}</strong> <em class="ai-muted">#${esc(m.matchNo || '-')}</em></span>
                                 <span class="ai-sim-badge">${item.similarityPct}% Match</span>
                             </div>
-                            <div class="ai-sim-meta">${esc(m.venue || '-')} • 1st: <b>${m.inn1?.runs ?? 0}/${m.inn1?.wkts ?? 0}</b> • 2nd: <b>${m.inn2?.runs ?? 0}/${m.inn2?.wkts ?? 0}</b></div>
+                            <div class="ai-sim-meta">${esc(m.venue || '-')} • 1st: <b>${m.inn1?.runs ?? 0}/${m.inn1?.wkts ?? 0}</b> (${m.inn1?.overs ?? 0} ov) • 2nd: <b>${m.inn2?.runs ?? 0}/${m.inn2?.wkts ?? 0}</b> (${m.inn2?.overs ?? 0} ov)</div>
                             <div class="ai-sim-foot">
                                 <span class="ai-sim-reasons">${item.reasons.map(r => esc(r)).join(' · ')}</span>
                                 <span class="gold" style="font-weight:700;">${esc(m.winner || '')}</span>

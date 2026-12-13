@@ -1252,14 +1252,14 @@
             z-index: 60;
         }
 
-        .autocomplete-list {
+                .autocomplete-list {
             position: absolute;
             top: calc(100% + 5px);
             left: 0;
             right: 0;
-            background: #121a2a;
-            border: 1px solid rgba(96, 165, 250, 0.42);
-            z-index: 1500;
+            background: #141c2d;
+            border: 1px solid rgba(250, 204, 21, 0.45);
+            z-index: 2500;
             max-height: 168px;
             overflow-y: auto;
             border-radius: 12px;
@@ -1267,7 +1267,24 @@
             list-style: none;
             padding: 4px;
             margin: 0;
-            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.96);
+            box-shadow: 0 20px 44px rgba(0, 0, 0, 0.96);
+            isolation: isolate;
+        }
+
+        /* When inside a modal (.modal-card), use a fixed/high-layer or clean modal z-index so sibling labels/inputs never bleed through */
+        .modal-card .autocomplete-container {
+            position: relative;
+            z-index: 10;
+        }
+
+        .modal-card .autocomplete-container.dd-open {
+            z-index: 300;
+        }
+
+        .modal-card .row-2.dd-row-open,
+        .modal-card .form-group.dd-row-open {
+            position: relative;
+            z-index: 250;
         }
 
         .autocomplete-list li {
@@ -2601,6 +2618,7 @@
                     document.getElementById('filterTrack').value = '';
                 }
                 document.querySelectorAll('.autocomplete-list').forEach(ul => { ul.style.display = 'none'; });
+                document.querySelectorAll('.dd-open, .dd-row-open').forEach(el => { el.style.zIndex = ''; el.classList.remove('dd-open', 'dd-row-open'); });
                 syncClearButtons();
                 applyFiltersAndRender();
             });
@@ -3259,15 +3277,22 @@
                     });
                     list.appendChild(li);
                 });
-                document.querySelectorAll('.filter-card .row-2, .filter-card .form-group, .filter-card .autocomplete-container').forEach(el => {
+                document.querySelectorAll('.filter-card .row-2, .filter-card .form-group, .filter-card .autocomplete-container, .modal-card .row-2, .modal-card .form-group, .modal-card .autocomplete-container').forEach(el => {
                     el.style.zIndex = '';
+                    el.classList.remove('dd-open', 'dd-row-open');
                 });
                 let parentEl = list.parentElement;
                 while (parentEl && parentEl !== document.body) {
-                    if (parentEl.classList && (parentEl.classList.contains('row-2') || parentEl.classList.contains('form-group') || parentEl.classList.contains('autocomplete-container'))) {
-                        parentEl.style.zIndex = '250';
+                    if (parentEl.classList) {
+                        if (parentEl.classList.contains('autocomplete-container')) {
+                            parentEl.classList.add('dd-open');
+                            parentEl.style.zIndex = '300';
+                        } else if (parentEl.classList.contains('row-2') || parentEl.classList.contains('form-group')) {
+                            parentEl.classList.add('dd-row-open');
+                            parentEl.style.zIndex = '250';
+                        }
                     }
-                    if (parentEl.classList && parentEl.classList.contains('filter-card')) break;
+                    if (parentEl.classList && (parentEl.classList.contains('filter-card') || parentEl.classList.contains('modal-card'))) break;
                     parentEl = parentEl.parentElement;
                 }
                 list.style.display = 'block';
