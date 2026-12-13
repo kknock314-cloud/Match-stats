@@ -2208,6 +2208,112 @@
         .crex-hi { color: #facc15 !important; font-weight: 800 !important; }
         .crex-wkt { color: #fbbf24 !important; font-weight: 800 !important; }
 
+        .yt-suggest-wrap {
+            position: relative;
+            flex: 1;
+            min-width: 0;
+        }
+
+        .yt-suggest-list {
+            display: none;
+            position: absolute;
+            top: calc(100% + 4px);
+            left: 0;
+            right: 0;
+            background: #101622;
+            border: 1px solid rgba(250, 204, 21, 0.45);
+            border-radius: 10px;
+            list-style: none;
+            padding: 4px;
+            max-height: 150px;
+            overflow-y: auto;
+            z-index: 999;
+            box-shadow: 0 14px 32px rgba(0, 0, 0, 0.92);
+        }
+
+        .yt-suggest-list li {
+            padding: 7px 10px;
+            font-size: 12px;
+            color: #f8fafc;
+            border-radius: 7px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .yt-suggest-list li::before {
+            content: '🔍';
+            font-size: 10.5px;
+            opacity: 0.78;
+        }
+
+        .yt-suggest-list li:hover,
+        .yt-suggest-list li:active {
+            background: rgba(250, 204, 21, 0.16);
+            color: #fde047;
+        }
+
+        .crex-inn-tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            background: rgba(7, 8, 11, 0.8);
+            padding: 4px;
+            border-radius: 11px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            margin-bottom: 10px;
+        }
+
+        .crex-inn-tab-btn {
+            border: none;
+            background: transparent;
+            color: #9ca3af;
+            font-size: 11.5px;
+            font-weight: 800;
+            padding: 7px 8px;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        .crex-inn-tab-btn.active {
+            background: linear-gradient(135deg, #facc15 0%, #eab308 100%);
+            color: #090a0d;
+        }
+
+        .crex-team-hint {
+            font-size: 11px;
+            color: #94a3b8;
+            background: rgba(7, 8, 11, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 9px;
+            padding: 7px 10px;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .crex-team-hint strong {
+            color: #fde047;
+        }
+
+        .btn-player-sc {
+            background: rgba(250, 204, 21, 0.12);
+            color: #fde047;
+            border: 1px solid rgba(250, 204, 21, 0.32);
+            padding: 4px 9px;
+            border-radius: 7px;
+            font-size: 10.5px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+
     </style>
 </head>
 <body>
@@ -2502,6 +2608,72 @@
         </div>
     </div>
 
+    <!-- Dedicated Full-Match CREX Player Scorecard Modal (Separate from Match Stats, Saves to Same Match Doc) -->
+    <div class="modal-overlay" id="playerScorecardModal" style="z-index: 9999;">
+        <div class="modal-card">
+            <div class="modal-top">
+                <h3 id="pscTitle">Full Match Player Scorecard</h3>
+                <button type="button" class="modal-close" id="closePscBtn">&times;</button>
+            </div>
+
+            <div class="crex-team-hint" id="pscMatchBanner">
+                <span id="pscMatchTeams">Match</span>
+                <span id="pscSavedBadge" style="color:#34d399;font-weight:700;">Same Match Doc</span>
+            </div>
+
+            <div class="crex-inn-tabs">
+                <button type="button" class="crex-inn-tab-btn active" id="pscTabInn1" data-psc-inn="1">1st Innings</button>
+                <button type="button" class="crex-inn-tab-btn" id="pscTabInn2" data-psc-inn="2">2nd Innings</button>
+            </div>
+
+            <!-- 1st Innings Full Scorecard -->
+            <div id="pscPane1">
+                <div class="crex-team-hint">
+                    <span>Batting Team: <strong id="pscBat1Team">-</strong></span>
+                    <span>Bowling Team: <strong id="pscBowl1Team">-</strong></span>
+                </div>
+                <div class="crex-block">
+                    <div class="crex-block-head">
+                        <span class="crex-block-title">🏏 1st Inn Batters</span>
+                        <button type="button" class="crex-add-row-btn" data-crex-add="inn1-bat">+ Batter</button>
+                    </div>
+                    <div class="crex-player-rows" id="inn1BattersRows"></div>
+                </div>
+                <div class="crex-block">
+                    <div class="crex-block-head">
+                        <span class="crex-block-title">⚾ 1st Inn Bowlers</span>
+                        <button type="button" class="crex-add-row-btn" data-crex-add="inn1-bowl">+ Bowler</button>
+                    </div>
+                    <div class="crex-player-rows" id="inn1BowlersRows"></div>
+                </div>
+            </div>
+
+            <!-- 2nd Innings Full Scorecard -->
+            <div id="pscPane2" style="display:none;">
+                <div class="crex-team-hint">
+                    <span>Batting Team: <strong id="pscBat2Team">-</strong></span>
+                    <span>Bowling Team: <strong id="pscBowl2Team">-</strong></span>
+                </div>
+                <div class="crex-block">
+                    <div class="crex-block-head">
+                        <span class="crex-block-title">🏏 2nd Inn Batters</span>
+                        <button type="button" class="crex-add-row-btn" data-crex-add="inn2-bat">+ Batter</button>
+                    </div>
+                    <div class="crex-player-rows" id="inn2BattersRows"></div>
+                </div>
+                <div class="crex-block">
+                    <div class="crex-block-head">
+                        <span class="crex-block-title">⚾ 2nd Inn Bowlers</span>
+                        <button type="button" class="crex-add-row-btn" data-crex-add="inn2-bowl">+ Bowler</button>
+                    </div>
+                    <div class="crex-player-rows" id="inn2BowlersRows"></div>
+                </div>
+            </div>
+
+            <button type="button" class="btn-primary submit-btn" id="savePlayerScorecardBtn">Save Full Match Players</button>
+        </div>
+    </div>
+
     <!-- Login Modal -->
     <div class="modal-overlay" id="loginModal">
         <div class="modal-card login-card">
@@ -2665,21 +2837,7 @@
                     <div class="form-group"><label>Spinners Wkts</label><input type="number" id="inn1Spinners" min="0" max="10"></div>
                 </div>
 
-                <div class="crex-block">
-                    <div class="crex-block-head">
-                        <span class="crex-block-title">🏏 1st Inn Batters (Optional)</span>
-                        <button type="button" class="crex-add-row-btn" data-crex-add="inn1-bat">+ Batter</button>
-                    </div>
-                    <div class="crex-player-rows" id="inn1BattersRows"></div>
-                </div>
 
-                <div class="crex-block">
-                    <div class="crex-block-head">
-                        <span class="crex-block-title">⚾ 1st Inn Bowlers (Optional)</span>
-                        <button type="button" class="crex-add-row-btn" data-crex-add="inn1-bowl">+ Bowler</button>
-                    </div>
-                    <div class="crex-player-rows" id="inn1BowlersRows"></div>
-                </div>
 
                 <div class="form-divider"><span>2nd Innings</span></div>
                 <div class="row-3">
@@ -2704,21 +2862,7 @@
                     <div class="form-group"><label>Spinners Wkts</label><input type="number" id="inn2Spinners" min="0" max="10"></div>
                 </div>
 
-                <div class="crex-block">
-                    <div class="crex-block-head">
-                        <span class="crex-block-title">🏏 2nd Inn Batters (Optional)</span>
-                        <button type="button" class="crex-add-row-btn" data-crex-add="inn2-bat">+ Batter</button>
-                    </div>
-                    <div class="crex-player-rows" id="inn2BattersRows"></div>
-                </div>
 
-                <div class="crex-block">
-                    <div class="crex-block-head">
-                        <span class="crex-block-title">⚾ 2nd Inn Bowlers (Optional)</span>
-                        <button type="button" class="crex-add-row-btn" data-crex-add="inn2-bowl">+ Bowler</button>
-                    </div>
-                    <div class="crex-player-rows" id="inn2BowlersRows"></div>
-                </div>
 
                 <button type="submit" class="btn-primary submit-btn" id="saveMatchBtn">Save Scorecard</button>
             </form>
@@ -2868,6 +3012,12 @@
         window.addEventListener('popstate', () => {
             if (customDialogModal.style.display === 'flex' && activeDialogCancel) {
                 activeDialogCancel();
+                pushAppState('guard');
+                return;
+            }
+            const pscMod = document.getElementById('playerScorecardModal');
+            if (pscMod && pscMod.style.display === 'flex') {
+                pscMod.style.display = 'none';
                 pushAppState('guard');
                 return;
             }
@@ -3093,8 +3243,70 @@
 
         
         // =========================================================
-        // CREX-STYLE OPTIONAL BATTER & BOWLER HELPERS (UI-CALCULATED SR/ECON)
+        // SEPARATE FULL-MATCH CREX PLAYER SCORECARD + YT-STYLE SUGGESTIONS
         // =========================================================
+        let activePlayerMatchId = null;
+
+        function getTeamSuggestedPlayers(teamName, roleKind) {
+            const tLow = String(teamName || '').trim().toLowerCase();
+            if (!tLow) return [];
+            const namesSet = new Set();
+            allMatches.forEach(m => {
+                const isT1 = String(m.team1 || '').trim().toLowerCase() === tLow;
+                const isT2 = String(m.team2 || '').trim().toLowerCase() === tLow;
+                if (!isT1 && !isT2) return;
+                // In standard match entry: team1 bats 1st (inn1) & bowls 2nd (inn2); team2 bowls 1st (inn1) & bats 2nd (inn2)
+                const batInn = isT1 ? m.inn1 : m.inn2;
+                const bowlInn = isT1 ? m.inn2 : m.inn1;
+                if (roleKind === 'bat' && Array.isArray(batInn?.batters)) {
+                    batInn.batters.forEach(p => {
+                        const nm = String(p?.name || '').trim();
+                        if (nm && nm !== 'Batter') namesSet.add(nm);
+                    });
+                }
+                if (roleKind === 'bowl' && Array.isArray(bowlInn?.bowlers)) {
+                    bowlInn.bowlers.forEach(p => {
+                        const nm = String(p?.name || '').trim();
+                        if (nm && nm !== 'Bowler') namesSet.add(nm);
+                    });
+                }
+            });
+            return Array.from(namesSet).sort((a, b) => a.localeCompare(b));
+        }
+
+        function attachYtSearchSuggest(inputEl, listEl, getTeamNameFn, roleKind) {
+            const renderSuggestions = () => {
+                const query = inputEl.value.trim().toLowerCase();
+                const teamName = getTeamNameFn();
+                const pool = getTeamSuggestedPlayers(teamName, roleKind);
+                const matches = query
+                    ? pool.filter(nm => nm.toLowerCase().includes(query))
+                    : pool.slice(0, 8);
+
+                if (matches.length === 0) {
+                    listEl.style.display = 'none';
+                    listEl.innerHTML = '';
+                    return;
+                }
+
+                listEl.innerHTML = matches.map(nm => `<li data-val="${nm.replace(/"/g, '&quot;')}">${nm.replace(/</g, '&lt;')}</li>`).join('');
+                listEl.querySelectorAll('li').forEach(li => {
+                    li.addEventListener('mousedown', (e) => {
+                        e.preventDefault();
+                        inputEl.value = li.getAttribute('data-val') || '';
+                        listEl.style.display = 'none';
+                    });
+                });
+                listEl.style.display = 'block';
+            };
+
+            inputEl.addEventListener('focus', renderSuggestions);
+            inputEl.addEventListener('input', renderSuggestions);
+            inputEl.addEventListener('blur', () => {
+                setTimeout(() => { listEl.style.display = 'none'; }, 180);
+            });
+        }
+
         function calcStrikeRate(runs, balls) {
             const r = Number(runs);
             const b = Number(balls);
@@ -3120,12 +3332,15 @@
             return (r / decOv).toFixed(2);
         }
 
-        function createBatterRowEl(data = {}) {
+        function createBatterRowEl(data = {}, getTeamNameFn = () => '') {
             const card = document.createElement('div');
             card.className = 'crex-player-card crex-bat-row';
             card.innerHTML = `
                 <div class="crex-player-top">
-                    <input type="text" class="c-bat-name" placeholder="Batter name (optional)" value="${String(data.name ?? '').replace(/"/g, '&quot;')}">
+                    <div class="yt-suggest-wrap">
+                        <input type="text" class="c-bat-name" placeholder="Search or type batter name..." autocomplete="off" value="${String(data.name ?? '').replace(/"/g, '&quot;')}">
+                        <ul class="yt-suggest-list"></ul>
+                    </div>
                     <button type="button" class="crex-remove-btn" title="Remove row" aria-label="Remove batter row">&times;</button>
                 </div>
                 <div class="crex-stat-grid-bat">
@@ -3147,16 +3362,20 @@
             };
             card.querySelectorAll('.c-bat-r, .c-bat-b').forEach(inp => inp.addEventListener('input', refreshSR));
             card.querySelector('.crex-remove-btn').addEventListener('click', () => card.remove());
+            attachYtSearchSuggest(card.querySelector('.c-bat-name'), card.querySelector('.yt-suggest-list'), getTeamNameFn, 'bat');
             refreshSR();
             return card;
         }
 
-        function createBowlerRowEl(data = {}) {
+        function createBowlerRowEl(data = {}, getTeamNameFn = () => '') {
             const card = document.createElement('div');
             card.className = 'crex-player-card crex-bowl-row';
             card.innerHTML = `
                 <div class="crex-player-top">
-                    <input type="text" class="c-bowl-name" placeholder="Bowler name (optional)" value="${String(data.name ?? '').replace(/"/g, '&quot;')}">
+                    <div class="yt-suggest-wrap">
+                        <input type="text" class="c-bowl-name" placeholder="Search or type bowler name..." autocomplete="off" value="${String(data.name ?? '').replace(/"/g, '&quot;')}">
+                        <ul class="yt-suggest-list"></ul>
+                    </div>
                     <button type="button" class="crex-remove-btn" title="Remove row" aria-label="Remove bowler row">&times;</button>
                 </div>
                 <div class="crex-stat-grid-bowl">
@@ -3178,6 +3397,7 @@
             };
             card.querySelectorAll('.c-bowl-r, .c-bowl-ov').forEach(inp => inp.addEventListener('input', refreshEcon));
             card.querySelector('.crex-remove-btn').addEventListener('click', () => card.remove());
+            attachYtSearchSuggest(card.querySelector('.c-bowl-name'), card.querySelector('.yt-suggest-list'), getTeamNameFn, 'bowl');
             refreshEcon();
             return card;
         }
@@ -3191,17 +3411,19 @@
 
         function hydrateCrexContainers(m) {
             resetCrexContainers();
+            const t1 = m.team1 || '';
+            const t2 = m.team2 || '';
             const map = [
-                ['inn1BattersRows', m.inn1?.batters, 'bat'],
-                ['inn1BowlersRows', m.inn1?.bowlers, 'bowl'],
-                ['inn2BattersRows', m.inn2?.batters, 'bat'],
-                ['inn2BowlersRows', m.inn2?.bowlers, 'bowl']
+                ['inn1BattersRows', m.inn1?.batters, 'bat', () => t1],
+                ['inn1BowlersRows', m.inn1?.bowlers, 'bowl', () => t2],
+                ['inn2BattersRows', m.inn2?.batters, 'bat', () => t2],
+                ['inn2BowlersRows', m.inn2?.bowlers, 'bowl', () => t1]
             ];
-            map.forEach(([containerId, arr, kind]) => {
+            map.forEach(([containerId, arr, kind, getTm]) => {
                 const host = document.getElementById(containerId);
                 if (!host || !Array.isArray(arr)) return;
                 arr.forEach(item => {
-                    host.appendChild(kind === 'bat' ? createBatterRowEl(item) : createBowlerRowEl(item));
+                    host.appendChild(kind === 'bat' ? createBatterRowEl(item, getTm) : createBowlerRowEl(item, getTm));
                 });
             });
         }
@@ -3319,14 +3541,99 @@
             return html;
         }
 
+        function setPscInningsTab(innNum) {
+            const is1 = innNum === 1;
+            document.getElementById('pscTabInn1').classList.toggle('active', is1);
+            document.getElementById('pscTabInn2').classList.toggle('active', !is1);
+            document.getElementById('pscPane1').style.display = is1 ? 'block' : 'none';
+            document.getElementById('pscPane2').style.display = is1 ? 'none' : 'block';
+        }
+
+        document.querySelectorAll('[data-psc-inn]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                setPscInningsTab(Number(btn.getAttribute('data-psc-inn')) || 1);
+            });
+        });
+
+        document.getElementById('closePscBtn').addEventListener('click', () => {
+            document.getElementById('playerScorecardModal').style.display = 'none';
+        });
+        document.getElementById('playerScorecardModal').addEventListener('click', (e) => {
+            if (e.target.id === 'playerScorecardModal') e.target.style.display = 'none';
+        });
+
+        window.openPlayerScorecard = (id) => {
+            const m = allMatches.find(x => x.id === id);
+            if (!m) return;
+            activePlayerMatchId = id;
+            const t1 = m.team1 || 'Team 1';
+            const t2 = m.team2 || 'Team 2';
+
+            document.getElementById('pscTitle').textContent = `Full Match Players (#${m.matchNo || '-'})`;
+            document.getElementById('pscMatchTeams').textContent = `${t1} vs ${t2}`;
+            document.getElementById('pscBat1Team').textContent = t1;
+            document.getElementById('pscBowl1Team').textContent = t2;
+            document.getElementById('pscBat2Team').textContent = t2;
+            document.getElementById('pscBowl2Team').textContent = t1;
+
+            hydrateCrexContainers(m);
+            setPscInningsTab(1);
+            document.getElementById('playerScorecardModal').style.display = 'flex';
+            pushAppState('playerScorecardModal');
+        };
+
         document.querySelectorAll('[data-crex-add]').forEach(btn => {
             btn.addEventListener('click', () => {
+                const m = allMatches.find(x => x.id === activePlayerMatchId);
+                const t1 = m?.team1 || '';
+                const t2 = m?.team2 || '';
                 const kind = btn.getAttribute('data-crex-add');
-                if (kind === 'inn1-bat') document.getElementById('inn1BattersRows').appendChild(createBatterRowEl());
-                else if (kind === 'inn1-bowl') document.getElementById('inn1BowlersRows').appendChild(createBowlerRowEl());
-                else if (kind === 'inn2-bat') document.getElementById('inn2BattersRows').appendChild(createBatterRowEl());
-                else if (kind === 'inn2-bowl') document.getElementById('inn2BowlersRows').appendChild(createBowlerRowEl());
+                if (kind === 'inn1-bat') document.getElementById('inn1BattersRows').appendChild(createBatterRowEl({}, () => t1));
+                else if (kind === 'inn1-bowl') document.getElementById('inn1BowlersRows').appendChild(createBowlerRowEl({}, () => t2));
+                else if (kind === 'inn2-bat') document.getElementById('inn2BattersRows').appendChild(createBatterRowEl({}, () => t2));
+                else if (kind === 'inn2-bowl') document.getElementById('inn2BowlersRows').appendChild(createBowlerRowEl({}, () => t1));
             });
+        });
+
+        document.getElementById('savePlayerScorecardBtn').addEventListener('click', async () => {
+            if (!isAdmin) return showToast("Please login first!");
+            if (!activePlayerMatchId) return;
+            const m = allMatches.find(x => x.id === activePlayerMatchId);
+            if (!m) return;
+
+            const btn = document.getElementById('savePlayerScorecardBtn');
+            btn.disabled = true;
+            btn.textContent = "Saving...";
+
+            const b1 = collectNonEmptyBatters('inn1BattersRows');
+            const bw1 = collectNonEmptyBowlers('inn1BowlersRows');
+            const b2 = collectNonEmptyBatters('inn2BattersRows');
+            const bw2 = collectNonEmptyBowlers('inn2BowlersRows');
+
+            const nextInn1 = {
+                ...(m.inn1 || {}),
+                batters: b1,
+                bowlers: bw1
+            };
+            const nextInn2 = {
+                ...(m.inn2 || {}),
+                batters: b2,
+                bowlers: bw2
+            };
+
+            try {
+                await updateDoc(doc(db, "matches", activePlayerMatchId), {
+                    inn1: nextInn1,
+                    inn2: nextInn2
+                });
+                showToast("Full match player scorecard saved");
+                document.getElementById('playerScorecardModal').style.display = 'none';
+            } catch (err) {
+                showToast("Save failed: " + err.message);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = "Save Full Match Players";
+            }
         });
 
         openModalBtn.addEventListener('click', () => {
@@ -3387,46 +3694,46 @@
                 matchNo: document.getElementById('matchNo').value.trim() || '-',
                 pitchTrack: document.getElementById('pitchTrack')?.value.trim() || '',
                 pitchCondition: document.getElementById('pitchCondition')?.value || '',
-                inn1: {
-                    runs: run1,
-                    wkts: parseInt(document.getElementById('inn1Wkts').value) || 0,
-                    overs: parseFloat(document.getElementById('inn1Overs').value) || 0,
-                    ov6: parseSess('inn1Ov6'),
-                    ov10: parseSess('inn1Ov10'),
-                    ov15: parseSess('inn1Ov15'),
-                    ov20: parseSess('inn1Ov20'),
-                    ov6Wkt: parseSess('inn1Ov6Wkt'),
-                    ov10Wkt: parseSess('inn1Ov10Wkt'),
-                    ov15Wkt: parseSess('inn1Ov15Wkt'),
-                    ov20Wkt: parseSess('inn1Ov20Wkt'),
-                    pacers: parseInt(document.getElementById('inn1Pacers').value) || 0,
-                    spinners: parseInt(document.getElementById('inn1Spinners').value) || 0,
-                    ...(() => {
-                        const b = collectNonEmptyBatters('inn1BattersRows');
-                        const bw = collectNonEmptyBowlers('inn1BowlersRows');
-                        return { ...(b.length ? { batters: b } : {}), ...(bw.length ? { bowlers: bw } : {}) };
-                    })()
-                },
-                inn2: {
-                    runs: run2,
-                    wkts: parseInt(document.getElementById('inn2Wkts').value) || 0,
-                    overs: parseFloat(document.getElementById('inn2Overs').value) || 0,
-                    ov6: parseSess('inn2Ov6'),
-                    ov10: parseSess('inn2Ov10'),
-                    ov15: parseSess('inn2Ov15'),
-                    ov20: parseSess('inn2Ov20'),
-                    ov6Wkt: parseSess('inn2Ov6Wkt'),
-                    ov10Wkt: parseSess('inn2Ov10Wkt'),
-                    ov15Wkt: parseSess('inn2Ov15Wkt'),
-                    ov20Wkt: parseSess('inn2Ov20Wkt'),
-                    pacers: parseInt(document.getElementById('inn2Pacers').value) || 0,
-                    spinners: parseInt(document.getElementById('inn2Spinners').value) || 0,
-                    ...(() => {
-                        const b = collectNonEmptyBatters('inn2BattersRows');
-                        const bw = collectNonEmptyBowlers('inn2BowlersRows');
-                        return { ...(b.length ? { batters: b } : {}), ...(bw.length ? { bowlers: bw } : {}) };
-                    })()
-                },
+                inn1: (() => {
+                    const existing = currentEditId ? allMatches.find(x => x.id === currentEditId)?.inn1 : null;
+                    return {
+                        runs: run1,
+                        wkts: parseInt(document.getElementById('inn1Wkts').value) || 0,
+                        overs: parseFloat(document.getElementById('inn1Overs').value) || 0,
+                        ov6: parseSess('inn1Ov6'),
+                        ov10: parseSess('inn1Ov10'),
+                        ov15: parseSess('inn1Ov15'),
+                        ov20: parseSess('inn1Ov20'),
+                        ov6Wkt: parseSess('inn1Ov6Wkt'),
+                        ov10Wkt: parseSess('inn1Ov10Wkt'),
+                        ov15Wkt: parseSess('inn1Ov15Wkt'),
+                        ov20Wkt: parseSess('inn1Ov20Wkt'),
+                        pacers: parseInt(document.getElementById('inn1Pacers').value) || 0,
+                        spinners: parseInt(document.getElementById('inn1Spinners').value) || 0,
+                        ...(Array.isArray(existing?.batters) && existing.batters.length ? { batters: existing.batters } : {}),
+                        ...(Array.isArray(existing?.bowlers) && existing.bowlers.length ? { bowlers: existing.bowlers } : {})
+                    };
+                })(),
+                inn2: (() => {
+                    const existing = currentEditId ? allMatches.find(x => x.id === currentEditId)?.inn2 : null;
+                    return {
+                        runs: run2,
+                        wkts: parseInt(document.getElementById('inn2Wkts').value) || 0,
+                        overs: parseFloat(document.getElementById('inn2Overs').value) || 0,
+                        ov6: parseSess('inn2Ov6'),
+                        ov10: parseSess('inn2Ov10'),
+                        ov15: parseSess('inn2Ov15'),
+                        ov20: parseSess('inn2Ov20'),
+                        ov6Wkt: parseSess('inn2Ov6Wkt'),
+                        ov10Wkt: parseSess('inn2Ov10Wkt'),
+                        ov15Wkt: parseSess('inn2Ov15Wkt'),
+                        ov20Wkt: parseSess('inn2Ov20Wkt'),
+                        pacers: parseInt(document.getElementById('inn2Pacers').value) || 0,
+                        spinners: parseInt(document.getElementById('inn2Spinners').value) || 0,
+                        ...(Array.isArray(existing?.batters) && existing.batters.length ? { batters: existing.batters } : {}),
+                        ...(Array.isArray(existing?.bowlers) && existing.bowlers.length ? { bowlers: existing.bowlers } : {})
+                    };
+                })(),
                 winner: winner
             };
 
@@ -4166,6 +4473,7 @@ function fmtSessVal(val) {
                 </div>
 
                 <div class="match-footer" style="margin-top: 12px; padding-top: 10px;">🏆 ${m.winner || 'Result Decided'}</div>
+                ${isAdmin ? `<button type="button" class="btn-primary" style="margin-top:10px;padding:10px;font-size:12.5px;" onclick="previewModal.style.display='none'; openPlayerScorecard('${m.id}');">🏏 Open Full Match Player Scorecard</button>` : ''}
             `;
 
             previewModal.style.display = 'flex';
@@ -4211,7 +4519,8 @@ function fmtSessVal(val) {
                     ${sessionRow}
                     <div class="match-footer">🏆 ${m.winner || 'Result Decided'}</div>
                     <div class="admin-actions" style="display: ${isAdmin ? 'flex' : 'none'};" onclick="event.stopPropagation()">
-                        <button class="btn-edit" onclick="event.stopPropagation(); editMatch('${m.id}')">${editSvg} Edit</button>
+                        <button class="btn-player-sc" onclick="event.stopPropagation(); openPlayerScorecard('${m.id}')">🏏 Players</button>
+                        <button class="btn-edit" onclick="event.stopPropagation(); editMatch('${m.id}')">${editSvg} Stats</button>
                         <button class="btn-delete" onclick="event.stopPropagation(); deleteMatch('${m.id}')">${trashSvg} Delete</button>
                     </div>
                 </div>
