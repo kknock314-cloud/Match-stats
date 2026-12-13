@@ -9,7 +9,6 @@
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#0b0f17">
     <link rel="apple-touch-icon" href="icon-192.png">
-    <link rel="stylesheet" href="ai-dashboard.css">
     <style>
         :root {
             --bg-dark: #050608;
@@ -894,14 +893,13 @@
             border: none;
             background: transparent;
             color: var(--text-muted);
-            font-size: 10.5px;
+            font-size: 11.5px;
             font-weight: 700;
-            padding: 7px 5px;
+            padding: 7px 10px;
             border-radius: 9px;
             cursor: pointer;
             transition: all 0.16s ease;
             text-align: center;
-            white-space: nowrap;
         }
 
         .stats-tab-btn.active {
@@ -919,231 +917,6 @@
         .tab-pane.active {
             display: flex;
         }
-
-        .team-dc-list {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
-
-        .team-dc-card {
-            background: rgba(18, 22, 30, 0.94);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 13px;
-            padding: 10px 12px;
-            display: flex;
-            flex-direction: column;
-            gap: 7px;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
-        }
-
-        .team-dc-top {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .team-dc-name {
-            font-size: 13px;
-            font-weight: 800;
-            color: #f8fafc;
-            letter-spacing: 0.2px;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .team-dc-badge {
-            font-size: 9.5px;
-            font-weight: 800;
-            padding: 2px 8px;
-            border-radius: 999px;
-            flex-shrink: 0;
-            letter-spacing: 0.3px;
-        }
-
-        .team-dc-badge.defend {
-            color: #fde047;
-            background: rgba(250, 204, 21, 0.14);
-            border: 1px solid rgba(250, 204, 21, 0.35);
-        }
-
-        .team-dc-badge.chase {
-            color: #34d399;
-            background: rgba(52, 211, 153, 0.14);
-            border: 1px solid rgba(52, 211, 153, 0.35);
-        }
-
-        .team-dc-badge.balanced {
-            color: #9ca3af;
-            background: rgba(156, 163, 175, 0.12);
-            border: 1px solid rgba(156, 163, 175, 0.28);
-        }
-
-        .team-dc-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 8px;
-        }
-
-        .team-dc-box {
-            background: rgba(7, 8, 11, 0.72);
-            border: 1px solid rgba(255, 255, 255, 0.05);
-            border-radius: 9px;
-            padding: 7px 9px;
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-        }
-
-        .team-dc-box .dc-lbl {
-            font-size: 8.5px;
-            font-weight: 700;
-            text-transform: uppercase;
-            color: var(--text-muted);
-            letter-spacing: 0.4px;
-        }
-
-        .team-dc-box .dc-main {
-            font-size: 13.5px;
-            font-weight: 800;
-            color: #facc15;
-        }
-
-        .team-dc-box .dc-sub {
-            font-size: 10px;
-            color: #9ca3af;
-            font-weight: 600;
-        }
-
-        /* Smart AI Analyst Recap Box */
-        .ai-recap-card {
-            background: linear-gradient(145deg, rgba(24, 21, 12, 0.95) 0%, rgba(12, 14, 20, 0.96) 100%);
-            border: 1px solid rgba(250, 204, 21, 0.34);
-            border-radius: 14px;
-            padding: 11px 13px;
-            display: flex;
-            flex-direction: column;
-            gap: 7px;
-            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(254, 240, 138, 0.12);
-        }
-
-        .ai-recap-head {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .ai-recap-title {
-            font-size: 10px;
-            font-weight: 800;
-            letter-spacing: 0.6px;
-            text-transform: uppercase;
-            color: #facc15;
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-        }
-
-        .ai-recap-scope {
-            font-size: 9.5px;
-            font-weight: 700;
-            color: #fde047;
-            background: rgba(250, 204, 21, 0.12);
-            border: 1px solid rgba(250, 204, 21, 0.28);
-            padding: 2px 8px;
-            border-radius: 999px;
-            max-width: 58%;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .ai-recap-list {
-            display: flex;
-            flex-direction: column;
-            gap: 5px;
-            font-size: 11.5px;
-            line-height: 1.42;
-            color: #e5e7eb;
-        }
-
-        .ai-recap-line {
-            display: flex;
-            align-items: flex-start;
-            gap: 6px;
-        }
-
-        .ai-recap-line .ai-ico {
-            flex-shrink: 0;
-            font-size: 11px;
-            margin-top: 1px;
-        }
-
-        .ai-recap-line strong {
-            color: #fde047;
-            font-weight: 700;
-        }
-
-        .ai-tag-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 6px;
-            margin-top: 2px;
-        }
-
-        .ai-mini-block {
-            background: rgba(7, 8, 12, 0.72);
-            border: 1px solid rgba(255, 255, 255, 0.06);
-            border-radius: 10px;
-            padding: 7px 9px;
-            display: flex;
-            flex-direction: column;
-            gap: 3px;
-        }
-
-        .ai-mini-block.full {
-            grid-column: 1 / -1;
-        }
-
-        .ai-mini-lbl {
-            font-size: 8.5px;
-            font-weight: 800;
-            letter-spacing: 0.5px;
-            text-transform: uppercase;
-            color: #9ca3af;
-        }
-
-        .ai-mini-lbl.str { color: #34d399; }
-        .ai-mini-lbl.wk { color: #f87171; }
-        .ai-mini-lbl.adv { color: #facc15; }
-        .ai-mini-lbl.lat { color: #38bdf8; }
-
-        .ai-mini-txt {
-            font-size: 11px;
-            line-height: 1.38;
-            color: #f1f5f9;
-            font-weight: 500;
-        }
-
-        .ai-mini-txt strong {
-            color: #fde047;
-            font-weight: 700;
-        }
-
-        .ai-conf-pill {
-            font-size: 8.5px;
-            font-weight: 800;
-            padding: 2px 7px;
-            border-radius: 999px;
-            letter-spacing: 0.4px;
-            text-transform: uppercase;
-        }
-        .ai-conf-pill.high { color: #34d399; background: rgba(52, 211, 153, 0.14); border: 1px solid rgba(52, 211, 153, 0.32); }
-        .ai-conf-pill.med { color: #facc15; background: rgba(250, 204, 21, 0.14); border: 1px solid rgba(250, 204, 21, 0.32); }
-        .ai-conf-pill.low { color: #f87171; background: rgba(248, 113, 113, 0.14); border: 1px solid rgba(248, 113, 113, 0.32); }
 
         .btn-load-more {
             width: 100%;
@@ -1543,6 +1316,695 @@
             border-color: var(--danger);
             background: rgba(248, 113, 113, 0.14);
         }
+    
+        /* =========================================================
+           AI CRICKET ANALYSIS & TRADING DASHBOARD (SCOPED .ai-*)
+           ========================================================= */
+        .ai-card {
+            background: rgba(16, 18, 24, 0.94);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
+        }
+
+        .ai-setup-card {
+            padding: 13px 14px;
+            background: linear-gradient(160deg, rgba(28, 24, 12, 0.92) 0%, rgba(14, 16, 22, 0.96) 100%);
+            border-color: rgba(250, 204, 21, 0.28);
+        }
+
+        .ai-setup-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .ai-kicker {
+            font-size: 9.5px;
+            font-weight: 800;
+            letter-spacing: 0.8px;
+            color: #facc15;
+            text-transform: uppercase;
+        }
+
+        .ai-scope-txt {
+            font-size: 11.5px;
+            color: #cbd5e1;
+            margin-top: 2px;
+            font-weight: 600;
+            line-height: 1.3;
+        }
+
+        .ai-conf-badge {
+            font-size: 9.5px;
+            font-weight: 800;
+            padding: 4px 8px;
+            border-radius: 999px;
+            white-space: nowrap;
+            letter-spacing: 0.4px;
+            flex-shrink: 0;
+        }
+
+        .conf-high { background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.38); }
+        .conf-med { background: rgba(250, 204, 21, 0.15); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.36); }
+        .conf-low { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.38); }
+        .conf-none { background: rgba(148, 163, 184, 0.14); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.28); }
+
+        .ai-warn-strip {
+            background: rgba(245, 158, 11, 0.12);
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            color: #fde68a;
+            border-radius: 9px;
+            padding: 7px 10px;
+            font-size: 11px;
+            line-height: 1.35;
+            margin-bottom: 10px;
+        }
+
+        .ai-setup-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .ai-field {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 0;
+        }
+
+        .ai-field label {
+            font-size: 9.5px;
+            font-weight: 700;
+            color: #9ca3af;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .ai-field input, .ai-field select {
+            padding: 8px 10px;
+            font-size: 12.5px;
+            border-radius: 9px;
+            background: #07080b;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #f8fafc;
+        }
+
+        .ai-toss-row {
+            margin-top: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .ai-toss-lbl {
+            font-size: 9.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: #9ca3af;
+            letter-spacing: 0.5px;
+        }
+
+        .ai-seg-mini {
+            display: inline-flex;
+            background: #07080b;
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            border-radius: 9px;
+            padding: 2px;
+            gap: 2px;
+            flex-wrap: wrap;
+        }
+
+        .ai-toss-btn, .ai-inn-btn, .ai-phase-inn-btn {
+            border: none;
+            background: transparent;
+            color: #9ca3af;
+            font-size: 10.5px;
+            font-weight: 700;
+            padding: 5px 9px;
+            border-radius: 7px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            flex: 1;
+            white-space: nowrap;
+        }
+
+        .ai-toss-btn.active, .ai-inn-btn.active, .ai-phase-inn-btn.active {
+            background: linear-gradient(135deg, #facc15 0%, #eab308 100%);
+            color: #090a0d;
+        }
+
+        /* Accordion Sections */
+        .ai-acc-head {
+            width: 100%;
+            background: transparent;
+            border: none;
+            color: #f8fafc;
+            padding: 12px 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            text-align: left;
+        }
+
+        .ai-acc-left {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            min-width: 0;
+        }
+
+        .ai-acc-title {
+            font-size: 13px;
+            font-weight: 800;
+            letter-spacing: 0.2px;
+        }
+
+        .ai-acc-meta {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .ai-pill {
+            font-size: 8.5px;
+            font-weight: 800;
+            padding: 2px 6px;
+            border-radius: 5px;
+            letter-spacing: 0.4px;
+        }
+
+        .ai-pill-actual { background: rgba(56, 189, 248, 0.14); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); }
+        .ai-pill-proj { background: rgba(250, 204, 21, 0.14); color: #facc15; border: 1px solid rgba(250, 204, 21, 0.32); }
+        .ai-pill-hybrid { background: rgba(168, 85, 247, 0.15); color: #d8b4fe; border: 1px solid rgba(192, 132, 252, 0.32); }
+
+        .ai-sample-mini {
+            font-size: 10px;
+            font-weight: 700;
+            color: #94a3b8;
+        }
+
+        .ai-conf-dot {
+            font-size: 9px;
+            font-weight: 800;
+            padding: 1px 6px;
+            border-radius: 999px;
+        }
+
+        .ai-acc-chevron {
+            color: #9ca3af;
+            font-size: 13px;
+            flex-shrink: 0;
+        }
+
+        .ai-acc-body {
+            padding: 0 14px 14px 14px;
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+            padding-top: 11px;
+        }
+
+        /* Insights */
+        .ai-insight-list {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+
+        .ai-insight-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            background: rgba(7, 8, 11, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 10px;
+            padding: 8px 10px;
+            font-size: 12px;
+            line-height: 1.42;
+            color: #e2e8f0;
+        }
+
+        .ai-ins-actual { border-left: 3px solid #38bdf8; }
+        .ai-ins-projection { border-left: 3px solid #facc15; }
+        .ai-ins-warning { border-left: 3px solid #f59e0b; }
+
+        .ai-ins-tag {
+            font-size: 8.5px;
+            font-weight: 800;
+            padding: 2px 5px;
+            border-radius: 4px;
+            background: rgba(255, 255, 255, 0.07);
+            color: #cbd5e1;
+            flex-shrink: 0;
+            margin-top: 1px;
+        }
+
+        /* Probability Bars & Score Hero */
+        .ai-prob-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+
+        .ai-prob-team { font-size: 11.5px; font-weight: 700; color: #cbd5e1; }
+        .ai-prob-pct { font-size: 20px; font-weight: 800; line-height: 1.1; }
+
+        .ai-prob-bar {
+            width: 100%;
+            height: 11px;
+            border-radius: 999px;
+            overflow: hidden;
+            display: flex;
+            background: #07080b;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            margin-bottom: 10px;
+        }
+
+        .ai-prob-fill-a { background: linear-gradient(90deg, #ca8a04, #facc15); height: 100%; transition: width 0.3s ease; }
+        .ai-prob-fill-b { background: linear-gradient(90deg, #0284c7, #38bdf8); height: 100%; transition: width 0.3s ease; }
+
+        .ai-kv-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+        }
+
+        .ai-kv-row-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 7px;
+        }
+
+        .ai-kv {
+            background: rgba(7, 8, 11, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 9px;
+            padding: 7px 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+        }
+
+        .ai-kv span {
+            font-size: 9px;
+            font-weight: 700;
+            color: #94a3b8;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .ai-kv strong {
+            font-size: 13px;
+            font-weight: 800;
+            color: #f8fafc;
+        }
+
+        .ai-score-hero {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        .ai-big-score {
+            font-size: 26px;
+            font-weight: 900;
+            color: #facc15;
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .ai-range-tag {
+            font-size: 11px;
+            font-weight: 700;
+            color: #cbd5e1;
+            background: rgba(255, 255, 255, 0.06);
+            padding: 3px 8px;
+            border-radius: 999px;
+        }
+
+        .ai-par-chip {
+            background: rgba(34, 197, 94, 0.12);
+            border: 1px solid rgba(74, 222, 128, 0.3);
+            border-radius: 10px;
+            padding: 6px 10px;
+            text-align: center;
+            flex-shrink: 0;
+        }
+
+        .ai-par-chip span { display: block; font-size: 8.5px; font-weight: 800; color: #86efac; }
+        .ai-par-chip strong { font-size: 16px; font-weight: 800; color: #4ade80; }
+
+        .ai-range-viz {
+            background: rgba(7, 8, 11, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 10px;
+            padding: 10px 11px;
+        }
+
+        .ai-range-track {
+            position: relative;
+            height: 7px;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #ef4444 0%, #facc15 50%, #22c55e 100%);
+            margin: 4px 0 9px 0;
+        }
+
+        .ai-range-pin {
+            position: absolute;
+            top: 50%;
+            width: 13px;
+            height: 13px;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            border: 2px solid #050608;
+        }
+
+        .ai-range-pin.exp { background: #ffffff; box-shadow: 0 0 8px rgba(250, 204, 21, 0.9); z-index: 2; }
+        .ai-range-pin.par { background: #4ade80; width: 10px; height: 10px; z-index: 1; }
+
+        .ai-range-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            color: #94a3b8;
+        }
+
+        .ai-reason-box {
+            margin-top: 10px;
+            background: rgba(7, 8, 11, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 10px;
+            padding: 9px 11px;
+        }
+
+        .ai-reason-box ul, .ai-collapse-box ul {
+            margin-left: 15px;
+            margin-top: 5px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            font-size: 11.5px;
+            color: #cbd5e1;
+            line-height: 1.4;
+        }
+
+        .ai-sub-h {
+            font-size: 10px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #facc15;
+            margin-bottom: 6px;
+        }
+
+        /* Live Trading Desk */
+        .ai-live-toggle-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+        }
+
+        .ai-switch-lbl {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #f8fafc;
+            cursor: pointer;
+        }
+
+        .ai-switch-lbl input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            accent-color: #facc15;
+        }
+
+        .ai-live-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+        }
+
+        .ai-live-grid-3 {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+            margin-top: 7px;
+        }
+
+        .ai-dimmed { opacity: 0.55; }
+
+        .ai-live-results {
+            margin-top: 12px;
+            padding-top: 11px;
+            border-top: 1px dashed rgba(250, 204, 21, 0.28);
+        }
+
+        .ai-chase-banner, .ai-trend-banner {
+            margin-top: 8px;
+            background: rgba(56, 189, 248, 0.1);
+            border: 1px solid rgba(56, 189, 248, 0.25);
+            color: #e0f2fe;
+            border-radius: 9px;
+            padding: 7px 10px;
+            font-size: 11.5px;
+            line-height: 1.35;
+        }
+
+        .ai-mini-panel {
+            background: rgba(7, 8, 11, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 10px;
+            padding: 9px 10px;
+        }
+
+        .ai-mp-lbl { font-size: 9px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.4px; }
+        .ai-mp-val { font-size: 12.5px; font-weight: 800; color: #f8fafc; margin-top: 3px; }
+        .ai-mp-sub { font-size: 10.5px; color: #9ca3af; margin-top: 4px; line-height: 1.35; }
+
+        .ai-meter {
+            position: relative;
+            height: 6px;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #ef4444 0%, #64748b 50%, #22c55e 100%);
+            margin-top: 6px;
+        }
+
+        .ai-meter-dot {
+            position: absolute;
+            top: 50%;
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 2px solid #050608;
+            transform: translate(-50%, -50%);
+        }
+
+        .ai-collapse-box {
+            margin-top: 8px;
+            background: rgba(239, 68, 68, 0.12);
+            border: 1px solid rgba(248, 113, 113, 0.32);
+            color: #fecaca;
+            border-radius: 10px;
+            padding: 8px 10px;
+            font-size: 11.5px;
+        }
+
+        .ai-market-box {
+            margin-top: 10px;
+            background: rgba(250, 204, 21, 0.06);
+            border: 1px solid rgba(250, 204, 21, 0.25);
+            border-radius: 10px;
+            padding: 10px;
+        }
+
+        .ai-market-note {
+            margin-top: 7px;
+            font-size: 11.5px;
+            color: #fde68a;
+            line-height: 1.4;
+        }
+
+        /* Charts & Tables */
+        .ai-chart-wrap {
+            margin-top: 8px;
+            background: rgba(7, 8, 11, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 11px;
+            padding: 8px 8px 4px 8px;
+        }
+
+        .ai-chart-legend {
+            display: flex;
+            gap: 11px;
+            flex-wrap: wrap;
+            font-size: 10px;
+            color: #94a3b8;
+            margin-bottom: 4px;
+            padding-left: 4px;
+        }
+
+        .ai-chart-legend span { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+        .ai-chart-legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+        .ai-svg-chart {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        .ai-phase-switch {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 10px 0 6px 0;
+        }
+
+        .ai-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11.5px;
+        }
+
+        .ai-table th {
+            text-align: left;
+            font-size: 9.5px;
+            text-transform: uppercase;
+            color: #94a3b8;
+            padding: 6px 5px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+        }
+
+        .ai-table td {
+            padding: 7px 5px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            color: #e2e8f0;
+        }
+
+        .ai-tbl-sub { font-size: 9.5px; color: #64748b; font-weight: 600; }
+
+        /* Team Comparison */
+        .ai-cmp-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            padding-bottom: 8px;
+            margin-bottom: 6px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            font-size: 12.5px;
+        }
+
+        .ai-h2h-pill {
+            font-size: 10.5px;
+            font-weight: 800;
+            color: #facc15;
+            background: rgba(250, 204, 21, 0.14);
+            border: 1px solid rgba(250, 204, 21, 0.34);
+            padding: 4px 9px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+
+        .ai-cmp-row {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            font-size: 11.5px;
+        }
+
+        .ai-cmp-lbl { font-size: 10px; color: #94a3b8; text-align: center; font-weight: 700; }
+        .ai-cmp-val { font-weight: 800; color: #f8fafc; }
+        .ai-cmp-val.right { text-align: right; }
+
+        .ai-fbadge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 17px;
+            height: 17px;
+            border-radius: 4px;
+            font-size: 9.5px;
+            font-weight: 800;
+            margin: 0 1px;
+        }
+
+        .ai-fb-w { background: rgba(34, 197, 94, 0.22); color: #4ade80; }
+        .ai-fb-l { background: rgba(239, 68, 68, 0.22); color: #f87171; }
+        .ai-fb-t { background: rgba(148, 163, 184, 0.22); color: #cbd5e1; }
+
+        /* Similar Matches */
+        .ai-sim-list {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            margin-top: 8px;
+        }
+
+        .ai-sim-item {
+            background: rgba(7, 8, 11, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 10px;
+            padding: 8px 10px;
+            font-size: 11.5px;
+        }
+
+        .ai-sim-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .ai-sim-badge {
+            font-size: 9.5px;
+            font-weight: 800;
+            color: #4ade80;
+            background: rgba(34, 197, 94, 0.14);
+            border: 1px solid rgba(74, 222, 128, 0.3);
+            padding: 2px 6px;
+            border-radius: 6px;
+            white-space: nowrap;
+        }
+
+        .ai-sim-meta { color: #cbd5e1; margin-top: 4px; font-size: 11px; }
+        .ai-sim-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 5px; font-size: 10.5px; flex-wrap: wrap; }
+        .ai-sim-reasons { color: #94a3b8; }
+
+        .ai-empty-mini { font-size: 11.5px; color: #94a3b8; text-align: center; padding: 10px 6px; }
+        .ai-footnote { font-size: 10.5px; color: #94a3b8; margin-top: 6px; line-height: 1.38; }
+        .ai-muted { color: #94a3b8; font-style: normal; font-weight: 600; }
+
+        .gold { color: #facc15 !important; }
+        .cyan { color: #38bdf8 !important; }
+        .emerald { color: #4ade80 !important; }
+        .amber { color: #fbbf24 !important; }
+        .rose { color: #f87171 !important; }
+
     </style>
 </head>
 <body>
@@ -1664,24 +2126,12 @@
             <div class="team-venue-banner" id="teamVenueBanner"></div>
         </section>
 
-        <!-- Smart AI Analyst Recap (Auto-reads Tournament, Venue, Pitch, Team & Overall) -->
-        <section class="ai-recap-card" id="smartAiRecapCard">
-            <div class="ai-recap-head">
-                <span class="ai-recap-title">🤖 Smart AI Analyst</span>
-                <span class="ai-recap-scope" id="aiRecapScope">OVERALL</span>
-            </div>
-            <div class="ai-recap-list" id="aiRecapBody">
-                <div class="ai-recap-line"><span class="ai-ico">⚡</span><span>Analyzing match trends...</span></div>
-            </div>
-        </section>
-
-        <!-- Clean Segmented Tabs: Core Stats, Deep Wkts & Edge, and Per-Team Defend vs Chase -->
+        <!-- Clean Segmented Tabs: Surface Core Stats vs Deep Wkts & Edge -->
         <div class="stats-tabs-bar">
             <div class="stats-tab-group">
                 <button type="button" class="stats-tab-btn active" data-stat-tab="core">⚡ Core Stats</button>
-                <button type="button" class="stats-tab-btn" data-stat-tab="deep">📊 Wkts & Edge</button>
-                <button type="button" class="stats-tab-btn" data-stat-tab="teams">🏏 Defend / Chase</button>
-                <button type="button" class="stats-tab-btn" data-stat-tab="ai">🧠 AI Hub</button>
+                <button type="button" class="stats-tab-btn" data-stat-tab="deep">📊 Deep Wkts & Edge</button>
+                <button type="button" class="stats-tab-btn" data-stat-tab="ai">🧠 AI Engine</button>
             </div>
         </div>
 
@@ -1827,17 +2277,8 @@
             </section>
         </div>
 
-        <!-- TAB 3: Per-Team Separate Defend vs Chase Breakdown -->
-        <div class="tab-pane" id="tabPaneTeams">
-            <div class="team-dc-list" id="teamDefendChaseList">
-                <p class="empty-state">Loading team Defend vs Chase stats...</p>
-            </div>
-        </div>
-
-        <!-- TAB 4: AI Cricket Analysis, Prediction & Trading Intelligence Hub -->
-        <div class="tab-pane" id="tabPaneAi">
-            <div id="aiDashboardRoot"></div>
-        </div>
+        <!-- TAB 3: AI Match Intelligence, Prediction & Trading Dashboard -->
+        <div class="tab-pane" id="tabPaneAI"></div>
 
         <section class="history-section">
             <h2>SAVED SCORECARDS <span id="liveStatus" class="live-dot">Live</span></h2>
@@ -2070,9 +2511,7 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
         import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
         import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-        import { initAiDashboard, updateAiDashboard } from "./ai-dashboard.js";
-        import { normalizeInnings, runEngineSelfTests } from "./ai-cricket-engine.js";
-        window.runPitchStatsEngineTests = runEngineSelfTests;
+        import { createAIDashboard } from "./ai-dashboard.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyB7bi_YlW0_HAqzkTlEZS-phoQpak1iB_w",
@@ -2108,6 +2547,7 @@
         let currentEditId = null;
         let recentFormLimit = 'all';
         let visibleMatchLimit = 25;
+        const aiDashboard = createAIDashboard(document.getElementById('tabPaneAI'));
 
         const addModal = document.getElementById('addModal');
         const loginModal = document.getElementById('loginModal');
@@ -2589,9 +3029,7 @@
                 const target = btn.getAttribute('data-stat-tab');
                 document.getElementById('tabPaneCore').classList.toggle('active', target === 'core');
                 document.getElementById('tabPaneDeep').classList.toggle('active', target === 'deep');
-                document.getElementById('tabPaneTeams').classList.toggle('active', target === 'teams');
-                const aiPane = document.getElementById('tabPaneAi');
-                if (aiPane) aiPane.classList.toggle('active', target === 'ai');
+                document.getElementById('tabPaneAI').classList.toggle('active', target === 'ai');
             });
         });
 
@@ -2906,139 +3344,23 @@
             visibleMatchLimit = 25;
             updateTeamVenueBanner(filtered, t, v);
             updateStats(filtered);
-            updateSmartFilterRecap(filtered, { league: l, venue: v, team: t, pitch: p, track: trk, cond: cond, format: f });
-            initAiDashboard('aiDashboardRoot', {
-                onMatchClick: (matchId) => {
-                    if (typeof window.openMatchPreview === 'function') window.openMatchPreview(matchId);
-                }
-            });
-            updateAiDashboard({
+            renderList(filtered);
+            aiDashboard.update({
                 allMatches,
                 filteredMatches: filtered,
-                context: { league: l, venue: v, team: t, pitch: p, track: trk, cond: cond, format: f }
-            });
-            renderList(filtered);
-        }
-
-        function renderTeamDefendChase(matches, teamQuery) {
-            const container = document.getElementById('teamDefendChaseList');
-            if (!container) return;
-            if (!matches || matches.length === 0) {
-                container.innerHTML = '<p class="empty-state">No matches found for selected filters.</p>';
-                return;
-            }
-
-            const teamMap = new Map();
-            const getOrInit = (rawName) => {
-                const clean = String(rawName || '').trim();
-                if (!clean || clean === '-' || clean === 'Team 1' || clean === 'Team 2') return null;
-                const key = clean.toLowerCase();
-                if (!teamMap.has(key)) {
-                    teamMap.set(key, {
-                        name: clean,
-                        defPlayed: 0,
-                        defWins: 0,
-                        defRuns: 0,
-                        defRunsCnt: 0,
-                        chasePlayed: 0,
-                        chaseWins: 0,
-                        chaseRuns: 0,
-                        chaseRunsCnt: 0
-                    });
-                }
-                return teamMap.get(key);
-            };
-
-            matches.forEach(m => {
-                const w = String(m.winner || '');
-                const decided = w.includes('Won');
-                const chaseWon = w.includes('(Chase)');
-
-                const t1Obj = getOrInit(m.team1);
-                if (t1Obj) {
-                    t1Obj.defPlayed++;
-                    if (decided && !chaseWon) t1Obj.defWins++;
-                    const r1 = Number(m.inn1?.runs || 0);
-                    if (r1 > 0) { t1Obj.defRuns += r1; t1Obj.defRunsCnt++; }
-                }
-
-                const t2Obj = getOrInit(m.team2);
-                if (t2Obj) {
-                    t2Obj.chasePlayed++;
-                    if (decided && chaseWon) t2Obj.chaseWins++;
-                    const r2 = Number(m.inn2?.runs || 0);
-                    if (r2 > 0) { t2Obj.chaseRuns += r2; t2Obj.chaseRunsCnt++; }
+                activeFilters: {
+                    league: document.getElementById('filterLeague')?.value.trim() || '',
+                    venue: document.getElementById('filterVenue')?.value.trim() || '',
+                    format: filterFormat.value,
+                    condition: document.getElementById('filterCondition')?.value || 'All',
+                    pitch: document.getElementById('filterPitch')?.value.trim() || '',
+                    pitchTrack: document.getElementById('filterTrack')?.value.trim() || '',
+                    team: document.getElementById('filterTeam')?.value.trim() || ''
                 }
             });
-
-            let teamsArr = Array.from(teamMap.values());
-            if (teamQuery) {
-                teamsArr = teamsArr.filter(item => item.name.toLowerCase().includes(teamQuery));
-            }
-
-            teamsArr.sort((a, b) => {
-                const totA = a.defPlayed + a.chasePlayed;
-                const totB = b.defPlayed + b.chasePlayed;
-                if (totB !== totA) return totB - totA;
-                return (b.defWins + b.chaseWins) - (a.defWins + a.chaseWins);
-            });
-
-            if (teamsArr.length === 0) {
-                container.innerHTML = '<p class="empty-state">No team records available.</p>';
-                return;
-            }
-
-            container.innerHTML = teamsArr.map(tm => {
-                const defPct = tm.defPlayed > 0 ? Math.round((tm.defWins / tm.defPlayed) * 100) : 0;
-                const chasePct = tm.chasePlayed > 0 ? Math.round((tm.chaseWins / tm.chasePlayed) * 100) : 0;
-                const avgDef = tm.defRunsCnt > 0 ? Math.round(tm.defRuns / tm.defRunsCnt) : 0;
-                const avgChase = tm.chaseRunsCnt > 0 ? Math.round(tm.chaseRuns / tm.chaseRunsCnt) : 0;
-                const totalP = tm.defPlayed + tm.chasePlayed;
-                const totalW = tm.defWins + tm.chaseWins;
-
-                let edgeClass = 'balanced';
-                let edgeText = `Balanced (${totalW}/${totalP}W)`;
-                if (tm.defPlayed > 0 && tm.chasePlayed > 0) {
-                    if (defPct - chasePct >= 15) {
-                        edgeClass = 'defend';
-                        edgeText = `Defend Strong (${totalW}/${totalP}W)`;
-                    } else if (chasePct - defPct >= 15) {
-                        edgeClass = 'chase';
-                        edgeText = `Chase Strong (${totalW}/${totalP}W)`;
-                    }
-                } else if (tm.defPlayed > 0 && defPct >= 50) {
-                    edgeClass = 'defend';
-                    edgeText = `Defend (${totalW}/${totalP}W)`;
-                } else if (tm.chasePlayed > 0 && chasePct >= 50) {
-                    edgeClass = 'chase';
-                    edgeText = `Chase (${totalW}/${totalP}W)`;
-                }
-
-                return `
-                    <div class="team-dc-card">
-                        <div class="team-dc-top">
-                            <span class="team-dc-name">🏏 ${tm.name}</span>
-                            <span class="team-dc-badge ${edgeClass}">${edgeText}</span>
-                        </div>
-                        <div class="team-dc-grid">
-                            <div class="team-dc-box">
-                                <span class="dc-lbl">🛡️ DEFEND (BAT 1ST)</span>
-                                <span class="dc-main">${tm.defWins}/${tm.defPlayed}W (${defPct}%)</span>
-                                <span class="dc-sub">Avg Score: ${avgDef}</span>
-                            </div>
-                            <div class="team-dc-box">
-                                <span class="dc-lbl">⚡ CHASE (BAT 2ND)</span>
-                                <span class="dc-main" style="color: #34d399;">${tm.chaseWins}/${tm.chasePlayed}W (${chasePct}%)</span>
-                                <span class="dc-sub">Avg Score: ${avgChase}</span>
-                            </div>
-                        </div>
-                    </div>
-                `;
-            }).join('');
         }
 
         function updateTeamVenueBanner(matches, teamQuery, venueQuery) {
-            renderTeamDefendChase(matches, teamQuery);
             const banner = document.getElementById('teamVenueBanner');
             if (!banner) return;
             if (!teamQuery || matches.length === 0) {
@@ -3060,352 +3382,9 @@
                     if (w.includes('(Chase)')) chaseWins++;
                 }
             });
-            const defPct = batFirstCount > 0 ? Math.round((batFirstWins / batFirstCount) * 100) : 0;
-            const chasePct = chaseCount > 0 ? Math.round((chaseWins / chaseCount) * 100) : 0;
             const placeTxt = venueQuery ? venueQuery.toUpperCase() : 'SELECTED FILTER';
             banner.style.display = 'block';
-            banner.innerHTML = `<strong>🏏 ${teamQuery.toUpperCase()} @ ${placeTxt}:</strong> Defend: <strong>${batFirstWins}/${batFirstCount}W (${defPct}%)</strong> • Chase: <strong>${chaseWins}/${chaseCount}W (${chasePct}%)</strong>`;
-        }
-
-                // =========================================================================
-        // DEEP CRICKET ANALYTICS ENGINE (RPO-Normalized, Phase-Weighted, Multi-Factor)
-        // =========================================================================
-        const PHASE_META = [
-            { key: 'ov6', wKey: 'ov6Wkt', lbl: '1–6o (PP)', short: '1–6o', overs: 6 },
-            { key: 'ov10', wKey: 'ov10Wkt', lbl: '7–10o (Mid-1)', short: '7–10o', overs: 4 },
-            { key: 'ov15', wKey: 'ov15Wkt', lbl: '11–15o (Mid-2)', short: '11–15o', overs: 5 },
-            { key: 'ov20', wKey: 'ov20Wkt', lbl: '16–20o (Death)', short: '16–20o', overs: 5 }
-        ];
-
-        function safeNum(val) {
-            if (val === null || val === undefined || val === '') return null;
-            const n = Number(val);
-            return isNaN(n) ? null : n;
-        }
-
-        function oversToBalls(ov) {
-            const n = Number(ov || 0);
-            if (!n || n <= 0) return 0;
-            const whole = Math.floor(n);
-            const balls = Math.round((n - whole) * 10);
-            return whole * 6 + Math.min(5, balls);
-        }
-
-        function buildSingleMatchRecap(m) {
-            if (!m) return '';
-            const t1 = m.team1 || 'Team 1';
-            const t2 = m.team2 || 'Team 2';
-            const r1 = Number(m.inn1?.runs || 0), w1 = Number(m.inn1?.wkts || 0), ov1 = Number(m.inn1?.overs || 0);
-            const r2 = Number(m.inn2?.runs || 0), w2 = Number(m.inn2?.wkts || 0), ov2 = Number(m.inn2?.overs || 0);
-            const wStr = String(m.winner || '');
-
-            const rr1 = ov1 > 0 ? ((r1 / oversToBalls(ov1)) * 6).toFixed(2) : '-';
-            const rr2 = ov2 > 0 ? ((r2 / oversToBalls(ov2)) * 6).toFixed(2) : '-';
-
-            const analyzeInningsPhases = (inn) => {
-                return PHASE_META.map(pm => {
-                    const r = safeNum(inn?.[pm.key]);
-                    const w = safeNum(inn?.[pm.wKey]);
-                    const rpo = (r !== null && r > 0) ? +(r / pm.overs).toFixed(2) : null;
-                    return { ...pm, r, w, rpo };
-                });
-            };
-
-            const p1Phases = analyzeInningsPhases(m.inn1);
-            const p2Phases = analyzeInningsPhases(m.inn2);
-
-            const peak1 = p1Phases.filter(x => x.rpo !== null).sort((a, b) => b.rpo - a.rpo)[0];
-            const dip1 = p1Phases.filter(x => x.w !== null && x.w > 0).sort((a, b) => b.w - a.w || (a.rpo ?? 99) - (b.rpo ?? 99))[0];
-            const peak2 = p2Phases.filter(x => x.rpo !== null).sort((a, b) => b.rpo - a.rpo)[0];
-            const dip2 = p2Phases.filter(x => x.w !== null && x.w > 0).sort((a, b) => b.w - a.w || (a.rpo ?? 99) - (b.rpo ?? 99))[0];
-
-            // Dominance & Result
-            let domTxt = `<strong>${t1} (${r1}/${w1})</strong> vs <strong>${t2} (${r2}/${w2})</strong>`;
-            if (wStr.includes('(Chase)')) {
-                const wktsLeft = Math.max(1, 10 - w2);
-                const ballsSpared = ov2 > 0 ? Math.max(0, 120 - oversToBalls(ov2)) : 0;
-                const controlLbl = (wktsLeft >= 6 || ballsSpared >= 12) ? 'One-Sided Chase' : 'Tight Chase';
-                domTxt = `<strong>${t2} (${controlLbl}):</strong> ${r1} chase kiya (${wktsLeft} wkts & ${ballsSpared} balls baaki, RR ${rr2}).`;
-            } else if (wStr.includes('Won')) {
-                const margin = Math.max(1, r1 - r2);
-                const controlLbl = margin >= 20 ? 'Dominant Defend' : 'Clutch Defend';
-                domTxt = `<strong>${t1} (${controlLbl}):</strong> ${r1}/${w1} (RR ${rr1}) defend karke ${margin} runs se jeet.`;
-            }
-
-            // Turning Point & Phase Surge
-            const turnParts = [];
-            if (dip1 && dip1.w >= 2) turnParts.push(`1st Inn collapse <strong>${dip1.short} (${dip1.r ?? '-'}r/${dip1.w}w)</strong>`);
-            else if (peak1) turnParts.push(`1st Inn best <strong>${peak1.short} (${peak1.r}r, ${peak1.rpo} RPO)</strong>`);
-            if (peak2) turnParts.push(`2nd Inn surge <strong>${peak2.short} (${peak2.r}r, ${peak2.rpo} RPO)</strong>`);
-            if (dip2 && dip2.w >= 2) turnParts.push(`2nd Inn jhatka <strong>${dip2.short} (${dip2.w}w)</strong>`);
-
-            // Pace vs Spin Shift
-            const pc1 = Number(m.inn1?.pacers || 0), sp1 = Number(m.inn1?.spinners || 0);
-            const pc2 = Number(m.inn2?.pacers || 0), sp2 = Number(m.inn2?.spinners || 0);
-            const totP = pc1 + pc2, totS = sp1 + sp2;
-            let bowlTxt = 'Pace/Spin data not entered.';
-            if (totP + totS > 0) {
-                const leader = totS > totP ? `<strong>Spin Dominant (${totS}W vs ${totP}P)</strong>` : (totP > totS ? `<strong>Pace Dominant (${totP}W vs ${totS}S)</strong>` : `<strong>Pace & Spin Equal (${totP}W each)</strong>`);
-                bowlTxt = `${leader} • 1st Inn (${pc1}P/${sp1}S), 2nd Inn (${pc2}P/${sp2}S).`;
-            }
-
-            return `
-                <div class="ai-recap-card" style="margin-top: 10px;">
-                    <div class="ai-recap-head">
-                        <span class="ai-recap-title">🤖 Deep Match Breakdown</span>
-                        <span class="ai-recap-scope">#${m.matchNo || '-'}</span>
-                    </div>
-                    <div class="ai-recap-list">
-                        <div class="ai-recap-line"><span class="ai-ico">🏆</span><span>${domTxt}</span></div>
-                        ${turnParts.length > 0 ? `<div class="ai-recap-line"><span class="ai-ico">⚡</span><span>${turnParts.join(' • ')}.</span></div>` : ''}
-                        <div class="ai-recap-line"><span class="ai-ico">🎯</span><span>${bowlTxt}</span></div>
-                    </div>
-                </div>
-            `;
-        }
-
-        function updateSmartFilterRecap(matches, ctx) {
-            const scopeEl = document.getElementById('aiRecapScope');
-            const bodyEl = document.getElementById('aiRecapBody');
-            if (!scopeEl || !bodyEl) return;
-
-            const scopeParts = [];
-            if (ctx.team) scopeParts.push(ctx.team.toUpperCase());
-            if (ctx.venue) scopeParts.push(ctx.venue.toUpperCase());
-            if (ctx.pitch) scopeParts.push(ctx.pitch.toUpperCase());
-            if (ctx.track) scopeParts.push(ctx.track.toUpperCase());
-            if (ctx.league) scopeParts.push(ctx.league.toUpperCase());
-            if (ctx.cond && ctx.cond !== 'All') scopeParts.push(ctx.cond.toUpperCase());
-            if (ctx.format && ctx.format !== 'All') scopeParts.push(ctx.format.toUpperCase());
-            scopeEl.textContent = scopeParts.length > 0 ? scopeParts.join(' • ') : `ALL (${matches.length} MATCHES)`;
-
-            if (!matches || matches.length === 0) {
-                bodyEl.innerHTML = `<div class="ai-recap-line"><span class="ai-ico">ℹ️</span><span>Is filter ke liye koi scorecard available nahi hai.</span></div>`;
-                return;
-            }
-
-            const t = matches.length;
-            const confClass = t >= 10 ? 'high' : (t >= 5 ? 'med' : 'low');
-            const confLabel = t >= 10 ? `HIGH CONF (${t}M)` : (t >= 5 ? `MED CONF (${t}M)` : `LOW SAMPLE (${t}M)`);
-
-            // Global/Venue/Tournament Aggregators
-            let r1Sum = 0, r2Sum = 0, p1Sum = 0, s1Sum = 0, p2Sum = 0, s2Sum = 0;
-            let win1st = 0, win2nd = 0, decided = 0;
-            let defendWinScores = [], chaseWinTargets = [];
-
-            // Phase-level RPO & Wicket trackers (1st vs 2nd Innings separately!)
-            const inn1Ph = PHASE_META.map(() => ({ r: 0, rCnt: 0, w: 0, wCnt: 0, spikes: 0 }));
-            const inn2Ph = PHASE_META.map(() => ({ r: 0, rCnt: 0, w: 0, wCnt: 0, spikes: 0 }));
-
-            // Team-specific deep trackers (batting vs bowling phases)
-            const teamBatPh = PHASE_META.map(() => ({ r: 0, rCnt: 0, w: 0, wCnt: 0, spikes: 0 }));
-            const teamBowlPh = PHASE_META.map(() => ({ r: 0, rCnt: 0, w: 0, wCnt: 0 }));
-            let tmDefP = 0, tmDefW = 0, tmChP = 0, tmChW = 0;
-            let tmBatPaceW = 0, tmBatSpinW = 0, tmBowlPaceW = 0, tmBowlSpinW = 0;
-            let tmDefWinRuns = [], tmChaseWinRuns = [];
-
-            const teamLeaders = new Map();
-
-            matches.forEach(m => {
-                const r1 = Number(m.inn1?.runs || 0), r2 = Number(m.inn2?.runs || 0);
-                const p1 = Number(m.inn1?.pacers || 0), s1 = Number(m.inn1?.spinners || 0);
-                const p2 = Number(m.inn2?.pacers || 0), s2 = Number(m.inn2?.spinners || 0);
-
-                r1Sum += r1; r2Sum += r2;
-                p1Sum += p1; s1Sum += s1; p2Sum += p2; s2Sum += s2;
-
-                const wStr = String(m.winner || '');
-                const isDecided = wStr.includes('Won');
-                const isChaseWin = wStr.includes('(Chase)');
-                if (isDecided) {
-                    decided++;
-                    if (isChaseWin) {
-                        win2nd++;
-                        if (r1 > 0) chaseWinTargets.push(r1);
-                    } else {
-                        win1st++;
-                        if (r1 > 0) defendWinScores.push(r1);
-                    }
-                }
-
-                // Track leader teams
-                [m.team1, m.team2].forEach((rawT, idx) => {
-                    const nm = String(rawT || '').trim();
-                    if (!nm || nm === '-' || nm === 'Team 1' || nm === 'Team 2') return;
-                    const key = nm.toLowerCase();
-                    if (!teamLeaders.has(key)) teamLeaders.set(key, { name: nm, p: 0, w: 0, defP: 0, defW: 0, chP: 0, chW: 0 });
-                    const o = teamLeaders.get(key);
-                    o.p++;
-                    if (idx === 0) { o.defP++; if (isDecided && !isChaseWin) { o.w++; o.defW++; } }
-                    else { o.chP++; if (isDecided && isChaseWin) { o.w++; o.chW++; } }
-                });
-
-                // Accumulate 1st & 2nd innings phase metrics
-                PHASE_META.forEach((pm, i) => {
-                    const rv1 = safeNum(m.inn1?.[pm.key]), wv1 = safeNum(m.inn1?.[pm.wKey]);
-                    const rv2 = safeNum(m.inn2?.[pm.key]), wv2 = safeNum(m.inn2?.[pm.wKey]);
-                    if (rv1 !== null && rv1 > 0) { inn1Ph[i].r += rv1; inn1Ph[i].rCnt++; }
-                    if (wv1 !== null && wv1 >= 0) { inn1Ph[i].w += wv1; inn1Ph[i].wCnt++; if (wv1 >= 3) inn1Ph[i].spikes++; }
-                    if (rv2 !== null && rv2 > 0) { inn2Ph[i].r += rv2; inn2Ph[i].rCnt++; }
-                    if (wv2 !== null && wv2 >= 0) { inn2Ph[i].w += wv2; inn2Ph[i].wCnt++; if (wv2 >= 3) inn2Ph[i].spikes++; }
-                });
-
-                // If a Team is filtered, separate its exact Batting vs Bowling innings!
-                if (ctx.team) {
-                    const isT1 = String(m.team1 || '').toLowerCase().includes(ctx.team);
-                    const isT2 = String(m.team2 || '').toLowerCase().includes(ctx.team);
-                    if (isT1 || isT2) {
-                        const batInn = isT1 ? m.inn1 : m.inn2;
-                        const bowlInn = isT1 ? m.inn2 : m.inn1;
-                        if (isT1) {
-                            tmDefP++;
-                            if (isDecided && !isChaseWin) { tmDefW++; if (r1 > 0) tmDefWinRuns.push(r1); }
-                        } else {
-                            tmChP++;
-                            if (isDecided && isChaseWin) { tmChW++; if (r1 > 0) tmChaseWinRuns.push(r1); }
-                        }
-                        tmBatPaceW += Number(batInn?.pacers || 0);
-                        tmBatSpinW += Number(batInn?.spinners || 0);
-                        tmBowlPaceW += Number(bowlInn?.pacers || 0);
-                        tmBowlSpinW += Number(bowlInn?.spinners || 0);
-
-                        PHASE_META.forEach((pm, i) => {
-                            const br = safeNum(batInn?.[pm.key]), bw = safeNum(batInn?.[pm.wKey]);
-                            const lr = safeNum(bowlInn?.[pm.key]), lw = safeNum(bowlInn?.[pm.wKey]);
-                            if (br !== null && br > 0) { teamBatPh[i].r += br; teamBatPh[i].rCnt++; }
-                            if (bw !== null && bw >= 0) { teamBatPh[i].w += bw; teamBatPh[i].wCnt++; if (bw >= 3) teamBatPh[i].spikes++; }
-                            if (lr !== null && lr > 0) { teamBowlPh[i].r += lr; teamBowlPh[i].rCnt++; }
-                            if (lw !== null && lw >= 0) { teamBowlPh[i].w += lw; teamBowlPh[i].wCnt++; }
-                        });
-                    }
-                }
-            });
-
-            const avg1 = Math.round(r1Sum / t);
-            const avg2 = Math.round(r2Sum / t);
-            const w1Pct = decided > 0 ? Math.round((win1st / decided) * 100) : 0;
-            const w2Pct = decided > 0 ? Math.round((win2nd / decided) * 100) : 0;
-            const avgDefPar = defendWinScores.length > 0 ? Math.round(defendWinScores.reduce((a, b) => a + b, 0) / defendWinScores.length) : avg1;
-            const avgChTarget = chaseWinTargets.length > 0 ? Math.round(chaseWinTargets.reduce((a, b) => a + b, 0) / chaseWinTargets.length) : avg1;
-
-            // Compute normalized RPO for phases
-            const mapPhStats = (arr) => arr.map((x, i) => ({
-                ...PHASE_META[i],
-                avgR: x.rCnt > 0 ? Math.round(x.r / x.rCnt) : null,
-                rpo: x.rCnt > 0 ? +((x.r / x.rCnt) / PHASE_META[i].overs).toFixed(2) : null,
-                avgW: x.wCnt > 0 ? +(x.w / x.wCnt).toFixed(1) : null,
-                totW: x.w,
-                spikes: x.spikes || 0
-            }));
-
-            const i1Stats = mapPhStats(inn1Ph);
-            const i2Stats = mapPhStats(inn2Ph);
-
-            // 1. STRENGTH & WEAKNESS BLOCK
-            let strengthHtml = '';
-            let weaknessHtml = '';
-
-            if (ctx.team) {
-                const batStats = mapPhStats(teamBatPh);
-                const bowlStats = mapPhStats(teamBowlPh);
-                const bestBat = batStats.filter(x => x.rpo !== null).sort((a, b) => b.rpo - a.rpo)[0];
-                const worstBatWkt = batStats.filter(x => x.avgW !== null && x.avgW > 0).sort((a, b) => b.avgW - a.avgW)[0];
-                const bestBowl = bowlStats.filter(x => x.avgW !== null && x.avgW > 0).sort((a, b) => b.avgW - a.avgW)[0];
-                const leakBowl = bowlStats.filter(x => x.rpo !== null).sort((a, b) => b.rpo - a.rpo)[0];
-
-                const defPct = tmDefP > 0 ? Math.round((tmDefW / tmDefP) * 100) : 0;
-                const chPct = tmChP > 0 ? Math.round((tmChW / tmChP) * 100) : 0;
-
-                const strParts = [];
-                if (tmChP > 0 && chPct >= defPct + 10) strParts.push(`<strong>Chasing (${tmChW}/${tmChP}W, ${chPct}%)</strong>`);
-                else if (tmDefP > 0 && defPct >= chPct + 10) strParts.push(`<strong>Defending (${tmDefW}/${tmDefP}W, ${defPct}%)</strong>`);
-                else strParts.push(`<strong>Balanced (${tmDefW}/${tmDefP} Def, ${tmChW}/${tmChP} Ch)</strong>`);
-                if (bestBat) strParts.push(`Bat peak <strong>${bestBat.short} (${bestBat.rpo} RPO)</strong>`);
-                if (bestBowl) strParts.push(`Bowl strike <strong>${bestBowl.short} (${bestBowl.avgW} w/m)</strong>`);
-                strengthHtml = strParts.join(' • ');
-
-                const wkParts = [];
-                if (tmDefP > 0 && tmChP > 0) {
-                    if (defPct < chPct - 10) wkParts.push(`<strong>Defend weak (${defPct}%)</strong>`);
-                    else if (chPct < defPct - 10) wkParts.push(`<strong>Chase weak (${chPct}%)</strong>`);
-                }
-                if (worstBatWkt) wkParts.push(`Wkt loss <strong>${worstBatWkt.short} (${worstBatWkt.avgW} w/m)</strong>`);
-                if (tmBatPaceW + tmBatSpinW > 0) {
-                    const vulnBowl = tmBatSpinW > tmBatPaceW ? `Spin ke against (${tmBatSpinW}W)` : `Pace ke against (${tmBatPaceW}W)`;
-                    wkParts.push(`<strong>${vulnBowl}</strong>`);
-                } else if (leakBowl) {
-                    wkParts.push(`Bowl leak <strong>${leakBowl.short} (${leakBowl.rpo} RPO)</strong>`);
-                }
-                weaknessHtml = wkParts.length > 0 ? wkParts.join(' • ') : 'Abhi clear weakness pattern nahi mila.';
-            } else {
-                // Venue / Tournament / Overall Strength & Danger Zone
-                const topTeam = Array.from(teamLeaders.values()).filter(x => x.p >= 2).sort((a, b) => (b.w / b.p) - (a.w / a.p) || b.w - a.w)[0];
-                const bestRun1 = i1Stats.filter(x => x.rpo !== null).sort((a, b) => b.rpo - a.rpo)[0];
-                const bestWkt1 = i1Stats.filter(x => x.totW > 0).sort((a, b) => b.totW - a.totW)[0];
-                const bestWkt2 = i2Stats.filter(x => x.totW > 0).sort((a, b) => b.totW - a.totW)[0];
-
-                strengthHtml = `${topTeam ? `Top Team <strong>${topTeam.name} (${topTeam.w}/${topTeam.p}W)</strong> • ` : ''}${bestRun1 ? `Fastest scoring <strong>${bestRun1.short} (${bestRun1.rpo} RPO)</strong>` : `Avg 1st Inn <strong>${avg1}</strong>`}`;
-                weaknessHtml = `${bestWkt1 ? `1st Inn danger <strong>${bestWkt1.short} (${bestWkt1.totW}w)</strong>` : 'Wkt data pending'}${bestWkt2 ? ` • 2nd Inn danger <strong>${bestWkt2.short} (${bestWkt2.totW}w)</strong>` : ''}`;
-            }
-
-            // 2. VENUE / PITCH ADVANTAGE BLOCK
-            const totP = p1Sum + p2Sum, totS = s1Sum + s2Sum;
-            const pShare = (totP + totS) > 0 ? Math.round((totP / (totP + totS)) * 100) : 0;
-            const sShare = (totP + totS) > 0 ? 100 - pShare : 0;
-            const tossAdv = w2Pct >= 56
-                ? `<strong>Chase Advantage (${w2Pct}%)</strong> (avg chased ~${avgChTarget})`
-                : (w1Pct >= 56 ? `<strong>Defend Advantage (${w1Pct}%)</strong> (par ~${avgDefPar}+)` : `<strong>Balanced (${w1Pct}% Def vs ${w2Pct}% Ch)</strong>`);
-            const bowlAdv = (totP + totS) > 0
-                ? (pShare >= 56 ? `<strong>Pacers (${pShare}%P)</strong>` : (sShare >= 56 ? `<strong>Spinners (${sShare}%S)</strong>` : `<strong>Pace/Spin Even (${pShare}/${sShare}%)</strong>`))
-                : 'Pace/Spin N/A';
-            const venueAdvHtml = `${tossAdv} • Bowl Edge: ${bowlAdv}.`;
-
-            // 3. LATER PHASE BEHAVIOR ("LATER KYA HOTA HAI")
-            const earlyR1 = (i1Stats[0].rpo !== null && i1Stats[1].rpo !== null) ? +((i1Stats[0].rpo + i1Stats[1].rpo) / 2).toFixed(2) : null;
-            const lateR1 = (i1Stats[2].rpo !== null && i1Stats[3].rpo !== null) ? +((i1Stats[2].rpo + i1Stats[3].rpo) / 2).toFixed(2) : null;
-            const p1ShareInn1 = (p1Sum + s1Sum) > 0 ? Math.round((s1Sum / (p1Sum + s1Sum)) * 100) : null;
-            const sShareInn2 = (p2Sum + s2Sum) > 0 ? Math.round((s2Sum / (p2Sum + s2Sum)) * 100) : null;
-
-            const laterParts = [];
-            if (earlyR1 !== null && lateR1 !== null) {
-                const diffRpo = +(lateR1 - earlyR1).toFixed(2);
-                if (diffRpo >= 0.8) laterParts.push(`<strong>Death Acceleration:</strong> 11–20o mein RPO +${diffRpo} badhta hai (${earlyR1} → ${lateR1})`);
-                else if (diffRpo <= -0.5) laterParts.push(`<strong>Pitch Slows Later:</strong> 11–20o mein RPO girta hai (${earlyR1} → ${lateR1})`);
-                else laterParts.push(`<strong>Steady Tempo:</strong> 1–10o (${earlyR1}) vs 11–20o (${lateR1} RPO)`);
-            }
-            if (p1ShareInn1 !== null && sShareInn2 !== null) {
-                if (sShareInn2 >= p1ShareInn1 + 8) laterParts.push(`2nd Inn mein <strong>Spin grip badhta hai (${p1ShareInn1}% → ${sShareInn2}%S)</strong>`);
-                else if (w2Pct >= 58 && avg2 >= avg1 - 15) laterParts.push(`2nd Inn mein <strong>batting/dew easy</strong> ho jaati hai (${w2Pct}% chase win)`);
-                else laterParts.push(`2nd Inn shift <strong>${avg2 - avg1 >= 0 ? '+' : ''}${avg2 - avg1} runs</strong>`);
-            } else {
-                laterParts.push(`2nd Inn avg shift: <strong>${avg2 - avg1 >= 0 ? '+' : ''}${avg2 - avg1} runs</strong>`);
-            }
-            const laterHtml = laterParts.join(' • ') + '.';
-
-            bodyEl.innerHTML = `
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px;">
-                    <span style="font-size:10px; color:#9ca3af; font-weight:600;">RPO & Phase Weighted Engine</span>
-                    <span class="ai-conf-pill ${confClass}">${confLabel}</span>
-                </div>
-                <div class="ai-tag-grid">
-                    <div class="ai-mini-block">
-                        <span class="ai-mini-lbl str">💪 Strength</span>
-                        <span class="ai-mini-txt">${strengthHtml}</span>
-                    </div>
-                    <div class="ai-mini-block">
-                        <span class="ai-mini-lbl wk">⚠️ Weakness / Risk</span>
-                        <span class="ai-mini-txt">${weaknessHtml}</span>
-                    </div>
-                    <div class="ai-mini-block full">
-                        <span class="ai-mini-lbl adv">🏟️ Venue / Pitch Advantage</span>
-                        <span class="ai-mini-txt">${venueAdvHtml}</span>
-                    </div>
-                    <div class="ai-mini-block full">
-                        <span class="ai-mini-lbl lat">⏳ Later Kya Hota Hai (11–20o & 2nd Inn)</span>
-                        <span class="ai-mini-txt">${laterHtml}</span>
-                    </div>
-                </div>
-            `;
+            banner.innerHTML = `<strong>🏏 ${teamQuery.toUpperCase()} @ ${placeTxt}:</strong> Bat 1st: <strong>${batFirstWins}/${batFirstCount}W</strong> • Chase: <strong>${chaseWins}/${chaseCount}W</strong>`;
         }
 
         function updateStats(matches) {
@@ -3542,22 +3521,13 @@
 
             const avg1 = Math.round(r1 / t);
             const avg2 = Math.round(r2 / t);
-            let cum10Sum = 0, cum10Cnt = 0, cum10FinalSum = 0;
-            matches.forEach(m => {
-                const norm1 = normalizeInnings(m.inn1, m.format || 'T20');
-                if (norm1.cumulative.ov10 !== null && norm1.cumulative.ov10 > 0 && norm1.runs > 0) {
-                    cum10Sum += norm1.cumulative.ov10;
-                    cum10FinalSum += norm1.runs;
-                    cum10Cnt++;
-                }
-            });
+            const avg10_1 = ov10_1_cnt > 0 ? Math.round(ov10_1 / ov10_1_cnt) : 0;
+            const avg20_1 = ov20_1_cnt > 0 ? Math.round(ov20_1 / ov20_1_cnt) : avg1;
 
             if (projEl) {
-                if (cum10Cnt > 0) {
-                    const avgCum10 = cum10Sum / cum10Cnt;
-                    const avgFinalFrom10 = Math.round(cum10FinalSum / cum10Cnt);
-                    const mult = (avgFinalFrom10 / avgCum10).toFixed(2);
-                    projEl.textContent = `~${avgFinalFrom10} (${mult}x)`;
+                if (avg10_1 > 0 && avg20_1 > 0) {
+                    const mult = (avg20_1 / avg10_1).toFixed(2);
+                    projEl.textContent = `~${avg20_1} (${mult}x)`;
                 } else {
                     projEl.textContent = `~${avg1}`;
                 }
@@ -3688,7 +3658,6 @@ function fmtSessVal(val) {
                     </div>
                 </div>
 
-                ${buildSingleMatchRecap(m)}
                 <div class="match-footer" style="margin-top: 12px; padding-top: 10px;">🏆 ${m.winner || 'Result Decided'}</div>
             `;
 
