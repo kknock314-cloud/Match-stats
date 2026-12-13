@@ -2746,13 +2746,14 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
         import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
         import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-        let createAIDashboard = null;
+        let createAIDashboard = () => ({ update: () => {} });
         try {
             const mod = await import("./ai-dashboard.js");
-            createAIDashboard = mod.createAIDashboard;
+            if (typeof mod.createAIDashboard === "function") {
+                createAIDashboard = mod.createAIDashboard;
+            }
         } catch (aiModErr) {
             console.warn("AI Dashboard module fallback:", aiModErr);
-            createAIDashboard = () => ({ update: () => {} });
         }
 
         const firebaseConfig = {

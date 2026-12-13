@@ -1,7 +1,18 @@
-const CACHE_NAME = 'pitchstats-v54';
+const CACHE_NAME = 'pitchstats-v55';
+const PRECACHE_ASSETS = [
+  './',
+  './index.html',
+  './ai-dashboard.js',
+  './ai-engine.js',
+  './manifest.json'
+];
 
-self.addEventListener('install', () => {
-  self.skipWaiting();
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(PRECACHE_ASSETS).catch(() => {}))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {
