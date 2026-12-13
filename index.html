@@ -893,13 +893,14 @@
             border: none;
             background: transparent;
             color: var(--text-muted);
-            font-size: 11.5px;
+            font-size: 10.5px;
             font-weight: 700;
-            padding: 7px 10px;
+            padding: 7px 6px;
             border-radius: 9px;
             cursor: pointer;
             transition: all 0.16s ease;
             text-align: center;
+            white-space: nowrap;
         }
 
         .stats-tab-btn.active {
@@ -2540,7 +2541,7 @@
         <div class="stats-tabs-bar">
             <div class="stats-tab-group">
                 <button type="button" class="stats-tab-btn active" data-stat-tab="core">⚡ Core Stats</button>
-                <button type="button" class="stats-tab-btn" data-stat-tab="deep">📊 Deep Wkts & Edge</button>
+                <button type="button" class="stats-tab-btn" data-stat-tab="deep">📊 Deep Edge</button>
                 <button type="button" class="stats-tab-btn" data-stat-tab="ai">🧠 AI Engine</button>
             </div>
         </div>
@@ -4568,9 +4569,6 @@ function fmtSessVal(val) {
             };
 
             document.getElementById('previewBody').innerHTML = `
-                <div class="preview-view-bar">
-                    <button type="button" class="preview-side-btn" id="toggleSideBySideBtn">↔️ Side-by-Side Innings</button>
-                </div>
                 <div class="preview-meta-grid">
                     <div class="preview-meta-pill"><span>League / Series</span><span>${m.leagueName || '-'}</span></div>
                     <div class="preview-meta-pill"><span>Match & Format</span><span>#${m.matchNo || '-'} • ${m.format || 'T20'}</span></div>
@@ -4578,48 +4576,49 @@ function fmtSessVal(val) {
                     <div class="preview-meta-pill"><span>Pitch / Playlist</span><span>${m.pitchTrack ? `🎛️ ${m.pitchTrack}` : (isUnlistedPitch(m.pitchNo) ? 'No Pitch #' : m.pitchNo)}</span></div>
                 </div>${m.pitchCondition ? `<div class="preview-meta-pill" style="margin-bottom:12px;"><span>Pitch Condition</span><span>🌱 ${m.pitchCondition}</span></div>` : ''}
 
-                <div class="preview-inns-stack" id="previewInnsStack">
-                    <div class="preview-inn-box" style="margin-bottom:0;">
-                        <div class="preview-inn-top">
-                            <span class="preview-inn-title">1st Innings</span>
-                            <span class="preview-inn-score">${m.inn1?.runs ?? 0}/${m.inn1?.wkts ?? 0} (${m.inn1?.overs ?? 0} ov)</span>
-                        </div>
-                        ${buildSessGrid(m.inn1)}
-                        <div class="preview-bowl-line">
-                            <span>Pacers Wkts: <strong>${m.inn1?.pacers ?? 0}</strong></span>
-                            <span>Spinners Wkts: <strong>${m.inn1?.spinners ?? 0}</strong></span>
-                        </div>
-                        ${buildCrexPreviewTables(m.inn1)}
-                    </div>
+                <div class="crex-inn-tabs" id="previewInnTabs">
+                    <button type="button" class="crex-inn-tab-btn active" data-prev-inn="1">1st Innings</button>
+                    <button type="button" class="crex-inn-tab-btn" data-prev-inn="2">2nd Innings</button>
+                </div>
 
-                    <div class="preview-inn-box" style="margin-bottom:0;">
-                        <div class="preview-inn-top">
-                            <span class="preview-inn-title">2nd Innings</span>
-                            <span class="preview-inn-score">${m.inn2?.runs ?? 0}/${m.inn2?.wkts ?? 0} (${m.inn2?.overs ?? 0} ov)</span>
-                        </div>
-                        ${buildSessGrid(m.inn2)}
-                        <div class="preview-bowl-line">
-                            <span>Pacers Wkts: <strong>${m.inn2?.pacers ?? 0}</strong></span>
-                            <span>Spinners Wkts: <strong>${m.inn2?.spinners ?? 0}</strong></span>
-                        </div>
-                        ${buildCrexPreviewTables(m.inn2)}
+                <div id="previewInnPane1" class="preview-inn-box" style="margin-bottom:0;">
+                    <div class="preview-inn-top">
+                        <span class="preview-inn-title">1st Innings</span>
+                        <span class="preview-inn-score">${m.inn1?.runs ?? 0}/${m.inn1?.wkts ?? 0} (${m.inn1?.overs ?? 0} ov)</span>
                     </div>
+                    ${buildSessGrid(m.inn1)}
+                    <div class="preview-bowl-line">
+                        <span>Pacers Wkts: <strong>${m.inn1?.pacers ?? 0}</strong></span>
+                        <span>Spinners Wkts: <strong>${m.inn1?.spinners ?? 0}</strong></span>
+                    </div>
+                    ${buildCrexPreviewTables(m.inn1)}
+                </div>
+
+                <div id="previewInnPane2" class="preview-inn-box" style="display:none;margin-bottom:0;">
+                    <div class="preview-inn-top">
+                        <span class="preview-inn-title">2nd Innings</span>
+                        <span class="preview-inn-score">${m.inn2?.runs ?? 0}/${m.inn2?.wkts ?? 0} (${m.inn2?.overs ?? 0} ov)</span>
+                    </div>
+                    ${buildSessGrid(m.inn2)}
+                    <div class="preview-bowl-line">
+                        <span>Pacers Wkts: <strong>${m.inn2?.pacers ?? 0}</strong></span>
+                        <span>Spinners Wkts: <strong>${m.inn2?.spinners ?? 0}</strong></span>
+                    </div>
+                    ${buildCrexPreviewTables(m.inn2)}
                 </div>
 
                 <div class="match-footer" style="margin-top: 12px; padding-top: 10px;">🏆 ${m.winner || 'Result Decided'}</div>
                 ${isAdmin ? `<button type="button" class="btn-primary" style="margin-top:10px;padding:10px;font-size:12.5px;" onclick="previewModal.style.display='none'; openPlayerScorecard('${m.id}');">🏏 Open Full Match Player Scorecard</button>` : ''}
             `;
 
-            const sbsBtn = document.getElementById('toggleSideBySideBtn');
-            const sbsStack = document.getElementById('previewInnsStack');
-            const pSheet = previewModal.querySelector('.preview-sheet');
-            if (sbsBtn && sbsStack && pSheet) {
-                sbsBtn.addEventListener('click', () => {
-                    const isSide = sbsStack.classList.toggle('side-by-side');
-                    pSheet.classList.toggle('wide-sheet', isSide);
-                    sbsBtn.textContent = isSide ? '↕️ Stacked Innings' : '↔️ Side-by-Side Innings';
+            document.querySelectorAll('[data-prev-inn]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const which = Number(btn.getAttribute('data-prev-inn')) === 2 ? 2 : 1;
+                    document.querySelectorAll('[data-prev-inn]').forEach(b => b.classList.toggle('active', Number(b.getAttribute('data-prev-inn')) === which));
+                    document.getElementById('previewInnPane1').style.display = which === 1 ? 'block' : 'none';
+                    document.getElementById('previewInnPane2').style.display = which === 2 ? 'block' : 'none';
                 });
-            }
+            });
             previewModal.style.display = 'flex';
             pushAppState('previewModal');
         };
