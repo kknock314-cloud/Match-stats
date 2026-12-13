@@ -918,6 +918,103 @@
             display: flex;
         }
 
+        .team-dc-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .team-dc-card {
+            background: rgba(18, 22, 30, 0.94);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 13px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+        }
+
+        .team-dc-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .team-dc-name {
+            font-size: 13px;
+            font-weight: 800;
+            color: #f8fafc;
+            letter-spacing: 0.2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .team-dc-badge {
+            font-size: 9.5px;
+            font-weight: 800;
+            padding: 2px 8px;
+            border-radius: 999px;
+            flex-shrink: 0;
+            letter-spacing: 0.3px;
+        }
+
+        .team-dc-badge.defend {
+            color: #fde047;
+            background: rgba(250, 204, 21, 0.14);
+            border: 1px solid rgba(250, 204, 21, 0.35);
+        }
+
+        .team-dc-badge.chase {
+            color: #34d399;
+            background: rgba(52, 211, 153, 0.14);
+            border: 1px solid rgba(52, 211, 153, 0.35);
+        }
+
+        .team-dc-badge.balanced {
+            color: #9ca3af;
+            background: rgba(156, 163, 175, 0.12);
+            border: 1px solid rgba(156, 163, 175, 0.28);
+        }
+
+        .team-dc-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .team-dc-box {
+            background: rgba(7, 8, 11, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 9px;
+            padding: 7px 9px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .team-dc-box .dc-lbl {
+            font-size: 8.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            letter-spacing: 0.4px;
+        }
+
+        .team-dc-box .dc-main {
+            font-size: 13.5px;
+            font-weight: 800;
+            color: #facc15;
+        }
+
+        .team-dc-box .dc-sub {
+            font-size: 10px;
+            color: #9ca3af;
+            font-weight: 600;
+        }
+
         .btn-load-more {
             width: 100%;
             background: rgba(59, 130, 246, 0.12);
@@ -1437,11 +1534,12 @@
             <div class="team-venue-banner" id="teamVenueBanner"></div>
         </section>
 
-        <!-- Clean Segmented Tabs: Surface Core Stats vs Deep Wkts & Edge -->
+        <!-- Clean Segmented Tabs: Core Stats, Deep Wkts & Edge, and Per-Team Defend vs Chase -->
         <div class="stats-tabs-bar">
             <div class="stats-tab-group">
                 <button type="button" class="stats-tab-btn active" data-stat-tab="core">⚡ Core Stats</button>
-                <button type="button" class="stats-tab-btn" data-stat-tab="deep">📊 Deep Wkts & Edge</button>
+                <button type="button" class="stats-tab-btn" data-stat-tab="deep">📊 Wkts & Edge</button>
+                <button type="button" class="stats-tab-btn" data-stat-tab="teams">🏏 Defend / Chase</button>
             </div>
         </div>
 
@@ -1585,6 +1683,13 @@
                     </div>
                 </div>
             </section>
+        </div>
+
+        <!-- TAB 3: Per-Team Separate Defend vs Chase Breakdown -->
+        <div class="tab-pane" id="tabPaneTeams">
+            <div class="team-dc-list" id="teamDefendChaseList">
+                <p class="empty-state">Loading team Defend vs Chase stats...</p>
+            </div>
         </div>
 
         <section class="history-section">
@@ -2334,6 +2439,7 @@
                 const target = btn.getAttribute('data-stat-tab');
                 document.getElementById('tabPaneCore').classList.toggle('active', target === 'core');
                 document.getElementById('tabPaneDeep').classList.toggle('active', target === 'deep');
+                document.getElementById('tabPaneTeams').classList.toggle('active', target === 'teams');
             });
         });
 
@@ -2651,7 +2757,125 @@
             renderList(filtered);
         }
 
+        function renderTeamDefendChase(matches, teamQuery) {
+            const container = document.getElementById('teamDefendChaseList');
+            if (!container) return;
+            if (!matches || matches.length === 0) {
+                container.innerHTML = '<p class="empty-state">No matches found for selected filters.</p>';
+                return;
+            }
+
+            const teamMap = new Map();
+            const getOrInit = (rawName) => {
+                const clean = String(rawName || '').trim();
+                if (!clean || clean === '-' || clean === 'Team 1' || clean === 'Team 2') return null;
+                const key = clean.toLowerCase();
+                if (!teamMap.has(key)) {
+                    teamMap.set(key, {
+                        name: clean,
+                        defPlayed: 0,
+                        defWins: 0,
+                        defRuns: 0,
+                        defRunsCnt: 0,
+                        chasePlayed: 0,
+                        chaseWins: 0,
+                        chaseRuns: 0,
+                        chaseRunsCnt: 0
+                    });
+                }
+                return teamMap.get(key);
+            };
+
+            matches.forEach(m => {
+                const w = String(m.winner || '');
+                const decided = w.includes('Won');
+                const chaseWon = w.includes('(Chase)');
+
+                const t1Obj = getOrInit(m.team1);
+                if (t1Obj) {
+                    t1Obj.defPlayed++;
+                    if (decided && !chaseWon) t1Obj.defWins++;
+                    const r1 = Number(m.inn1?.runs || 0);
+                    if (r1 > 0) { t1Obj.defRuns += r1; t1Obj.defRunsCnt++; }
+                }
+
+                const t2Obj = getOrInit(m.team2);
+                if (t2Obj) {
+                    t2Obj.chasePlayed++;
+                    if (decided && chaseWon) t2Obj.chaseWins++;
+                    const r2 = Number(m.inn2?.runs || 0);
+                    if (r2 > 0) { t2Obj.chaseRuns += r2; t2Obj.chaseRunsCnt++; }
+                }
+            });
+
+            let teamsArr = Array.from(teamMap.values());
+            if (teamQuery) {
+                teamsArr = teamsArr.filter(item => item.name.toLowerCase().includes(teamQuery));
+            }
+
+            teamsArr.sort((a, b) => {
+                const totA = a.defPlayed + a.chasePlayed;
+                const totB = b.defPlayed + b.chasePlayed;
+                if (totB !== totA) return totB - totA;
+                return (b.defWins + b.chaseWins) - (a.defWins + a.chaseWins);
+            });
+
+            if (teamsArr.length === 0) {
+                container.innerHTML = '<p class="empty-state">No team records available.</p>';
+                return;
+            }
+
+            container.innerHTML = teamsArr.map(tm => {
+                const defPct = tm.defPlayed > 0 ? Math.round((tm.defWins / tm.defPlayed) * 100) : 0;
+                const chasePct = tm.chasePlayed > 0 ? Math.round((tm.chaseWins / tm.chasePlayed) * 100) : 0;
+                const avgDef = tm.defRunsCnt > 0 ? Math.round(tm.defRuns / tm.defRunsCnt) : 0;
+                const avgChase = tm.chaseRunsCnt > 0 ? Math.round(tm.chaseRuns / tm.chaseRunsCnt) : 0;
+                const totalP = tm.defPlayed + tm.chasePlayed;
+                const totalW = tm.defWins + tm.chaseWins;
+
+                let edgeClass = 'balanced';
+                let edgeText = `Balanced (${totalW}/${totalP}W)`;
+                if (tm.defPlayed > 0 && tm.chasePlayed > 0) {
+                    if (defPct - chasePct >= 15) {
+                        edgeClass = 'defend';
+                        edgeText = `Defend Strong (${totalW}/${totalP}W)`;
+                    } else if (chasePct - defPct >= 15) {
+                        edgeClass = 'chase';
+                        edgeText = `Chase Strong (${totalW}/${totalP}W)`;
+                    }
+                } else if (tm.defPlayed > 0 && defPct >= 50) {
+                    edgeClass = 'defend';
+                    edgeText = `Defend (${totalW}/${totalP}W)`;
+                } else if (tm.chasePlayed > 0 && chasePct >= 50) {
+                    edgeClass = 'chase';
+                    edgeText = `Chase (${totalW}/${totalP}W)`;
+                }
+
+                return `
+                    <div class="team-dc-card">
+                        <div class="team-dc-top">
+                            <span class="team-dc-name">🏏 ${tm.name}</span>
+                            <span class="team-dc-badge ${edgeClass}">${edgeText}</span>
+                        </div>
+                        <div class="team-dc-grid">
+                            <div class="team-dc-box">
+                                <span class="dc-lbl">🛡️ DEFEND (BAT 1ST)</span>
+                                <span class="dc-main">${tm.defWins}/${tm.defPlayed}W (${defPct}%)</span>
+                                <span class="dc-sub">Avg Score: ${avgDef}</span>
+                            </div>
+                            <div class="team-dc-box">
+                                <span class="dc-lbl">⚡ CHASE (BAT 2ND)</span>
+                                <span class="dc-main" style="color: #34d399;">${tm.chaseWins}/${tm.chasePlayed}W (${chasePct}%)</span>
+                                <span class="dc-sub">Avg Score: ${avgChase}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
         function updateTeamVenueBanner(matches, teamQuery, venueQuery) {
+            renderTeamDefendChase(matches, teamQuery);
             const banner = document.getElementById('teamVenueBanner');
             if (!banner) return;
             if (!teamQuery || matches.length === 0) {
@@ -2673,9 +2897,11 @@
                     if (w.includes('(Chase)')) chaseWins++;
                 }
             });
+            const defPct = batFirstCount > 0 ? Math.round((batFirstWins / batFirstCount) * 100) : 0;
+            const chasePct = chaseCount > 0 ? Math.round((chaseWins / chaseCount) * 100) : 0;
             const placeTxt = venueQuery ? venueQuery.toUpperCase() : 'SELECTED FILTER';
             banner.style.display = 'block';
-            banner.innerHTML = `<strong>🏏 ${teamQuery.toUpperCase()} @ ${placeTxt}:</strong> Bat 1st: <strong>${batFirstWins}/${batFirstCount}W</strong> • Chase: <strong>${chaseWins}/${chaseCount}W</strong>`;
+            banner.innerHTML = `<strong>🏏 ${teamQuery.toUpperCase()} @ ${placeTxt}:</strong> Defend: <strong>${batFirstWins}/${batFirstCount}W (${defPct}%)</strong> • Chase: <strong>${chaseWins}/${chaseCount}W (${chasePct}%)</strong>`;
         }
 
         function updateStats(matches) {
