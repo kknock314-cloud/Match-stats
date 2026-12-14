@@ -2483,34 +2483,29 @@
                 </div>
             </div>
 
-            <div class="filter-drawer-bar">
-                <button type="button" class="btn-more-filters" id="toggleMoreFiltersBtn">
-                    <span>🎛️ Pitch / Strip / Form</span>
+            <div class="filter-drawer-bar" style="gap:6px;flex-wrap:nowrap;">
+                <button type="button" class="btn-more-filters" id="toggleMoreFiltersBtn" style="flex-shrink:0;padding:5px 9px;">
+                    <span>🎛️ More</span>
                     <span id="moreFiltersArrow">▾</span>
                 </button>
-                <span class="sample-pill" id="sampleSizeBadge">0 MATCHES</span>
+                <div class="form-group autocomplete-container" style="flex:1.15;min-width:0;gap:0;margin:0;">
+                    <div class="input-wrapper has-arrow" id="wrapFilterTrack">
+                        <input type="text" id="filterTrack" placeholder="Strip..." autocomplete="off" style="padding:5px 24px 5px 9px;font-size:11px;border-radius:999px;">
+                        <button type="button" class="btn-field-clear" data-clear="filterTrack" aria-label="Clear strip" style="right:5px;width:16px;height:16px;font-size:10.5px;">&times;</button>
+                    </div>
+                    <ul class="autocomplete-list" id="filterTrackList"></ul>
+                </div>
+                <div class="form-group autocomplete-container" style="flex:0.95;min-width:0;gap:0;margin:0;">
+                    <div class="input-wrapper has-arrow" id="wrapFilterPitch">
+                        <input type="text" id="filterPitch" placeholder="Pitch #..." autocomplete="off" style="padding:5px 24px 5px 9px;font-size:11px;border-radius:999px;">
+                        <button type="button" class="btn-field-clear" data-clear="filterPitch" aria-label="Clear pitch" style="right:5px;width:16px;height:16px;font-size:10.5px;">&times;</button>
+                    </div>
+                    <ul class="autocomplete-list" id="filterPitchList"></ul>
+                </div>
+                <span class="sample-pill" id="sampleSizeBadge" style="flex-shrink:0;padding:3px 7px;font-size:9.5px;">0 MATCHES</span>
             </div>
 
             <div class="more-filters-panel" id="moreFiltersPanel">
-                <div class="row-2">
-                    <div class="form-group autocomplete-container">
-                        <label>🎛️ Same-Pitch Strip</label>
-                        <div class="input-wrapper has-arrow" id="wrapFilterTrack">
-                            <input type="text" id="filterTrack" placeholder="All Strips..." autocomplete="off">
-                            <button type="button" class="btn-field-clear" data-clear="filterTrack" aria-label="Clear strip">&times;</button>
-                        </div>
-                        <ul class="autocomplete-list" id="filterTrackList"></ul>
-                    </div>
-                    <div class="form-group autocomplete-container">
-                        <label>🔢 Pitch No.</label>
-                        <div class="input-wrapper has-arrow" id="wrapFilterPitch">
-                            <input type="text" id="filterPitch" placeholder="All Pitches..." autocomplete="off">
-                            <button type="button" class="btn-field-clear" data-clear="filterPitch" aria-label="Clear pitch">&times;</button>
-                        </div>
-                        <ul class="autocomplete-list" id="filterPitchList"></ul>
-                    </div>
-                </div>
-
                 <div class="row-2">
                     <div class="form-group">
                         <label>🌱 Pitch Condition</label>
