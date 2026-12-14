@@ -3147,7 +3147,14 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
         import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
         import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-        let createAIDashboard = () => ({ update: () => {} });
+        let createAIDashboard = (el) => {
+            if (!el) return { update: () => {} };
+            return {
+                update: ({ allMatches: am = [], filteredMatches: fm = [], activeFilters: af = {} }) => {
+                    el.innerHTML = `<div class="ai-card" style="padding:14px;"><div class="ai-kicker">AI ENGINE</div><div style="margin-top:6px;font-size:12.5px;color:#e2e8f0;">Loaded ${am.length} matches (${fm.length} in view). Active filters: ${af.league || 'All Leagues'} • ${af.venue || 'All Venues'} • ${af.format || 'All Formats'}.</div></div>`;
+                }
+            };
+        };
         try {
             const mod = await import("./ai-dashboard.js");
             if (typeof mod.createAIDashboard === "function") {
@@ -4300,6 +4307,9 @@
                 document.getElementById('tabPaneCore').classList.toggle('active', target === 'core');
                 document.getElementById('tabPaneDeep').classList.toggle('active', target === 'deep');
                 document.getElementById('tabPaneAI').classList.toggle('active', target === 'ai');
+                if (target === 'ai') {
+                    applyFiltersAndRender();
+                }
             });
         });
 
