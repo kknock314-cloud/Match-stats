@@ -2994,13 +2994,13 @@
                     <span style="font-size:10px;color:#94a3b8;">Optional</span>
                 </div>
                 <div id="superOverSection" style="display:none;margin-top:8px;background:rgba(9,13,20,0.52);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:10px;">
-                    <div style="font-size:10.5px;font-weight:800;color:#facc15;text-transform:uppercase;margin-bottom:6px;">Super Over — 1st Bat</div>
+                    <div style="font-size:10.5px;font-weight:800;color:#facc15;text-transform:uppercase;margin-bottom:6px;">Super Over — 1st Bat (Chase Team)</div>
                     <div class="row-3" style="margin-top:0;">
                         <div class="form-group"><label>SO 1 Runs</label><input type="number" id="so1Runs" min="0" placeholder="R"></div>
                         <div class="form-group"><label>SO 1 Wkts</label><input type="number" id="so1Wkts" min="0" max="2" placeholder="W"></div>
                         <div class="form-group"><label>SO 1 Overs</label><input type="number" step="0.1" id="so1Overs" min="0" max="1" placeholder="1.0"></div>
                     </div>
-                    <div style="font-size:10.5px;font-weight:800;color:#38bdf8;text-transform:uppercase;margin-top:10px;margin-bottom:6px;">Super Over — 2nd Bat (Chase)</div>
+                    <div style="font-size:10.5px;font-weight:800;color:#38bdf8;text-transform:uppercase;margin-top:10px;margin-bottom:6px;">Super Over — 2nd Bat (1st-Inn Team)</div>
                     <div class="row-3" style="margin-top:0;">
                         <div class="form-group"><label>SO 2 Runs</label><input type="number" id="so2Runs" min="0" placeholder="R"></div>
                         <div class="form-group"><label>SO 2 Wkts</label><input type="number" id="so2Wkts" min="0" max="2" placeholder="W"></div>
@@ -3906,6 +3906,11 @@
             const so1R = soEnabled ? (parseInt(document.getElementById('so1Runs')?.value, 10) || 0) : 0;
             const so2R = soEnabled ? (parseInt(document.getElementById('so2Runs')?.value, 10) || 0) : 0;
 
+            // In regulation: team1Name batted 1st, team2Name chased (2nd).
+            // On a tie, the chasing team (team2Name) bats 1st in the Super Over, and team1Name bats 2nd.
+            const soFirstBatter = team2Name;
+            const soSecondBatter = team1Name;
+
             let winner = "Result Pending";
             if (run1 > run2) {
                 winner = `${team1Name} Won`;
@@ -3913,10 +3918,10 @@
                 winner = `${team2Name} Won (Chase)`;
             } else if (run1 > 0 && run1 === run2) {
                 if (soEnabled) {
-                    if (so2R > so1R) {
-                        winner = `${team2Name} Won (Super Over)`;
-                    } else if (so1R > so2R) {
-                        winner = `${team1Name} Won (Super Over)`;
+                    if (so1R > so2R) {
+                        winner = `${soFirstBatter} Won (Super Over)`;
+                    } else if (so2R > so1R) {
+                        winner = `${soSecondBatter} Won (Super Over)`;
                     } else {
                         winner = fmtVal === 'Test'
                             ? "Match Drawn / Tied (SO Tied)"
