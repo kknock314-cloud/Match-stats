@@ -4032,15 +4032,16 @@
                                     const srDisp = calcStrikeRate(b.r, b.b);
                                     const matchedBowlers = outByMap.get(rawBatName.toLowerCase()) || [];
                                     let statusSub = '';
-                                    if (b.status === 'not_out') {
-                                        statusSub = '<span class="crex-notout-tag">NOT OUT*</span>';
+                                    const isNotOut = b.status === 'not_out';
+                                    if (isNotOut) {
+                                        statusSub = '<span class="crex-notout-tag" title="Not Out">⭐</span>';
                                     } else if (b.runOut) {
                                         statusSub = `<div style="font-size:9px;color:#fdba74;font-weight:700;">RUN OUT</div>`;
                                     } else if (matchedBowlers.length > 0) {
                                         statusSub = `<div style="font-size:9px;color:#fde68a;font-weight:700;">b ${matchedBowlers.map(bn => bn.replace(/</g, '&lt;')).join(', ')}</div>`;
                                     }
                                     return `<tr>
-                                        <td>${rawBatName.replace(/</g, '&lt;')}${b.status === 'not_out' ? statusSub : ''}${b.status !== 'not_out' ? statusSub : ''}</td>
+                                        <td>${rawBatName.replace(/</g, '&lt;')}${isNotOut ? statusSub : ''}${!isNotOut ? statusSub : ''}</td>
                                         <td class="crex-hi">${rDisp}</td>
                                         <td>${bDisp}</td>
                                         <td>${f4Disp}</td>
