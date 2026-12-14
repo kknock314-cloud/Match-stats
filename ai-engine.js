@@ -2084,7 +2084,7 @@ export const CricketAIEngine = (() => {
             return {
                 title: 'AI Cricket Analyst Ready',
                 bullets: [
-                    'Ask about any player's venue record, form (hot/cold), player vs team, ground bowler help (Faster vs Spinner), or match prediction.'
+                    'Ask about any player venue record, form (hot/cold), player vs team, ground bowler help (Faster vs Spinner), or match prediction.'
                 ]
             };
         }
@@ -2258,9 +2258,105 @@ export const CricketAIEngine = (() => {
         if (pIntel.hotPlayers.length > 0) {
             bullets.push(`Key In-Form Players: ${pIntel.hotPlayers.slice(0, 3).map(p => p.name).join(', ')}.`);
         }
+        const cs = analysis.contextSplits;
+        if (cs?.day?.count > 0 && cs?.night?.count > 0) {
+            bullets.push(`Day vs Night: Day 1st Avg ${cs.day.avg1st ?? '-'} (Chase ${cs.day.chaseWinPct ?? '-'}%, n=${cs.day.count}) vs Night 1st Avg ${cs.night.avg1st ?? '-'} (Chase ${cs.night.chaseWinPct ?? '-'}%, n=${cs.night.count}).`);
+        }
+        if (cs?.chaseBands?.length > 0) {
+            const bandTxt = cs.chaseBands.map(b => `${b.label}: ${b.chased}/${b.total} chased (${b.chasePct}%)`).join(' • ');
+            bullets.push(`Target Chase Bands: ${bandTxt}.`);
+        }
+        if (cs?.wicketPressure?.dropRuns !== null) {
+            bullets.push(`Powerplay Wicket Impact (2+ wkts vs 0–1 wkt): Avg 1st total shifts by -${cs.wicketPressure.dropRuns} runs (${cs.wicketPressure.highEarlyWktAvg} vs ${cs.wicketPressure.lowEarlyWktAvg}).`);
+        }
         return {
             title: 'AI Match Prediction & Ground Brief',
             bullets: bullets.length ? bullets : ['No matching scorecards found in current filter.']
+        };
+    }
+
+
+    // =========================================================================
+    // FEATURE 12: DAY/NIGHT SPLIT, CHASE TARGET BANDS & WICKET PRESSURE
+    // =========================================================================
+    function analyzeDayNightAndChaseBands(matches) {
+        const dayMatches = matches.filter(m => (m.timeOfDay === 'Day' ? 'Day' : 'Night') === 'Day');
+        const nightMatches = matches.filter(m => (m.timeOfDay === 'Day' ? 'Day' : 'Night') !== 'Day');
+
+        const summarizeSplit = (arr) => {
+            if (!arr || arr.length === 0) return { count: 0, avg1st: null, avg2nd: null, chaseWinPct: null };
+            const r1 = arr.map(m => toNum(m.inn1?.runs, 0)).filter(x => x > 0);
+            const r2 = arr.map(m => toNum(m.inn2?.runs, 0)).filter(x => x > 0);
+            let chaseW = 0, dec = 0;
+            arr.forEach(m => {
+                const out = getMatchOutcome(m);
+                if (out === 'bat1st' || out === 'chase') {
+                    dec++;
+                    if (out === 'chase') chaseW++;
+                }
+            });
+            return {
+                count: arr.length,
+                avg1st: round1(mean(r1)),
+                avg2nd: round1(mean(r2)),
+                chaseWinPct: dec > 0 ? round1((chaseW / dec) * 100) : null
+            };
+        };
+
+        const bands = [
+            { label: '<150', min: 1, max: 149, chased: 0, defended: 0 },
+            { label: '150–169', min: 150, max: 169, chased: 0, defended: 0 },
+            { label: '170–189', min: 170, max: 189, chased: 0, defended: 0 },
+            { label: '190+', min: 190, max: 9999, chased: 0, defended: 0 }
+        ];
+
+        matches.forEach(m => {
+            const target = toNum(m.inn1?.runs, 0);
+            const out = getMatchOutcome(m);
+            if (target <= 0 || (out !== 'chase' && out !== 'bat1st')) return;
+            const b = bands.find(x => target >= x.min && target <= x.max);
+            if (!b) return;
+            if (out === 'chase') b.chased++;
+            else b.defended++;
+        });
+
+        const chaseBands = bands
+            .map(b => {
+                const tot = b.chased + b.defended;
+                return {
+                    ...b,
+                    total: tot,
+                    chasePct: tot > 0 ? round0((b.chased / tot) * 100) : null
+                };
+            })
+            .filter(b => b.total > 0);
+
+        const earlyWktHigh = [], earlyWktLow = [];
+        matches.forEach(m => {
+            const r1 = toNum(m.inn1?.runs, 0);
+            if (r1 <= 0) return;
+            const norm = normalizeInningsPhases(m.inn1);
+            const ppW = toNum(norm.w1_6, null);
+            if (ppW === null) return;
+            if (ppW >= 2) earlyWktHigh.push(r1);
+            else earlyWktLow.push(r1);
+        });
+
+        const wicketPressure = {
+            highEarlyWktAvg: round1(mean(earlyWktHigh)),
+            highEarlyWktCount: earlyWktHigh.length,
+            lowEarlyWktAvg: round1(mean(earlyWktLow)),
+            lowEarlyWktCount: earlyWktLow.length,
+            dropRuns: (earlyWktHigh.length > 0 && earlyWktLow.length > 0)
+                ? round1(mean(earlyWktLow) - mean(earlyWktHigh))
+                : null
+        };
+
+        return {
+            day: summarizeSplit(dayMatches),
+            night: summarizeSplit(nightMatches),
+            chaseBands,
+            wicketPressure
         };
     }
 
@@ -2288,6 +2384,7 @@ export const CricketAIEngine = (() => {
             expectedScore: scorePrediction?.expected1st
         }, liveTrading);
         const playerIntel = buildPlayerIntelligence(allMatches, context);
+        const contextSplits = analyzeDayNightAndChaseBands(activeSlice);
 
         const insights = [];
         if (venue.sampleSize === 0) {
@@ -2370,7 +2467,8 @@ export const CricketAIEngine = (() => {
             winProbability,
             liveTrading,
             similarity,
-            playerIntel
+            playerIntel,
+            contextSplits
         };
     }
 

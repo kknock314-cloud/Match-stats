@@ -39,6 +39,7 @@ export function createAIDashboard(containerEl) {
             pitch: false,
             venue: false,
             phases: false,
+            splits: false,
             teams: false,
             similarity: false
         },
@@ -563,6 +564,42 @@ export function createAIDashboard(containerEl) {
         return `<section class="ai-card">${sectionHeader('liveTrading', '📈', 'Live Match & Trading Desk', lt?.enabled ? `${lt.runs}/${lt.wkts} (${lt.overs} ov, ${lt.crr} RPO)` : 'Standby', 'hybrid')}${body}</section>`;
     }
 
+
+    function renderContextSplitsSection(cs) {
+        if (!cs) return '';
+        const bandsHtml = (cs.chaseBands && cs.chaseBands.length > 0)
+            ? `<div class="ai-kv-row" style="margin-top:6px;">` + cs.chaseBands.slice(0, 3).map(b =>
+                `<div class="ai-kv"><span>Target ${esc(b.label)}</span><strong class="${b.chasePct >= 55 ? 'emerald' : 'gold'}">${b.chasePct}% Chase</strong><em class="ai-muted" style="font-size:9px;">(${b.chased}/${b.total})</em></div>`
+            ).join('') + `</div>`
+            : `<div class="ai-footnote">No target chase band data in current slice.</div>`;
+
+        const wp = cs.wicketPressure;
+        const wktDropHtml = (wp && wp.dropRuns !== null)
+            ? `<div class="ai-trend-banner" style="margin-top:8px;">📉 <strong>2+ PP Wkts Impact:</strong> Avg 1st score drops by <strong>${wp.dropRuns} runs</strong> (${wp.highEarlyWktAvg} with 2+ PP wkts [n=${wp.highEarlyWktCount}] vs ${wp.lowEarlyWktAvg} with 0–1 PP wkts [n=${wp.lowEarlyWktCount}]).</div>`
+            : '';
+
+        const body = state.openSections.splits ? `
+        <div class="ai-acc-body">
+            <div class="ai-kv-row-2">
+                <div class="ai-mini-panel">
+                    <div class="ai-mp-lbl">☀️ Day Matches (n=${cs.day?.count || 0})</div>
+                    <div class="ai-mp-val gold">1st Avg ${fmtVal(cs.day?.avg1st)} • 2nd ${fmtVal(cs.day?.avg2nd)}</div>
+                    <div class="ai-mp-sub">Chase Win Rate: ${fmtVal(cs.day?.chaseWinPct, '%')}</div>
+                </div>
+                <div class="ai-mini-panel">
+                    <div class="ai-mp-lbl">🌙 Night Matches (n=${cs.night?.count || 0})</div>
+                    <div class="ai-mp-val cyan">1st Avg ${fmtVal(cs.night?.avg1st)} • 2nd ${fmtVal(cs.night?.avg2nd)}</div>
+                    <div class="ai-mp-sub">Chase Win Rate: ${fmtVal(cs.night?.chaseWinPct, '%')}</div>
+                </div>
+            </div>
+            <div class="ai-sub-h" style="margin-top:10px;">Target Chase Success Bands</div>
+            ${bandsHtml}
+            ${wktDropHtml}
+        </div>` : '';
+
+        return `<section class="ai-card">${sectionHeader('splits', '🌓', 'Day/Night, Chase Bands & Wicket Impact', `${cs.day?.count || 0}D / ${cs.night?.count || 0}N`, 'actual')}${body}</section>`;
+    }
+
     function renderPitchSection(pitch) {
         const body = state.openSections.pitch ? `
         <div class="ai-acc-body">
@@ -823,6 +860,7 @@ export function createAIDashboard(containerEl) {
             renderPitchSection(analysis.pitch),
             renderVenueSection(analysis.venue),
             renderPhaseSection(analysis.phases),
+            renderContextSplitsSection(analysis.contextSplits),
             renderTeamCompSection(analysis.teams),
             renderSimilaritySection(analysis.similarity)
         ].join('');
