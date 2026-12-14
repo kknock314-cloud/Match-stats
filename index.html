@@ -3814,7 +3814,7 @@
                     <input type="number" min="0" class="c-bowl-r" placeholder="R" title="Runs conceded" value="${data.r ?? ''}">
                     <input type="number" min="0" max="10" class="c-bowl-w" placeholder="W" title="Wickets" value="${data.w ?? ''}">
                 </div>
-                <div class="crex-victims-bar">
+                <div class="crex-victims-bar" style="display:none;">
                     <select class="crex-victim-sel c-victim-picker" title="Pick out batter from this innings batting lineup">
                         <option value="">+ Out Batter (Batting Lineup)</option>
                     </select>
@@ -3874,6 +3874,18 @@
                 pickerEl.value = '';
             });
             renderVictimChips();
+
+            const victimsBarEl = card.querySelector('.crex-victims-bar');
+            const wInputEl = card.querySelector('.c-bowl-w');
+            const syncVictimsVisibility = () => {
+                const wNum = parseInt((wInputEl?.value || '').trim(), 10) || 0;
+                const shouldShow = wNum > 0 || victims.length > 0;
+                if (victimsBarEl) victimsBarEl.style.display = shouldShow ? 'flex' : 'none';
+            };
+            if (wInputEl) {
+                wInputEl.addEventListener('input', syncVictimsVisibility);
+            }
+            syncVictimsVisibility();
 
             const refreshEcon = () => {
                 const rVal = card.querySelector('.c-bowl-r').value;
@@ -3986,6 +3998,20 @@
             const bowlers = Array.isArray(inn?.bowlers) ? inn.bowlers : [];
             if (batters.length === 0 && bowlers.length === 0) return '';
 
+            // Map each dismissed batter name -> list of bowlers who dismissed them
+            const outByMap = new Map();
+            bowlers.forEach(bw => {
+                const bName = String(bw?.name || '').trim();
+                if (!bName || bName === 'Bowler') return;
+                const dList = Array.isArray(bw?.dismissals) ? bw.dismissals : [];
+                dList.forEach(vic => {
+                    const vKey = String(vic || '').trim().toLowerCase();
+                    if (!vKey) return;
+                    if (!outByMap.has(vKey)) outByMap.set(vKey, []);
+                    outByMap.get(vKey).push(bName);
+                });
+            });
+
             let html = '';
             if (batters.length > 0) {
                 html += `
@@ -3998,16 +4024,23 @@
                             </thead>
                             <tbody>
                                 ${batters.map(b => {
+                                    const rawBatName = String(b.name || 'Batter').trim();
                                     const rDisp = (b.r !== undefined && b.r !== null) ? b.r : '-';
                                     const bDisp = (b.b !== undefined && b.b !== null) ? b.b : '-';
                                     const f4Disp = (b.fours !== undefined && b.fours !== null) ? b.fours : '-';
                                     const s6Disp = (b.sixes !== undefined && b.sixes !== null) ? b.sixes : '-';
                                     const srDisp = calcStrikeRate(b.r, b.b);
-                                    const notOutMark = b.status === 'not_out'
-                                        ? '<span class="crex-notout-tag">NOT OUT*</span>'
-                                        : (b.runOut ? '<span class="crex-notout-tag" style="color:#fdba74;">RUN OUT</span>' : '');
+                                    const matchedBowlers = outByMap.get(rawBatName.toLowerCase()) || [];
+                                    let statusSub = '';
+                                    if (b.status === 'not_out') {
+                                        statusSub = '<span class="crex-notout-tag">NOT OUT*</span>';
+                                    } else if (b.runOut) {
+                                        statusSub = `<div style="font-size:9px;color:#fdba74;font-weight:700;">RUN OUT</div>`;
+                                    } else if (matchedBowlers.length > 0) {
+                                        statusSub = `<div style="font-size:9px;color:#fde68a;font-weight:700;">b ${matchedBowlers.map(bn => bn.replace(/</g, '&lt;')).join(', ')}</div>`;
+                                    }
                                     return `<tr>
-                                        <td>${String(b.name || 'Batter').replace(/</g, '&lt;')}${notOutMark}</td>
+                                        <td>${rawBatName.replace(/</g, '&lt;')}${b.status === 'not_out' ? statusSub : ''}${b.status !== 'not_out' ? statusSub : ''}</td>
                                         <td class="crex-hi">${rDisp}</td>
                                         <td>${bDisp}</td>
                                         <td>${f4Disp}</td>
@@ -4038,11 +4071,8 @@
                                     const wDisp = (bw.w !== undefined && bw.w !== null) ? bw.w : '-';
                                     const econDisp = calcEconomy(bw.r, bw.o);
                                     const roleBadge = bw.bowlType === 'spin' ? '<span class="crex-role-tag is-spin">Spinner</span>' : '<span class="crex-role-tag is-fast">Faster</span>';
-                                    const vicSub = (Array.isArray(bw.dismissals) && bw.dismissals.length)
-                                        ? `<div style="font-size:9px;color:#fde68a;white-space:normal;max-width:140px;">Out: ${bw.dismissals.map(v => String(v).replace(/</g, '&lt;')).join(', ')}</div>`
-                                        : '';
                                     return `<tr>
-                                        <td>${String(bw.name || 'Bowler').replace(/</g, '&lt;')}${roleBadge}${vicSub}</td>
+                                        <td>${String(bw.name || 'Bowler').replace(/</g, '&lt;')}${roleBadge}</td>
                                         <td>${oDisp}</td>
                                         <td>${mDisp}</td>
                                         <td>${rDisp}</td>
