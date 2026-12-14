@@ -2524,6 +2524,16 @@
                         </select>
                     </div>
                     <div class="form-group">
+                        <label>🌓 Day / Night</label>
+                        <select id="filterTimeOfDay">
+                            <option value="All">All (Day & Night)</option>
+                            <option value="Night">Night</option>
+                            <option value="Day">Day</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="row-2">
+                    <div class="form-group full-width">
                         <label>📊 Recent Form Window</label>
                         <div class="form-pills" role="group" aria-label="Recent matches filter">
                             <button type="button" class="form-pill-btn active" data-limit="all">All</button>
@@ -2819,6 +2829,10 @@
                     <div class="form-group"><label>League Type</label><select id="leagueType"><option>Domestic</option><option>International</option></select></div>
                     <div class="form-group"><label>Format</label><select id="format"><option>T20</option><option>ODI</option><option>Test</option></select></div>
                 </div>
+                <div class="row-2">
+                    <div class="form-group"><label>🌓 Day / Night Game</label><select id="timeOfDay"><option value="Night" selected>Night (Default)</option><option value="Day">Day</option></select></div>
+                    <div class="form-group"><label>Match No.</label><input type="number" id="matchNo" placeholder="Match #" autocomplete="off"></div>
+                </div>
 
                 <div class="form-group full-width autocomplete-container" style="margin-top: 10px;">
                     <div class="label-row">
@@ -2919,10 +2933,7 @@
                     </div>
                 </div>
 
-                <div class="form-group full-width" style="margin-top: 10px;">
-                    <label>Match No.</label>
-                    <input type="number" id="matchNo" placeholder="Match #" autocomplete="off">
-                </div>
+
 
                 <div class="form-divider"><span>1st Innings</span></div>
                 <div class="row-3">
@@ -2973,6 +2984,29 @@
                 </div>
 
 
+
+                                <div class="form-divider"><span>Super Over (Rare / Tie)</span></div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;background:rgba(9,13,20,0.65);border:1px solid rgba(250,204,21,0.18);border-radius:10px;padding:9px 11px;">
+                    <label for="hasSuperOver" style="font-size:12px;font-weight:700;color:#fde047;display:flex;align-items:center;gap:8px;cursor:pointer;margin:0;">
+                        <input type="checkbox" id="hasSuperOver" style="width:16px;height:16px;accent-color:#facc15;">
+                        <span>Add Super Over Scorecard</span>
+                    </label>
+                    <span style="font-size:10px;color:#94a3b8;">Optional</span>
+                </div>
+                <div id="superOverSection" style="display:none;margin-top:8px;background:rgba(9,13,20,0.52);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:10px;">
+                    <div style="font-size:10.5px;font-weight:800;color:#facc15;text-transform:uppercase;margin-bottom:6px;">Super Over — 1st Bat</div>
+                    <div class="row-3" style="margin-top:0;">
+                        <div class="form-group"><label>SO 1 Runs</label><input type="number" id="so1Runs" min="0" placeholder="R"></div>
+                        <div class="form-group"><label>SO 1 Wkts</label><input type="number" id="so1Wkts" min="0" max="2" placeholder="W"></div>
+                        <div class="form-group"><label>SO 1 Overs</label><input type="number" step="0.1" id="so1Overs" min="0" max="1" placeholder="1.0"></div>
+                    </div>
+                    <div style="font-size:10.5px;font-weight:800;color:#38bdf8;text-transform:uppercase;margin-top:10px;margin-bottom:6px;">Super Over — 2nd Bat (Chase)</div>
+                    <div class="row-3" style="margin-top:0;">
+                        <div class="form-group"><label>SO 2 Runs</label><input type="number" id="so2Runs" min="0" placeholder="R"></div>
+                        <div class="form-group"><label>SO 2 Wkts</label><input type="number" id="so2Wkts" min="0" max="2" placeholder="W"></div>
+                        <div class="form-group"><label>SO 2 Overs</label><input type="number" step="0.1" id="so2Overs" min="0" max="1" placeholder="1.0"></div>
+                    </div>
+                </div>
 
                 <button type="submit" class="btn-primary submit-btn" id="saveMatchBtn">Save Scorecard</button>
             </form>
@@ -3827,9 +3861,19 @@
             }
         });
 
+        function syncSuperOverSection() {
+            const chk = document.getElementById('hasSuperOver');
+            const sec = document.getElementById('superOverSection');
+            if (chk && sec) sec.style.display = chk.checked ? 'block' : 'none';
+        }
+        document.getElementById('hasSuperOver')?.addEventListener('change', syncSuperOverSection);
+
         openModalBtn.addEventListener('click', () => {
             currentEditId = null;
             matchForm.reset();
+            document.getElementById('timeOfDay').value = 'Night';
+            document.getElementById('hasSuperOver').checked = false;
+            syncSuperOverSection();
             resetCrexContainers();
             document.getElementById('modalTitle').innerText = "Add Match Scorecard";
             document.getElementById('saveMatchBtn').innerText = "Save Scorecard";
@@ -3884,7 +3928,21 @@
                 })(),
                 matchNo: document.getElementById('matchNo').value.trim() || '-',
                 pitchTrack: document.getElementById('pitchTrack')?.value.trim() || '',
+                timeOfDay: document.getElementById('timeOfDay')?.value || 'Night',
                 pitchCondition: document.getElementById('pitchCondition')?.value || '',
+                superOver: (() => {
+                    const enabled = !!document.getElementById('hasSuperOver')?.checked;
+                    if (!enabled) return { enabled: false };
+                    return {
+                        enabled: true,
+                        so1Runs: parseInt(document.getElementById('so1Runs')?.value, 10) || 0,
+                        so1Wkts: parseInt(document.getElementById('so1Wkts')?.value, 10) || 0,
+                        so1Overs: parseFloat(document.getElementById('so1Overs')?.value) || 0,
+                        so2Runs: parseInt(document.getElementById('so2Runs')?.value, 10) || 0,
+                        so2Wkts: parseInt(document.getElementById('so2Wkts')?.value, 10) || 0,
+                        so2Overs: parseFloat(document.getElementById('so2Overs')?.value) || 0
+                    };
+                })(),
                 inn1: (() => {
                     const existing = currentEditId ? allMatches.find(x => x.id === currentEditId)?.inn1 : null;
                     return {
@@ -3960,6 +4018,16 @@
                     el.value = (m[k] === '-' || m[k] === 'Unknown League' || m[k] === 'Unknown Venue' || m[k] === 'Team 1' || m[k] === 'Team 2') ? '' : (m[k] ?? '');
                 }
             });
+            document.getElementById('timeOfDay').value = m.timeOfDay === 'Day' ? 'Day' : 'Night';
+            const soEnabled = !!m.superOver?.enabled;
+            document.getElementById('hasSuperOver').checked = soEnabled;
+            document.getElementById('so1Runs').value = soEnabled ? (m.superOver.so1Runs ?? '') : '';
+            document.getElementById('so1Wkts').value = soEnabled ? (m.superOver.so1Wkts ?? '') : '';
+            document.getElementById('so1Overs').value = soEnabled ? (m.superOver.so1Overs ?? '') : '';
+            document.getElementById('so2Runs').value = soEnabled ? (m.superOver.so2Runs ?? '') : '';
+            document.getElementById('so2Wkts').value = soEnabled ? (m.superOver.so2Wkts ?? '') : '';
+            document.getElementById('so2Overs').value = soEnabled ? (m.superOver.so2Overs ?? '') : '';
+            syncSuperOverSection();
 
             ['Runs', 'Wkts', 'Overs', 'Ov6', 'Ov10', 'Ov15', 'Ov20', 'Ov6Wkt', 'Ov10Wkt', 'Ov15Wkt', 'Ov20Wkt', 'Pacers', 'Spinners'].forEach(k => {
                 const keyLow = k.charAt(0).toLowerCase() + k.slice(1);
@@ -4034,6 +4102,7 @@
             });
         });
         document.getElementById('filterCondition').addEventListener('change', applyFiltersAndRender);
+        document.getElementById('filterTimeOfDay')?.addEventListener('change', applyFiltersAndRender);
 
 
         // Over-bracket mode: allow entering runs/wkts for any bowled over bracket even if innings ends before 20 overs
@@ -4301,6 +4370,7 @@
             const v = document.getElementById('filterVenue').value.toLowerCase().trim();
             const f = filterFormat.value;
             const cond = document.getElementById('filterCondition')?.value || 'All';
+            const tod = document.getElementById('filterTimeOfDay')?.value || 'All';
             const p = document.getElementById('filterPitch').value.toLowerCase().trim();
             const trk = (document.getElementById('filterTrack')?.value || '').toLowerCase().trim();
             const t = document.getElementById('filterTeam').value.toLowerCase().trim();
@@ -4320,6 +4390,7 @@
                 const matchesVenue = (v === '' || matchesTextOrAcronym(m.venue || '', v));
                 const matchesFormat = (f === 'All' || m.format === f);
                 const matchesCond = (cond === 'All' || String(m.pitchCondition || '') === cond);
+                const matchesTod = (tod === 'All' || (m.timeOfDay === 'Day' ? 'Day' : 'Night') === tod);
                 const isUnlistedPitch = (val) => {
                     const clean = String(val ?? '').trim().toLowerCase();
                     return clean === '' || clean === '-' || clean === 'pitch' || clean === 'n/a' || clean === 'na' || clean === 'none' || clean === 'no pitch #';
@@ -4327,7 +4398,7 @@
                 const matchesPitch = (p === '' || (p === 'no pitch #' ? isUnlistedPitch(m.pitchNo) : String(m.pitchNo || '').toLowerCase() === p));
                 const matchesTrack = (trk === '' || matchesTextOrAcronym(m.pitchTrack || '', trk));
                 const matchesTeam = (t === '' || matchesTextOrAcronym(m.team1 || '', t) || matchesTextOrAcronym(m.team2 || '', t));
-                return matchesSearch && matchesLeague && matchesVenue && matchesFormat && matchesCond && matchesPitch && matchesTrack && matchesTeam;
+                return matchesSearch && matchesLeague && matchesVenue && matchesFormat && matchesCond && matchesTod && matchesPitch && matchesTrack && matchesTeam;
             });
 
             filtered.sort((a, b) => {
@@ -4636,7 +4707,7 @@ function fmtSessVal(val) {
             document.getElementById('previewBody').innerHTML = `
                 <div class="preview-meta-grid">
                     <div class="preview-meta-pill"><span>League / Series</span><span>${m.leagueName || '-'}</span></div>
-                    <div class="preview-meta-pill"><span>Match & Format</span><span>#${m.matchNo || '-'} • ${m.format || 'T20'}</span></div>
+                    <div class="preview-meta-pill"><span>Match & Format</span><span>#${m.matchNo || '-'} • ${m.format || 'T20'} • ${m.timeOfDay === 'Day' ? '☀️ Day' : '🌙 Night'}</span></div>
                     <div class="preview-meta-pill"><span>Venue</span><span>${m.venue || '-'}</span></div>
                     <div class="preview-meta-pill"><span>Pitch / Playlist</span><span>${m.pitchTrack ? `🎛️ ${m.pitchTrack}` : (isUnlistedPitch(m.pitchNo) ? 'No Pitch #' : m.pitchNo)}</span></div>
                 </div>${m.pitchCondition ? `<div class="preview-meta-pill" style="margin-bottom:12px;"><span>Pitch Condition</span><span>🌱 ${m.pitchCondition}</span></div>` : ''}
@@ -4672,6 +4743,7 @@ function fmtSessVal(val) {
                     ${buildCrexPreviewTables(m.inn2)}
                 </div>
 
+                ${m.superOver?.enabled ? `<div class="preview-inn-box" style="margin-top:10px;margin-bottom:0;border-color:rgba(250,204,21,0.35);"><div class="preview-inn-top"><span class="preview-inn-title">⚡ Super Over</span><span class="preview-inn-score" style="font-size:12.5px;">1st: ${m.superOver.so1Runs ?? 0}/${m.superOver.so1Wkts ?? 0} (${m.superOver.so1Overs ?? 0} ov) • 2nd: ${m.superOver.so2Runs ?? 0}/${m.superOver.so2Wkts ?? 0} (${m.superOver.so2Overs ?? 0} ov)</span></div></div>` : ''}
                 <div class="match-footer" style="margin-top: 12px; padding-top: 10px;">🏆 ${m.winner || 'Result Decided'}</div>
                 ${isAdmin ? `<button type="button" class="btn-primary" style="margin-top:10px;padding:10px;font-size:12.5px;" onclick="previewModal.style.display='none'; openPlayerScorecard('${m.id}');">🏏 Open Full Match Player Scorecard</button>` : ''}
             `;
@@ -4717,7 +4789,7 @@ function fmtSessVal(val) {
                         <span class="match-badge">#${m.matchNo || '-'}</span>
                     </div>
                     <div class="match-card-sub">
-                        <span>${m.leagueName}</span>
+                        <span>${m.leagueName} • ${m.timeOfDay === 'Day' ? '☀️ Day' : '🌙 Night'}</span>
                         <span style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end;">${m.venue} ${m.pitchTrack ? `<span class="pitch-track-tag">🎛️ ${m.pitchTrack}</span>` : (isUnlistedPitch(m.pitchNo) ? '<span class="pitch-unassigned-tag">No Pitch #</span>' : `(${m.pitchNo})`)} ${m.pitchCondition ? `<span class="pitch-cond-tag">${m.pitchCondition}</span>` : ''}</span>
                     </div>
                     <div class="match-scores">
@@ -4725,6 +4797,7 @@ function fmtSessVal(val) {
                         <div>2nd: ${m.inn2?.runs ?? 0}/${m.inn2?.wkts ?? 0} (${m.inn2?.overs ?? 0} ov)</div>
                     </div>
                     ${sessionRow}
+                    ${m.superOver?.enabled ? `<div style="font-size:10.5px;color:#fde047;font-weight:700;margin-top:6px;text-align:center;">⚡ Super Over: 1st ${m.superOver.so1Runs ?? 0}/${m.superOver.so1Wkts ?? 0} (${m.superOver.so1Overs ?? 0} ov) | 2nd ${m.superOver.so2Runs ?? 0}/${m.superOver.so2Wkts ?? 0} (${m.superOver.so2Overs ?? 0} ov)</div>` : ''}
                     <div class="match-footer">🏆 ${m.winner || 'Result Decided'}</div>
                     <div class="admin-actions" style="display: ${isAdmin ? 'flex' : 'none'};" onclick="event.stopPropagation()">
                         <button class="btn-player-sc" onclick="event.stopPropagation(); openPlayerScorecard('${m.id}')">🏏 Players</button>
