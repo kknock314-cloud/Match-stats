@@ -415,6 +415,13 @@ export const CricketAIEngine = (() => {
 
     function getMatchOutcome(m) {
         const w = String(m.winner || '');
+        const t1 = String(m.team1 || '').trim();
+        const t2 = String(m.team2 || '').trim();
+        if (w.includes('(Super Over)')) {
+            if (t2 && w.startsWith(t2)) return 'chase';
+            if (t1 && w.startsWith(t1)) return 'bat1st';
+            return 'chase';
+        }
         if (w.includes('(Chase)')) return 'chase';
         if (w.includes('Won')) return 'bat1st';
         if (w.toLowerCase().includes('tied')) return 'tied';

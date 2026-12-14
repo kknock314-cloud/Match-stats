@@ -3901,10 +3901,31 @@
             const team1Name = document.getElementById('team1').value.trim() || "Team 1";
             const team2Name = document.getElementById('team2').value.trim() || "Team 2";
 
+            const fmtVal = document.getElementById('format').value || 'T20';
+            const soEnabled = !!document.getElementById('hasSuperOver')?.checked;
+            const so1R = soEnabled ? (parseInt(document.getElementById('so1Runs')?.value, 10) || 0) : 0;
+            const so2R = soEnabled ? (parseInt(document.getElementById('so2Runs')?.value, 10) || 0) : 0;
+
             let winner = "Result Pending";
-            if (run1 > run2) winner = `${team1Name} Won`;
-            else if (run2 > run1) winner = `${team2Name} Won (Chase)`;
-            else if (run1 > 0 && run1 === run2) winner = "Match Tied";
+            if (run1 > run2) {
+                winner = `${team1Name} Won`;
+            } else if (run2 > run1) {
+                winner = `${team2Name} Won (Chase)`;
+            } else if (run1 > 0 && run1 === run2) {
+                if (soEnabled) {
+                    if (so2R > so1R) {
+                        winner = `${team2Name} Won (Super Over)`;
+                    } else if (so1R > so2R) {
+                        winner = `${team1Name} Won (Super Over)`;
+                    } else {
+                        winner = fmtVal === 'Test'
+                            ? "Match Drawn / Tied (SO Tied)"
+                            : `Super Over Tied (${fmtVal} Next SO)`;
+                    }
+                } else {
+                    winner = fmtVal === 'Test' ? "Match Tied / Drawn" : "Match Tied";
+                }
+            }
 
             const parseSess = (id) => {
                 const el = document.getElementById(id);
