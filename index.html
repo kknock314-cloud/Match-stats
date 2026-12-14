@@ -2994,17 +2994,17 @@
                     <span style="font-size:10px;color:#94a3b8;">Optional</span>
                 </div>
                 <div id="superOverSection" style="display:none;margin-top:8px;background:rgba(9,13,20,0.52);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:10px;">
-                    <div style="font-size:10.5px;font-weight:800;color:#facc15;text-transform:uppercase;margin-bottom:6px;">Super Over — 1st Bat (Chase Team)</div>
+                    <div id="so1Header" style="font-size:10.5px;font-weight:800;color:#facc15;text-transform:uppercase;margin-bottom:6px;">Chase Team (SO 1st Bat)</div>
                     <div class="row-3" style="margin-top:0;">
-                        <div class="form-group"><label>SO 1 Runs</label><input type="number" id="so1Runs" min="0" placeholder="R"></div>
-                        <div class="form-group"><label>SO 1 Wkts</label><input type="number" id="so1Wkts" min="0" max="2" placeholder="W"></div>
-                        <div class="form-group"><label>SO 1 Overs</label><input type="number" step="0.1" id="so1Overs" min="0" max="1" placeholder="1.0"></div>
+                        <div class="form-group"><label id="so1RunsLbl">SO 1 Runs</label><input type="number" id="so1Runs" min="0" placeholder="R"></div>
+                        <div class="form-group"><label id="so1WktsLbl">SO 1 Wkts</label><input type="number" id="so1Wkts" min="0" max="2" placeholder="W"></div>
+                        <div class="form-group"><label id="so1OversLbl">SO 1 Overs</label><input type="number" step="0.1" id="so1Overs" min="0" max="1" placeholder="1.0"></div>
                     </div>
-                    <div style="font-size:10.5px;font-weight:800;color:#38bdf8;text-transform:uppercase;margin-top:10px;margin-bottom:6px;">Super Over — 2nd Bat (1st-Inn Team)</div>
+                    <div id="so2Header" style="font-size:10.5px;font-weight:800;color:#38bdf8;text-transform:uppercase;margin-top:10px;margin-bottom:6px;">1st-Inn Team (SO 2nd Bat)</div>
                     <div class="row-3" style="margin-top:0;">
-                        <div class="form-group"><label>SO 2 Runs</label><input type="number" id="so2Runs" min="0" placeholder="R"></div>
-                        <div class="form-group"><label>SO 2 Wkts</label><input type="number" id="so2Wkts" min="0" max="2" placeholder="W"></div>
-                        <div class="form-group"><label>SO 2 Overs</label><input type="number" step="0.1" id="so2Overs" min="0" max="1" placeholder="1.0"></div>
+                        <div class="form-group"><label id="so2RunsLbl">SO 2 Runs</label><input type="number" id="so2Runs" min="0" placeholder="R"></div>
+                        <div class="form-group"><label id="so2WktsLbl">SO 2 Wkts</label><input type="number" id="so2Wkts" min="0" max="2" placeholder="W"></div>
+                        <div class="form-group"><label id="so2OversLbl">SO 2 Overs</label><input type="number" step="0.1" id="so2Overs" min="0" max="1" placeholder="1.0"></div>
                     </div>
                 </div>
 
@@ -3861,12 +3861,46 @@
             }
         });
 
+        function syncSuperOverTeamLabels() {
+            const t1 = (document.getElementById('team1')?.value || '').trim() || '1st-Inn Team';
+            const t2 = (document.getElementById('team2')?.value || '').trim() || 'Chase Team';
+            const shortLabel = (name, fallback) => {
+                const clean = String(name || '').trim();
+                if (!clean || clean === fallback) return fallback;
+                return clean.length > 12 ? clean.slice(0, 12) + '…' : clean;
+            };
+            const s2 = shortLabel(t2, 'Chase Team');
+            const s1 = shortLabel(t1, '1st-Inn Team');
+
+            const h1 = document.getElementById('so1Header');
+            const h2 = document.getElementById('so2Header');
+            if (h1) h1.textContent = `${t2} — SO 1st Bat`;
+            if (h2) h2.textContent = `${t1} — SO 2nd Bat`;
+
+            const r1l = document.getElementById('so1RunsLbl');
+            const w1l = document.getElementById('so1WktsLbl');
+            const o1l = document.getElementById('so1OversLbl');
+            if (r1l) r1l.textContent = `${s2} Runs`;
+            if (w1l) w1l.textContent = `${s2} Wkts`;
+            if (o1l) o1l.textContent = `${s2} Overs`;
+
+            const r2l = document.getElementById('so2RunsLbl');
+            const w2l = document.getElementById('so2WktsLbl');
+            const o2l = document.getElementById('so2OversLbl');
+            if (r2l) r2l.textContent = `${s1} Runs`;
+            if (w2l) w2l.textContent = `${s1} Wkts`;
+            if (o2l) o2l.textContent = `${s1} Overs`;
+        }
+
         function syncSuperOverSection() {
             const chk = document.getElementById('hasSuperOver');
             const sec = document.getElementById('superOverSection');
             if (chk && sec) sec.style.display = chk.checked ? 'block' : 'none';
+            syncSuperOverTeamLabels();
         }
         document.getElementById('hasSuperOver')?.addEventListener('change', syncSuperOverSection);
+        document.getElementById('team1')?.addEventListener('input', syncSuperOverTeamLabels);
+        document.getElementById('team2')?.addEventListener('input', syncSuperOverTeamLabels);
 
         openModalBtn.addEventListener('click', () => {
             currentEditId = null;
@@ -4769,7 +4803,7 @@ function fmtSessVal(val) {
                     ${buildCrexPreviewTables(m.inn2)}
                 </div>
 
-                ${m.superOver?.enabled ? `<div class="preview-inn-box" style="margin-top:10px;margin-bottom:0;border-color:rgba(250,204,21,0.35);"><div class="preview-inn-top"><span class="preview-inn-title">⚡ Super Over</span><span class="preview-inn-score" style="font-size:12.5px;">1st: ${m.superOver.so1Runs ?? 0}/${m.superOver.so1Wkts ?? 0} (${m.superOver.so1Overs ?? 0} ov) • 2nd: ${m.superOver.so2Runs ?? 0}/${m.superOver.so2Wkts ?? 0} (${m.superOver.so2Overs ?? 0} ov)</span></div></div>` : ''}
+                ${m.superOver?.enabled ? `<div class="preview-inn-box" style="margin-top:10px;margin-bottom:0;border-color:rgba(250,204,21,0.35);"><div class="preview-inn-top"><span class="preview-inn-title">⚡ Super Over</span><span class="preview-inn-score" style="font-size:12px;text-align:right;">${m.team2 || 'Chase Team'}: ${m.superOver.so1Runs ?? 0}/${m.superOver.so1Wkts ?? 0} (${m.superOver.so1Overs ?? 0} ov) • ${m.team1 || '1st-Inn Team'}: ${m.superOver.so2Runs ?? 0}/${m.superOver.so2Wkts ?? 0} (${m.superOver.so2Overs ?? 0} ov)</span></div></div>` : ''}
                 <div class="match-footer" style="margin-top: 12px; padding-top: 10px;">🏆 ${m.winner || 'Result Decided'}</div>
                 ${isAdmin ? `<button type="button" class="btn-primary" style="margin-top:10px;padding:10px;font-size:12.5px;" onclick="previewModal.style.display='none'; openPlayerScorecard('${m.id}');">🏏 Open Full Match Player Scorecard</button>` : ''}
             `;
@@ -4823,7 +4857,7 @@ function fmtSessVal(val) {
                         <div>2nd: ${m.inn2?.runs ?? 0}/${m.inn2?.wkts ?? 0} (${m.inn2?.overs ?? 0} ov)</div>
                     </div>
                     ${sessionRow}
-                    ${m.superOver?.enabled ? `<div style="font-size:10.5px;color:#fde047;font-weight:700;margin-top:6px;text-align:center;">⚡ Super Over: 1st ${m.superOver.so1Runs ?? 0}/${m.superOver.so1Wkts ?? 0} (${m.superOver.so1Overs ?? 0} ov) | 2nd ${m.superOver.so2Runs ?? 0}/${m.superOver.so2Wkts ?? 0} (${m.superOver.so2Overs ?? 0} ov)</div>` : ''}
+                    ${m.superOver?.enabled ? `<div style="font-size:10.5px;color:#fde047;font-weight:700;margin-top:6px;text-align:center;">⚡ Super Over: ${m.team2 || 'Chase'} ${m.superOver.so1Runs ?? 0}/${m.superOver.so1Wkts ?? 0} (${m.superOver.so1Overs ?? 0} ov) | ${m.team1 || '1st-Inn'} ${m.superOver.so2Runs ?? 0}/${m.superOver.so2Wkts ?? 0} (${m.superOver.so2Overs ?? 0} ov)</div>` : ''}
                     <div class="match-footer">🏆 ${m.winner || 'Result Decided'}</div>
                     <div class="admin-actions" style="display: ${isAdmin ? 'flex' : 'none'};" onclick="event.stopPropagation()">
                         <button class="btn-player-sc" onclick="event.stopPropagation(); openPlayerScorecard('${m.id}')">🏏 Players</button>
