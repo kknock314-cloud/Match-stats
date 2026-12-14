@@ -2534,6 +2534,51 @@
             transform: scale(0.96);
         }
 
+    
+        .crex-flag-btn.is-runout {
+            border-color: rgba(251, 146, 60, 0.65);
+            background: rgba(234, 88, 12, 0.24);
+            color: #fdba74;
+        }
+        .crex-victims-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            align-items: center;
+            margin-top: 2px;
+        }
+        .crex-victim-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            background: rgba(250, 204, 21, 0.14);
+            border: 1px solid rgba(250, 204, 21, 0.34);
+            color: #fde047;
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 999px;
+        }
+        .crex-victim-chip button {
+            background: none;
+            border: none;
+            color: #fca5a5;
+            font-weight: 800;
+            cursor: pointer;
+            font-size: 11px;
+            line-height: 1;
+            padding: 0 1px;
+        }
+        .crex-victim-sel {
+            background: #07080b;
+            border: 1px solid rgba(250, 204, 21, 0.32);
+            color: #fde68a;
+            font-size: 10.5px;
+            padding: 4px 7px;
+            border-radius: 7px;
+            max-width: 170px;
+        }
+
     </style>
 </head>
 <body>
@@ -3098,7 +3143,13 @@
 
 
 
-                                <div class="form-divider"><span>Super Over (Rare / Tie)</span></div>
+                                
+                <div class="form-group full-width" style="margin-top: 10px;">
+                    <label>📋 Pitch Report (Hidden Data — Auto Pitch & Similarity Only)</label>
+                    <textarea id="pitchReport" rows="2" placeholder="Paste pitch report here (saved in DB only, hidden from cards & preview)..." style="width:100%;background:var(--input-bg);border:1px solid rgba(255,255,255,0.09);color:#f8fafc;padding:9px 11px;border-radius:10px;font-size:12.5px;resize:vertical;"></textarea>
+                </div>
+
+                <div class="form-divider"><span>Super Over (Rare / Tie)</span></div>
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;background:rgba(9,13,20,0.65);border:1px solid rgba(250,204,21,0.18);border-radius:10px;padding:9px 11px;">
                     <label for="hasSuperOver" style="font-size:12px;font-weight:700;color:#fde047;display:flex;align-items:center;gap:8px;cursor:pointer;margin:0;">
                         <input type="checkbox" id="hasSuperOver" style="width:16px;height:16px;accent-color:#facc15;">
@@ -3663,16 +3714,21 @@
             const card = document.createElement('div');
             card.className = 'crex-player-card crex-bat-row';
             let statusVal = data.status === 'not_out' ? 'not_out' : 'out';
+            let isRunOut = !!data.runOut;
+            if (isRunOut) statusVal = 'out';
             card.dataset.status = statusVal;
+            card.dataset.runOut = isRunOut ? '1' : '0';
             const statusLabel = statusVal === 'not_out' ? 'Not Out*' : 'Out';
             const statusClass = statusVal === 'not_out' ? 'is-notout' : 'is-out';
+            const roClass = isRunOut ? 'is-runout' : '';
             card.innerHTML = `
-                <div class="crex-player-top-3">
+                <div class="crex-player-top-3" style="grid-template-columns:1fr auto auto auto;">
                     <div class="yt-suggest-wrap">
                         <input type="text" class="c-bat-name" placeholder="Search or type batter name..." autocomplete="off" value="${String(data.name ?? '').replace(/"/g, '&quot;')}">
                         <ul class="yt-suggest-list"></ul>
                     </div>
                     <button type="button" class="crex-flag-btn c-bat-status-btn ${statusClass}" title="Toggle Out / Not Out">${statusLabel}</button>
+                    <button type="button" class="crex-flag-btn c-bat-ro-btn ${roClass}" title="Mark Run Out">Run Out</button>
                     <button type="button" class="crex-remove-btn" title="Remove row" aria-label="Remove batter row">&times;</button>
                 </div>
                 <div class="crex-stat-grid-bat">
@@ -3683,7 +3739,7 @@
                 </div>
                 <div class="crex-live-metric">
                     <span>SR: <strong class="c-bat-sr">-</strong></span>
-                    <span style="color:#64748b;font-size:9.5px;">Live calculated</span>
+                    <span class="c-bat-ro-lbl" style="color:${isRunOut ? '#fdba74' : '#64748b'};font-size:9.5px;font-weight:700;">${isRunOut ? '⚡ RUN OUT' : 'Live calculated'}</span>
                 </div>
             `;
 
@@ -3693,12 +3749,38 @@
                 card.querySelector('.c-bat-sr').textContent = calcStrikeRate(rVal, bVal);
             };
             const statusBtn = card.querySelector('.c-bat-status-btn');
+            const roBtn = card.querySelector('.c-bat-ro-btn');
+            const roLbl = card.querySelector('.c-bat-ro-lbl');
+
             statusBtn.addEventListener('click', () => {
                 const nextSt = card.dataset.status === 'not_out' ? 'out' : 'not_out';
                 card.dataset.status = nextSt;
+                if (nextSt === 'not_out') {
+                    card.dataset.runOut = '0';
+                    roBtn.classList.remove('is-runout');
+                    roLbl.textContent = 'Live calculated';
+                    roLbl.style.color = '#64748b';
+                }
                 statusBtn.textContent = nextSt === 'not_out' ? 'Not Out*' : 'Out';
                 statusBtn.className = `crex-flag-btn c-bat-status-btn ${nextSt === 'not_out' ? 'is-notout' : 'is-out'}`;
             });
+
+            roBtn.addEventListener('click', () => {
+                const nextRo = card.dataset.runOut !== '1';
+                card.dataset.runOut = nextRo ? '1' : '0';
+                roBtn.classList.toggle('is-runout', nextRo);
+                if (nextRo) {
+                    card.dataset.status = 'out';
+                    statusBtn.textContent = 'Out';
+                    statusBtn.className = 'crex-flag-btn c-bat-status-btn is-out';
+                    roLbl.textContent = '⚡ RUN OUT';
+                    roLbl.style.color = '#fdba74';
+                } else {
+                    roLbl.textContent = 'Live calculated';
+                    roLbl.style.color = '#64748b';
+                }
+            });
+
             card.querySelectorAll('.c-bat-r, .c-bat-b').forEach(inp => inp.addEventListener('input', refreshSR));
             card.querySelector('.crex-remove-btn').addEventListener('click', () => card.remove());
             attachYtSearchSuggest(card.querySelector('.c-bat-name'), card.querySelector('.yt-suggest-list'), getTeamNameFn, 'bat');
@@ -3706,13 +3788,17 @@
             return card;
         }
 
-        function createBowlerRowEl(data = {}, getTeamNameFn = () => '') {
+        function createBowlerRowEl(data = {}, getTeamNameFn = () => '', batContainerId = 'inn1BattersRows') {
             const card = document.createElement('div');
             card.className = 'crex-player-card crex-bowl-row';
+            card.dataset.batContainerId = batContainerId;
             const bType = data.bowlType === 'spin' ? 'spin' : 'pace';
             card.dataset.bowlType = bType;
             const typeLabel = bType === 'spin' ? 'Spinner' : 'Faster';
             const typeClass = bType === 'spin' ? 'is-spin' : 'is-pace';
+            const initialVictims = Array.isArray(data.dismissals)
+                ? data.dismissals.map(x => String(x || '').trim()).filter(Boolean)
+                : [];
             card.innerHTML = `
                 <div class="crex-player-top-3">
                     <div class="yt-suggest-wrap">
@@ -3728,11 +3814,66 @@
                     <input type="number" min="0" class="c-bowl-r" placeholder="R" title="Runs conceded" value="${data.r ?? ''}">
                     <input type="number" min="0" max="10" class="c-bowl-w" placeholder="W" title="Wickets" value="${data.w ?? ''}">
                 </div>
+                <div class="crex-victims-bar">
+                    <select class="crex-victim-sel c-victim-picker" title="Pick out batter from this innings batting lineup">
+                        <option value="">+ Out Batter (Batting Lineup)</option>
+                    </select>
+                    <button type="button" class="crex-add-row-btn c-add-victim-btn" style="padding:3px 8px;font-size:10px;">+ Add Out</button>
+                    <div class="c-victims-chips" style="display:flex;flex-wrap:wrap;gap:4px;"></div>
+                </div>
                 <div class="crex-live-metric">
                     <span>Econ: <strong class="c-bowl-econ">-</strong></span>
                     <span style="color:#64748b;font-size:9.5px;">Live calculated</span>
                 </div>
             `;
+
+            const victims = [...initialVictims];
+            const pickerEl = card.querySelector('.c-victim-picker');
+            const chipsEl = card.querySelector('.c-victims-chips');
+
+            const getLineupBatters = () => {
+                const batHost = document.getElementById(card.dataset.batContainerId || batContainerId);
+                if (!batHost) return [];
+                return Array.from(batHost.querySelectorAll('.c-bat-name'))
+                    .map(inp => inp.value.trim())
+                    .filter(nm => nm && nm !== 'Batter');
+            };
+
+            const syncPickerOptions = () => {
+                const lineup = getLineupBatters();
+                const currentSel = pickerEl.value;
+                pickerEl.innerHTML = `<option value="">+ Out Batter (${lineup.length || 0} in lineup)</option>` +
+                    lineup.map(nm => `<option value="${nm.replace(/"/g, '&quot;')}">${nm.replace(/</g, '&lt;')}</option>`).join('');
+                if (lineup.includes(currentSel)) pickerEl.value = currentSel;
+            };
+
+            const renderVictimChips = () => {
+                chipsEl.innerHTML = victims.map((vName, idx) => `
+                    <span class="crex-victim-chip">
+                        <span>Out: ${vName.replace(/</g, '&lt;')}</span>
+                        <button type="button" data-vidx="${idx}" title="Remove victim">&times;</button>
+                    </span>
+                `).join('');
+                chipsEl.querySelectorAll('button[data-vidx]').forEach(b => {
+                    b.addEventListener('click', () => {
+                        const i = Number(b.getAttribute('data-vidx'));
+                        victims.splice(i, 1);
+                        renderVictimChips();
+                    });
+                });
+                card.dataset.dismissals = JSON.stringify(victims);
+            };
+
+            pickerEl.addEventListener('focus', syncPickerOptions);
+            card.querySelector('.c-add-victim-btn').addEventListener('click', () => {
+                syncPickerOptions();
+                const chosen = pickerEl.value.trim();
+                if (!chosen) return showToast("Select a batter from the batting lineup first");
+                victims.push(chosen);
+                renderVictimChips();
+                pickerEl.value = '';
+            });
+            renderVictimChips();
 
             const refreshEcon = () => {
                 const rVal = card.querySelector('.c-bowl-r').value;
@@ -3779,16 +3920,16 @@
             const t1 = m.team1 || '';
             const t2 = m.team2 || '';
             const map = [
-                ['inn1BattersRows', m.inn1?.batters, 'bat', () => t1],
-                ['inn1BowlersRows', m.inn1?.bowlers, 'bowl', () => t2],
-                ['inn2BattersRows', m.inn2?.batters, 'bat', () => t2],
-                ['inn2BowlersRows', m.inn2?.bowlers, 'bowl', () => t1]
+                ['inn1BattersRows', m.inn1?.batters, 'bat', () => t1, 'inn1BattersRows'],
+                ['inn1BowlersRows', m.inn1?.bowlers, 'bowl', () => t2, 'inn1BattersRows'],
+                ['inn2BattersRows', m.inn2?.batters, 'bat', () => t2, 'inn2BattersRows'],
+                ['inn2BowlersRows', m.inn2?.bowlers, 'bowl', () => t1, 'inn2BattersRows']
             ];
-            map.forEach(([containerId, arr, kind, getTm]) => {
+            map.forEach(([containerId, arr, kind, getTm, batCont]) => {
                 const host = document.getElementById(containerId);
                 if (!host || !Array.isArray(arr)) return;
                 arr.forEach(item => {
-                    host.appendChild(kind === 'bat' ? createBatterRowEl(item, getTm) : createBowlerRowEl(item, getTm));
+                    host.appendChild(kind === 'bat' ? createBatterRowEl(item, getTm) : createBowlerRowEl(item, getTm, batCont));
                 });
             });
         }
@@ -3805,7 +3946,8 @@
                 const s6Raw = row.querySelector('.c-bat-6s').value.trim();
                 if (!name && rRaw === '' && bRaw === '' && f4Raw === '' && s6Raw === '') return;
                 const st = row.dataset.status === 'not_out' ? 'not_out' : 'out';
-                const entry = { name: name || 'Batter', status: st };
+                const isRo = row.dataset.runOut === '1';
+                const entry = { name: name || 'Batter', status: isRo ? 'out' : st, ...(isRo ? { runOut: true } : {}) };
                 if (rRaw !== '') entry.r = Math.max(0, parseInt(rRaw, 10) || 0);
                 if (bRaw !== '') entry.b = Math.max(0, parseInt(bRaw, 10) || 0);
                 if (f4Raw !== '') entry.fours = Math.max(0, parseInt(f4Raw, 10) || 0);
@@ -3827,7 +3969,9 @@
                 const wRaw = row.querySelector('.c-bowl-w').value.trim();
                 if (!name && oRaw === '' && mRaw === '' && rRaw === '' && wRaw === '') return;
                 const bt = row.dataset.bowlType === 'spin' ? 'spin' : 'pace';
-                const entry = { name: name || 'Bowler', bowlType: bt };
+                let dism = [];
+                try { dism = JSON.parse(row.dataset.dismissals || '[]'); } catch (e) {}
+                const entry = { name: name || 'Bowler', bowlType: bt, ...(Array.isArray(dism) && dism.length ? { dismissals: dism } : {}) };
                 if (oRaw !== '') entry.o = Math.max(0, parseFloat(oRaw) || 0);
                 if (mRaw !== '') entry.m = Math.max(0, parseInt(mRaw, 10) || 0);
                 if (rRaw !== '') entry.r = Math.max(0, parseInt(rRaw, 10) || 0);
@@ -3859,7 +4003,9 @@
                                     const f4Disp = (b.fours !== undefined && b.fours !== null) ? b.fours : '-';
                                     const s6Disp = (b.sixes !== undefined && b.sixes !== null) ? b.sixes : '-';
                                     const srDisp = calcStrikeRate(b.r, b.b);
-                                    const notOutMark = b.status === 'not_out' ? '<span class="crex-notout-tag">NOT OUT*</span>' : '';
+                                    const notOutMark = b.status === 'not_out'
+                                        ? '<span class="crex-notout-tag">NOT OUT*</span>'
+                                        : (b.runOut ? '<span class="crex-notout-tag" style="color:#fdba74;">RUN OUT</span>' : '');
                                     return `<tr>
                                         <td>${String(b.name || 'Batter').replace(/</g, '&lt;')}${notOutMark}</td>
                                         <td class="crex-hi">${rDisp}</td>
@@ -3892,8 +4038,11 @@
                                     const wDisp = (bw.w !== undefined && bw.w !== null) ? bw.w : '-';
                                     const econDisp = calcEconomy(bw.r, bw.o);
                                     const roleBadge = bw.bowlType === 'spin' ? '<span class="crex-role-tag is-spin">Spinner</span>' : '<span class="crex-role-tag is-fast">Faster</span>';
+                                    const vicSub = (Array.isArray(bw.dismissals) && bw.dismissals.length)
+                                        ? `<div style="font-size:9px;color:#fde68a;white-space:normal;max-width:140px;">Out: ${bw.dismissals.map(v => String(v).replace(/</g, '&lt;')).join(', ')}</div>`
+                                        : '';
                                     return `<tr>
-                                        <td>${String(bw.name || 'Bowler').replace(/</g, '&lt;')}${roleBadge}</td>
+                                        <td>${String(bw.name || 'Bowler').replace(/</g, '&lt;')}${roleBadge}${vicSub}</td>
                                         <td>${oDisp}</td>
                                         <td>${mDisp}</td>
                                         <td>${rDisp}</td>
@@ -3962,13 +4111,13 @@
                     newEl = createBatterRowEl({}, () => t1);
                     document.getElementById('inn1BattersRows').appendChild(newEl);
                 } else if (kind === 'inn1-bowl') {
-                    newEl = createBowlerRowEl({}, () => t2);
+                    newEl = createBowlerRowEl({}, () => t2, 'inn1BattersRows');
                     document.getElementById('inn1BowlersRows').appendChild(newEl);
                 } else if (kind === 'inn2-bat') {
                     newEl = createBatterRowEl({}, () => t2);
                     document.getElementById('inn2BattersRows').appendChild(newEl);
                 } else if (kind === 'inn2-bowl') {
-                    newEl = createBowlerRowEl({}, () => t1);
+                    newEl = createBowlerRowEl({}, () => t1, 'inn2BattersRows');
                     document.getElementById('inn2BowlersRows').appendChild(newEl);
                 }
                 if (newEl) {
@@ -4147,6 +4296,7 @@
                 pitchTrack: document.getElementById('pitchTrack')?.value.trim() || '',
                 timeOfDay: document.getElementById('timeOfDay')?.value || 'Night',
                 pitchCondition: document.getElementById('pitchCondition')?.value || '',
+                pitchReport: document.getElementById('pitchReport')?.value.trim() || '',
                 superOver: (() => {
                     const enabled = !!document.getElementById('hasSuperOver')?.checked;
                     if (!enabled) return { enabled: false };
@@ -4229,7 +4379,7 @@
             document.getElementById('modalTitle').innerText = "Edit Scorecard";
             document.getElementById('saveMatchBtn').innerText = "Update";
 
-            ['leagueType', 'format', 'leagueName', 'team1', 'team2', 'venue', 'pitchNo', 'pitchTrack', 'pitchCondition', 'matchNo'].forEach(k => {
+            ['leagueType', 'format', 'leagueName', 'team1', 'team2', 'venue', 'pitchNo', 'pitchTrack', 'pitchCondition', 'pitchReport', 'matchNo'].forEach(k => {
                 const el = document.getElementById(k);
                 if (el) {
                     el.value = (m[k] === '-' || m[k] === 'Unknown League' || m[k] === 'Unknown Venue' || m[k] === 'Team 1' || m[k] === 'Team 2') ? '' : (m[k] ?? '');

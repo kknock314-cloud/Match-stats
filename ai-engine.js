@@ -1727,6 +1727,7 @@ export const CricketAIEngine = (() => {
                 }
             }
 
+            const repSig = extractPitchReportSignals(m);
             if (trackLow || condLow) {
                 maxPossible += 20;
                 if (trackLow && String(m.pitchTrack || '').trim().toLowerCase().includes(trackLow)) {
@@ -1735,7 +1736,20 @@ export const CricketAIEngine = (() => {
                 } else if (condLow && condLow !== 'all' && String(m.pitchCondition || '').trim().toLowerCase() === condLow) {
                     score += 18;
                     reasons.push(`Same Condition (${m.pitchCondition})`);
+                } else if (repSig && condLow && condLow !== 'all') {
+                    const cMatch = (condLow.includes('bat') && repSig.batting)
+                        || (condLow.includes('spin') && repSig.spin)
+                        || (condLow.includes('pace') && repSig.pace)
+                        || (condLow.includes('dew') && repSig.chase);
+                    if (cMatch) {
+                        score += 14;
+                        reasons.push('Pitch Report Signal Match');
+                    }
                 }
+            } else if (repSig) {
+                maxPossible += 10;
+                score += 6;
+                reasons.push('Pitch Report Profiled');
             }
 
             if (tALow || tBLow) {
@@ -2275,6 +2289,20 @@ export const CricketAIEngine = (() => {
         };
     }
 
+
+
+    function extractPitchReportSignals(m) {
+        const txt = String(m?.pitchReport || '').trim().toLowerCase();
+        if (!txt) return null;
+        return {
+            hasReport: true,
+            batting: /(flat|batting|good for bat|true surface|high.?scor|run.?fest)/.test(txt),
+            bowling: /(bowler|seaming|seam|tricky|two.?paced|sticky|low.?scor|tough to bat)/.test(txt),
+            spin: /(spin|spinner|turn|turning|grip|gripping|dry|slow)/.test(txt),
+            pace: /(pace|pacer|seam|seamer|bounce|bouncy|carry|fast)/.test(txt),
+            chase: /(dew|chase|chasing|second innings|bat second|evening)/.test(txt)
+        };
+    }
 
     // =========================================================================
     // FEATURE 12: DAY/NIGHT SPLIT, CHASE TARGET BANDS & WICKET PRESSURE
