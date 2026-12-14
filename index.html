@@ -2737,16 +2737,20 @@
                 <div class="crex-block">
                     <div class="crex-block-head">
                         <span class="crex-block-title">🏏 1st Inn Batters</span>
-                        <button type="button" class="crex-add-row-btn" data-crex-add="inn1-bat">+ Batter</button>
                     </div>
                     <div class="crex-player-rows" id="inn1BattersRows"></div>
+                    <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+                        <button type="button" class="crex-add-row-btn" data-crex-add="inn1-bat">+ Add Batter</button>
+                    </div>
                 </div>
                 <div class="crex-block">
                     <div class="crex-block-head">
                         <span class="crex-block-title">⚾ 1st Inn Bowlers</span>
-                        <button type="button" class="crex-add-row-btn" data-crex-add="inn1-bowl">+ Bowler</button>
                     </div>
                     <div class="crex-player-rows" id="inn1BowlersRows"></div>
+                    <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+                        <button type="button" class="crex-add-row-btn" data-crex-add="inn1-bowl">+ Add Bowler</button>
+                    </div>
                 </div>
             </div>
 
@@ -2759,16 +2763,20 @@
                 <div class="crex-block">
                     <div class="crex-block-head">
                         <span class="crex-block-title">🏏 2nd Inn Batters</span>
-                        <button type="button" class="crex-add-row-btn" data-crex-add="inn2-bat">+ Batter</button>
                     </div>
                     <div class="crex-player-rows" id="inn2BattersRows"></div>
+                    <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+                        <button type="button" class="crex-add-row-btn" data-crex-add="inn2-bat">+ Add Batter</button>
+                    </div>
                 </div>
                 <div class="crex-block">
                     <div class="crex-block-head">
                         <span class="crex-block-title">⚾ 2nd Inn Bowlers</span>
-                        <button type="button" class="crex-add-row-btn" data-crex-add="inn2-bowl">+ Bowler</button>
                     </div>
                     <div class="crex-player-rows" id="inn2BowlersRows"></div>
+                    <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+                        <button type="button" class="crex-add-row-btn" data-crex-add="inn2-bowl">+ Add Bowler</button>
+                    </div>
                 </div>
             </div>
 
@@ -3265,6 +3273,46 @@
             "ipl": "indian premier league"
         };
 
+        function getAcronymFromText(str) {
+            if (!str) return '';
+            const words = String(str)
+                .replace(/[^a-zA-Z0-9\s]/g, ' ')
+                .trim()
+                .split(/\s+/)
+                .filter(Boolean);
+            if (words.length < 2) return '';
+            return words.map(w => w[0].toLowerCase()).join('');
+        }
+
+        function matchesTextOrAcronym(candidateStr, rawQuery) {
+            if (!rawQuery) return true;
+            const q = String(rawQuery).trim().toLowerCase();
+            if (!q) return true;
+            const text = String(candidateStr || '').toLowerCase();
+            if (!text) return false;
+            if (text.includes(q)) return true;
+
+            const terms = getExpandedSearchTerms(q);
+            if (terms.some(term => text.includes(term))) return true;
+
+            // Match initials / acronym of each word (e.g. "bbl" -> "Big Bash League", "ipl" -> "Indian Premier League")
+            const acronym = getAcronymFromText(candidateStr);
+            if (acronym && (acronym === q || acronym.startsWith(q))) return true;
+
+            // Also check word-boundary initials across multi-word substrings
+            const parts = String(candidateStr)
+                .replace(/[^a-zA-Z0-9\s]/g, ' ')
+                .split(/\s+/)
+                .filter(Boolean);
+            if (parts.length >= q.length && q.length >= 2) {
+                for (let i = 0; i <= parts.length - q.length; i++) {
+                    const sliceAcro = parts.slice(i, i + q.length).map(w => w[0].toLowerCase()).join('');
+                    if (sliceAcro === q) return true;
+                }
+            }
+            return false;
+        }
+
         function getExpandedSearchTerms(qStr) {
             if (!qStr) return [];
             const q = String(qStr).toLowerCase();
@@ -3718,10 +3766,23 @@
                 const t1 = m?.team1 || '';
                 const t2 = m?.team2 || '';
                 const kind = btn.getAttribute('data-crex-add');
-                if (kind === 'inn1-bat') document.getElementById('inn1BattersRows').appendChild(createBatterRowEl({}, () => t1));
-                else if (kind === 'inn1-bowl') document.getElementById('inn1BowlersRows').appendChild(createBowlerRowEl({}, () => t2));
-                else if (kind === 'inn2-bat') document.getElementById('inn2BattersRows').appendChild(createBatterRowEl({}, () => t2));
-                else if (kind === 'inn2-bowl') document.getElementById('inn2BowlersRows').appendChild(createBowlerRowEl({}, () => t1));
+                let newEl = null;
+                if (kind === 'inn1-bat') {
+                    newEl = createBatterRowEl({}, () => t1);
+                    document.getElementById('inn1BattersRows').appendChild(newEl);
+                } else if (kind === 'inn1-bowl') {
+                    newEl = createBowlerRowEl({}, () => t2);
+                    document.getElementById('inn1BowlersRows').appendChild(newEl);
+                } else if (kind === 'inn2-bat') {
+                    newEl = createBatterRowEl({}, () => t2);
+                    document.getElementById('inn2BattersRows').appendChild(newEl);
+                } else if (kind === 'inn2-bowl') {
+                    newEl = createBowlerRowEl({}, () => t1);
+                    document.getElementById('inn2BowlersRows').appendChild(newEl);
+                }
+                if (newEl) {
+                    setTimeout(() => btn.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 40);
+                }
             });
         });
 
@@ -4121,11 +4182,7 @@
                 ))];
 
                 if (queryVal && queryVal.toLowerCase() !== 'all') {
-                    const searchTerms = getExpandedSearchTerms(queryVal);
-                    suggestions = suggestions.filter(item => {
-                        const itemLow = String(item).toLowerCase();
-                        return searchTerms.some(term => itemLow.includes(term));
-                    });
+                    suggestions = suggestions.filter(item => matchesTextOrAcronym(item, queryVal));
                 }
 
                 list.innerHTML = '';
@@ -4249,10 +4306,18 @@
             const t = document.getElementById('filterTeam').value.toLowerCase().trim();
 
             let filtered = allMatches.filter(m => {
-                const matchStr = (`${m.leagueName || ''} ${m.venue || ''} ${m.pitchTrack || ''} ${m.pitchCondition || ''} Match ${m.matchNo || ''} ${m.team1 || ''} ${m.team2 || ''}`).toLowerCase();
-                const matchesSearch = searchTerms.length === 0 || searchTerms.some(term => matchStr.includes(term));
-                const matchesLeague = (l === '' || String(m.leagueName || '').toLowerCase().includes(l));
-                const matchesVenue = (v === '' || String(m.venue || '').toLowerCase().includes(v));
+                const fieldsToSearch = [
+                    m.leagueName || '',
+                    m.venue || '',
+                    m.pitchTrack || '',
+                    m.pitchCondition || '',
+                    `Match ${m.matchNo || ''}`,
+                    m.team1 || '',
+                    m.team2 || ''
+                ];
+                const matchesSearch = !s || fieldsToSearch.some(fld => matchesTextOrAcronym(fld, s));
+                const matchesLeague = (l === '' || matchesTextOrAcronym(m.leagueName || '', l));
+                const matchesVenue = (v === '' || matchesTextOrAcronym(m.venue || '', v));
                 const matchesFormat = (f === 'All' || m.format === f);
                 const matchesCond = (cond === 'All' || String(m.pitchCondition || '') === cond);
                 const isUnlistedPitch = (val) => {
@@ -4260,8 +4325,8 @@
                     return clean === '' || clean === '-' || clean === 'pitch' || clean === 'n/a' || clean === 'na' || clean === 'none' || clean === 'no pitch #';
                 };
                 const matchesPitch = (p === '' || (p === 'no pitch #' ? isUnlistedPitch(m.pitchNo) : String(m.pitchNo || '').toLowerCase() === p));
-                const matchesTrack = (trk === '' || String(m.pitchTrack || '').toLowerCase().includes(trk));
-                const matchesTeam = (t === '' || String(m.team1 || '').toLowerCase().includes(t) || String(m.team2 || '').toLowerCase().includes(t));
+                const matchesTrack = (trk === '' || matchesTextOrAcronym(m.pitchTrack || '', trk));
+                const matchesTeam = (t === '' || matchesTextOrAcronym(m.team1 || '', t) || matchesTextOrAcronym(m.team2 || '', t));
                 return matchesSearch && matchesLeague && matchesVenue && matchesFormat && matchesCond && matchesPitch && matchesTrack && matchesTeam;
             });
 
