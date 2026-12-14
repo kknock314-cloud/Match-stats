@@ -4506,13 +4506,38 @@
                 return matchesSearch && matchesLeague && matchesVenue && matchesFormat && matchesCond && matchesTod && matchesPitch && matchesTrack && matchesTeam;
             });
 
-            filtered.sort((a, b) => {
-                const numA = parseInt(String(a.matchNo || '').replace(/[^0-9]/g, ''), 10);
-                const numB = parseInt(String(b.matchNo || '').replace(/[^0-9]/g, ''), 10);
-                const valA = isNaN(numA) ? Infinity : numA;
-                const valB = isNaN(numB) ? Infinity : numB;
-                return valA - valB;
-            });
+            const hasActiveFilterOrSearch = (
+                s !== '' ||
+                l !== '' ||
+                v !== '' ||
+                f !== 'All' ||
+                cond !== 'All' ||
+                tod !== 'All' ||
+                p !== '' ||
+                trk !== '' ||
+                t !== '' ||
+                recentFormLimit !== 'all'
+            );
+
+            if (hasActiveFilterOrSearch) {
+                filtered.sort((a, b) => {
+                    const numA = parseInt(String(a.matchNo || '').replace(/[^0-9]/g, ''), 10);
+                    const numB = parseInt(String(b.matchNo || '').replace(/[^0-9]/g, ''), 10);
+                    const valA = isNaN(numA) ? Infinity : numA;
+                    const valB = isNaN(numB) ? Infinity : numB;
+                    return valA - valB;
+                });
+            } else {
+                filtered.sort((a, b) => {
+                    const secA = Number(a?.createdAt?.seconds ?? a?.createdAt?._seconds ?? 0);
+                    const secB = Number(b?.createdAt?.seconds ?? b?.createdAt?._seconds ?? 0);
+                    if (secB !== secA) return secB - secA;
+                    const msA = typeof a?.createdAt === 'number' ? a.createdAt : (Date.parse(a?.createdAt || '') || 0);
+                    const msB = typeof b?.createdAt === 'number' ? b.createdAt : (Date.parse(b?.createdAt || '') || 0);
+                    if (msB !== msA) return msB - msA;
+                    return String(b?.id || '').localeCompare(String(a?.id || ''));
+                });
+            }
 
             if (recentFormLimit !== 'all') {
                 const lim = parseInt(recentFormLimit, 10);
