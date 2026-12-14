@@ -31,6 +31,7 @@ export function createAIDashboard(containerEl) {
             oddsBowl: ''
         },
         openSections: {
+            chat: true,
             intel: true,
             winProb: true,
             scorePred: true,
@@ -41,7 +42,16 @@ export function createAIDashboard(containerEl) {
             teams: false,
             similarity: false
         },
-        phaseViewInn: 1
+        phaseViewInn: 1,
+        chatMessages: [
+            {
+                role: 'bot',
+                title: 'AI Cricket Analyst (100% Free & Unlimited)',
+                bullets: [
+                    'Poochhiye: Player venue record, In-Form vs Out-of-Form players, Player vs Team, Ground pe Faster vs Spinner help, ya Match Prediction.'
+                ]
+            }
+        ]
     };
 
     const esc = (str) => String(str ?? '')
@@ -272,6 +282,37 @@ export function createAIDashboard(containerEl) {
             </div>
             <span class="ai-acc-chevron">${isOpen ? '▴' : '▾'}</span>
         </button>`;
+    }
+
+
+    function renderChatSection(analysis) {
+        const msgsHtml = state.chatMessages.map(m => {
+            if (m.role === 'user') {
+                return `<div class="ai-chat-msg ai-chat-user">${esc(m.text)}</div>`;
+            }
+            return `
+                <div class="ai-chat-msg ai-chat-bot">
+                    ${m.title ? `<div class="ai-chat-title">${esc(m.title)}</div>` : ''}
+                    <ul>${(m.bullets || []).map(b => `<li>${esc(b)}</li>`).join('')}</ul>
+                </div>`;
+        }).join('');
+
+        const body = state.openSections.chat ? `
+        <div class="ai-acc-body">
+            <div class="ai-chat-chips">
+                <button type="button" class="ai-chip-btn" data-chat-q="Aaj ke match ka full prediction, par score aur chase edge batao">🎯 Match Prediction</button>
+                <button type="button" class="ai-chip-btn" data-chat-q="Is ground pe Faster ya Spinner bowlers ko zyada help hai?">⚾ Ground Bowlers</button>
+                <button type="button" class="ai-chip-btn" data-chat-q="Kaunse players in-form hain aur kaun out-of-form hain?">🔥 Player Form</button>
+                <button type="button" class="ai-chip-btn" data-chat-q="Dono teams ka H2H aur style matchup batao">🏏 Team H2H</button>
+            </div>
+            <div class="ai-chat-box" id="aiChatScrollBox">${msgsHtml}</div>
+            <div class="ai-chat-input-row">
+                <input type="text" id="aiChatInput" placeholder="Player name, venue record, form, ya prediction poochhein...">
+                <button type="button" id="aiChatSendBtn" class="ai-chat-send">Ask</button>
+            </div>
+        </div>` : '';
+
+        return `<section class="ai-card" style="border-color:rgba(250,204,21,0.32);">${sectionHeader('chat', '💬', 'AI Cricket Analyst Chatbot', 'Unlimited • Local DB', 'hybrid')}${body}</section>`;
     }
 
     function renderSetupBar(teamsList, data) {
@@ -774,6 +815,7 @@ export function createAIDashboard(containerEl) {
 
         containerEl.innerHTML = [
             renderSetupBar(teamsList, analysis),
+            renderChatSection(analysis),
             renderIntelSection(analysis),
             renderWinProbSection(analysis.winProbability),
             renderScorePredictionSection(analysis.scorePrediction),
@@ -815,6 +857,52 @@ export function createAIDashboard(containerEl) {
                 render();
             });
         });
+
+
+        const askChatQuestion = (qText) => {
+            const cleanQ = String(qText || '').trim();
+            if (!cleanQ) return;
+            state.chatMessages.push({ role: 'user', text: cleanQ });
+            const latestAnalysis = computeCurrentAnalysis();
+            const ctx = {
+                format: state.activeFilters.format || 'All',
+                league: state.activeFilters.league || '',
+                venue: state.activeFilters.venue || '',
+                pitchCondition: state.activeFilters.condition || 'All',
+                pitchTrack: state.activeFilters.pitchTrack || '',
+                teamA: state.setup.teamA,
+                teamB: state.setup.teamB,
+                tossMode: state.setup.tossMode
+            };
+            const reply = CricketAIEngine.answerCricketQuery(cleanQ, latestAnalysis, state.allMatches, ctx);
+            state.chatMessages.push({ role: 'bot', title: reply.title, bullets: reply.bullets });
+            if (state.chatMessages.length > 16) {
+                state.chatMessages = state.chatMessages.slice(-16);
+            }
+            render();
+            const box = containerEl.querySelector('#aiChatScrollBox');
+            if (box) box.scrollTop = box.scrollHeight;
+        };
+
+        containerEl.querySelectorAll('[data-chat-q]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                askChatQuestion(btn.getAttribute('data-chat-q'));
+            });
+        });
+
+        const chatInp = containerEl.querySelector('#aiChatInput');
+        const chatSend = containerEl.querySelector('#aiChatSendBtn');
+        if (chatSend && chatInp) {
+            chatSend.addEventListener('click', () => askChatQuestion(chatInp.value));
+            chatInp.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    askChatQuestion(chatInp.value);
+                }
+            });
+        }
+        const chatScroll = containerEl.querySelector('#aiChatScrollBox');
+        if (chatScroll) chatScroll.scrollTop = chatScroll.scrollHeight;
 
         const liveToggle = containerEl.querySelector('#aiLiveToggle');
         if (liveToggle) {

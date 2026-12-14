@@ -1824,6 +1824,446 @@ export const CricketAIEngine = (() => {
         };
     }
 
+
+    // =========================================================================
+    // FEATURE 11: PLAYER INTELLIGENCE & LOCAL CRICKET ANALYST CHATBOT
+    // =========================================================================
+    function oversToDec(ovVal) {
+        const raw = toNum(ovVal, 0);
+        if (!raw || raw <= 0) return 0;
+        const whole = Math.floor(raw);
+        const balls = Math.round((raw - whole) * 10);
+        if (balls >= 6) return whole + 1;
+        return whole + (balls / 6);
+    }
+
+    function decToOversStr(dec) {
+        const totalBalls = Math.max(0, Math.round(dec * 6));
+        return `${Math.floor(totalBalls / 6)}.${totalBalls % 6}`;
+    }
+
+    function extractAllPlayerAppearances(allMatches, formatFilter = 'All') {
+        const sorted = sortMatchesChronological(
+            allMatches.filter(m => !formatFilter || formatFilter === 'All' || m.format === formatFilter)
+        );
+        const batLogs = [];
+        const bowlLogs = [];
+
+        sorted.forEach(m => {
+            const venue = String(m.venue || '').trim();
+            const league = String(m.leagueName || '').trim();
+            const matchNo = m.matchNo || '-';
+            const t1 = String(m.team1 || '').trim();
+            const t2 = String(m.team2 || '').trim();
+
+            // Inn 1: t1 bats, t2 bowls
+            const b1 = Array.isArray(m.inn1?.batters) ? m.inn1.batters : [];
+            b1.forEach(b => {
+                const nm = String(b?.name || '').trim();
+                if (!nm || nm === 'Batter') return;
+                batLogs.push({
+                    name: nm,
+                    nameLow: nm.toLowerCase(),
+                    team: t1,
+                    opponent: t2,
+                    venue,
+                    league,
+                    matchNo,
+                    innings: 1,
+                    r: toNum(b.r, 0),
+                    b: toNum(b.b, 0),
+                    fours: toNum(b.fours, 0),
+                    sixes: toNum(b.sixes, 0),
+                    notOut: b.status === 'not_out'
+                });
+            });
+
+            const bw1 = Array.isArray(m.inn1?.bowlers) ? m.inn1.bowlers : [];
+            bw1.forEach(bw => {
+                const nm = String(bw?.name || '').trim();
+                if (!nm || nm === 'Bowler') return;
+                bowlLogs.push({
+                    name: nm,
+                    nameLow: nm.toLowerCase(),
+                    bowlType: bw.bowlType === 'spin' ? 'spin' : 'pace',
+                    team: t2,
+                    opponent: t1,
+                    venue,
+                    league,
+                    matchNo,
+                    innings: 1,
+                    o: toNum(bw.o, 0),
+                    decO: oversToDec(bw.o),
+                    m: toNum(bw.m, 0),
+                    r: toNum(bw.r, 0),
+                    w: toNum(bw.w, 0)
+                });
+            });
+
+            // Inn 2: t2 bats, t1 bowls
+            const b2 = Array.isArray(m.inn2?.batters) ? m.inn2.batters : [];
+            b2.forEach(b => {
+                const nm = String(b?.name || '').trim();
+                if (!nm || nm === 'Batter') return;
+                batLogs.push({
+                    name: nm,
+                    nameLow: nm.toLowerCase(),
+                    team: t2,
+                    opponent: t1,
+                    venue,
+                    league,
+                    matchNo,
+                    innings: 2,
+                    r: toNum(b.r, 0),
+                    b: toNum(b.b, 0),
+                    fours: toNum(b.fours, 0),
+                    sixes: toNum(b.sixes, 0),
+                    notOut: b.status === 'not_out'
+                });
+            });
+
+            const bw2 = Array.isArray(m.inn2?.bowlers) ? m.inn2.bowlers : [];
+            bw2.forEach(bw => {
+                const nm = String(bw?.name || '').trim();
+                if (!nm || nm === 'Bowler') return;
+                bowlLogs.push({
+                    name: nm,
+                    nameLow: nm.toLowerCase(),
+                    bowlType: bw.bowlType === 'spin' ? 'spin' : 'pace',
+                    team: t1,
+                    opponent: t2,
+                    venue,
+                    league,
+                    matchNo,
+                    innings: 2,
+                    o: toNum(bw.o, 0),
+                    decO: oversToDec(bw.o),
+                    m: toNum(bw.m, 0),
+                    r: toNum(bw.r, 0),
+                    w: toNum(bw.w, 0)
+                });
+            });
+        });
+
+        return { batLogs, bowlLogs };
+    }
+
+    function summarizeBatLogs(logs) {
+        if (!logs || logs.length === 0) return null;
+        const inns = logs.length;
+        const runs = logs.reduce((s, x) => s + x.r, 0);
+        const balls = logs.reduce((s, x) => s + x.b, 0);
+        const outs = logs.filter(x => !x.notOut).length;
+        const thirties = logs.filter(x => x.r >= 30 && x.r < 50).length;
+        const fifties = logs.filter(x => x.r >= 50).length;
+        const hs = Math.max(...logs.map(x => x.r));
+        const avg = outs > 0 ? round1(runs / outs) : round1(runs);
+        const sr = balls > 0 ? round1((runs / balls) * 100) : null;
+        return { inns, runs, balls, outs, avg, sr, thirties, fifties, hs, recentScores: logs.slice(-5).map(x => `${x.r}${x.notOut ? '*' : ''}`) };
+    }
+
+    function summarizeBowlLogs(logs) {
+        if (!logs || logs.length === 0) return null;
+        const inns = logs.length;
+        const decO = logs.reduce((s, x) => s + x.decO, 0);
+        const runs = logs.reduce((s, x) => s + x.r, 0);
+        const wkts = logs.reduce((s, x) => s + x.w, 0);
+        const econ = decO > 0 ? round2(runs / decO) : null;
+        const avg = wkts > 0 ? round1(runs / wkts) : null;
+        const role = logs[logs.length - 1]?.bowlType === 'spin' ? 'Spinner' : 'Faster';
+        return { inns, overs: decToOversStr(decO), runs, wkts, econ, avg, role, recentSpells: logs.slice(-5).map(x => `${x.w}/${x.r}`) };
+    }
+
+    function buildPlayerIntelligence(allMatches, context) {
+        const fmt = context.format || 'All';
+        const { batLogs, bowlLogs } = extractAllPlayerAppearances(allMatches, fmt);
+        const venueLow = String(context.venue || '').trim().toLowerCase();
+        const tALow = String(context.teamA || '').trim().toLowerCase();
+        const tBLow = String(context.teamB || '').trim().toLowerCase();
+
+        // Group by player
+        const playerNamesMap = new Map();
+        batLogs.forEach(x => { if (!playerNamesMap.has(x.nameLow)) playerNamesMap.set(x.nameLow, x.name); });
+        bowlLogs.forEach(x => { if (!playerNamesMap.has(x.nameLow)) playerNamesMap.set(x.nameLow, x.name); });
+
+        const allProfiles = [];
+        playerNamesMap.forEach((displayName, nameLow) => {
+            const pBat = batLogs.filter(x => x.nameLow === nameLow);
+            const pBowl = bowlLogs.filter(x => x.nameLow === nameLow);
+            const lastTeam = (pBat[pBat.length - 1]?.team || pBowl[pBowl.length - 1]?.team || '');
+
+            // Filter to Team A or Team B if selected
+            const teamLow = lastTeam.toLowerCase();
+            const inSelectedMatch = (!tALow && !tBLow) || (tALow && teamLow === tALow) || (tBLow && teamLow === tBLow);
+
+            const recBat = summarizeBatLogs(pBat.slice(-5));
+            const recBowl = summarizeBowlLogs(pBowl.slice(-5));
+            const venueBat = venueLow ? summarizeBatLogs(pBat.filter(x => x.venue.toLowerCase().includes(venueLow))) : null;
+            const venueBowl = venueLow ? summarizeBowlLogs(pBowl.filter(x => x.venue.toLowerCase().includes(venueLow))) : null;
+
+            // Form score calculation
+            let formScore = 0;
+            let formReasons = [];
+            if (recBat && recBat.inns >= 2) {
+                const batAvgVal = recBat.avg || 0;
+                const srVal = recBat.sr || 120;
+                if (batAvgVal >= 32 || (batAvgVal >= 24 && srVal >= 140)) {
+                    formScore += 30;
+                    formReasons.push(`Last ${recBat.inns} inns: ${recBat.runs}r @ ${batAvgVal} avg (${recBat.sr ?? '-'} SR) [${recBat.recentScores.join(', ')}]`);
+                } else if (batAvgVal <= 13 && recBat.inns >= 3) {
+                    formScore -= 28;
+                    formReasons.push(`Last ${recBat.inns} inns: only ${recBat.runs}r @ ${batAvgVal} avg [${recBat.recentScores.join(', ')}]`);
+                }
+            }
+            if (recBowl && recBowl.inns >= 2) {
+                const wPerInn = recBowl.wkts / recBowl.inns;
+                const ec = recBowl.econ ?? 8.0;
+                if (wPerInn >= 1.5 || (wPerInn >= 1.0 && ec <= 7.2)) {
+                    formScore += 30;
+                    formReasons.push(`Last ${recBowl.inns} spells (${recBowl.role}): ${recBowl.wkts} wkts @ ${recBowl.econ ?? '-'} econ [${recBowl.recentSpells.join(', ')}]`);
+                } else if (recBowl.wkts <= 1 && recBowl.inns >= 3 && ec >= 9.0) {
+                    formScore -= 26;
+                    formReasons.push(`Last ${recBowl.inns} spells (${recBowl.role}): ${recBowl.wkts} wkt, ${recBowl.econ ?? '-'} econ [${recBowl.recentSpells.join(', ')}]`);
+                }
+            }
+
+            allProfiles.push({
+                name: displayName,
+                nameLow,
+                team: lastTeam,
+                inSelectedMatch,
+                totalBat: summarizeBatLogs(pBat),
+                totalBowl: summarizeBowlLogs(pBowl),
+                recBat,
+                recBowl,
+                venueBat,
+                venueBowl,
+                formScore,
+                formReasons,
+                rawBat: pBat,
+                rawBowl: pBowl
+            });
+        });
+
+        const scopedProfiles = allProfiles.filter(p => p.inSelectedMatch);
+        const hotPlayers = scopedProfiles
+            .filter(p => p.formScore >= 25)
+            .sort((a, b) => b.formScore - a.formScore)
+            .slice(0, 5);
+        const coldPlayers = scopedProfiles
+            .filter(p => p.formScore <= -22)
+            .sort((a, b) => a.formScore - b.formScore)
+            .slice(0, 5);
+
+        const venueTopBatters = venueLow
+            ? scopedProfiles.filter(p => p.venueBat && p.venueBat.inns >= 1).sort((a, b) => b.venueBat.runs - a.venueBat.runs).slice(0, 4)
+            : [];
+        const venueTopBowlers = venueLow
+            ? scopedProfiles.filter(p => p.venueBowl && p.venueBowl.inns >= 1).sort((a, b) => b.venueBowl.wkts - a.venueBowl.wkts || (a.venueBowl.econ ?? 99) - (b.venueBowl.econ ?? 99)).slice(0, 4)
+            : [];
+
+        return {
+            totalPlayersTracked: allProfiles.length,
+            allProfiles,
+            hotPlayers,
+            coldPlayers,
+            venueTopBatters,
+            venueTopBowlers
+        };
+    }
+
+    function answerCricketQuery(rawQuery, analysis, allMatches, context) {
+        const q = String(rawQuery || '').trim();
+        const qLow = q.toLowerCase();
+        const pIntel = analysis.playerIntel || buildPlayerIntelligence(allMatches, context);
+        const venueName = context.venue || 'Current Filter Ground';
+        const teamA = context.teamA || '';
+        const teamB = context.teamB || '';
+
+        if (!q) {
+            return {
+                title: 'AI Cricket Analyst Ready',
+                bullets: [
+                    'Ask about any player's venue record, form (hot/cold), player vs team, ground bowler help (Faster vs Spinner), or match prediction.'
+                ]
+            };
+        }
+
+        // 1. Check if query mentions a specific tracked player
+        const matchedPlayer = pIntel.allProfiles.find(p => p.nameLow.length >= 3 && qLow.includes(p.nameLow))
+            || pIntel.allProfiles.find(p => {
+                const parts = p.nameLow.split(/\s+/).filter(w => w.length >= 4);
+                return parts.some(part => qLow.includes(part));
+            });
+
+        // Check if query mentions an opponent team
+        const allTeamNames = [...new Set(allMatches.flatMap(m => [m.team1, m.team2]).filter(t => t && t !== '-' && t !== 'Team 1' && t !== 'Team 2'))];
+        const mentionedTeams = allTeamNames.filter(tm => qLow.includes(tm.toLowerCase()));
+
+        // CASE A: Specific Player Query (Venue + vs Team + Form)
+        if (matchedPlayer) {
+            const bullets = [];
+            bullets.push(`Team: ${matchedPlayer.team || 'N/A'} • Tracked Batting Inns: ${matchedPlayer.totalBat?.inns || 0}, Bowling Spells: ${matchedPlayer.totalBowl?.inns || 0}.`);
+
+            if (matchedPlayer.totalBat) {
+                const tb = matchedPlayer.totalBat;
+                bullets.push(`Overall Batting: ${tb.runs} runs (${tb.inns} inns, Avg ${tb.avg}, SR ${tb.sr ?? '-'}, HS ${tb.hs}, 30s/50s: ${tb.thirties}/${tb.fifties}).`);
+            }
+            if (matchedPlayer.totalBowl) {
+                const tw = matchedPlayer.totalBowl;
+                bullets.push(`Overall Bowling (${tw.role}): ${tw.wkts} wkts in ${tw.inns} spells (${tw.overs} ov, Econ ${tw.econ ?? '-'}).`);
+            }
+
+            if (context.venue) {
+                if (matchedPlayer.venueBat || matchedPlayer.venueBowl) {
+                    if (matchedPlayer.venueBat) {
+                        const vb = matchedPlayer.venueBat;
+                        bullets.push(`At ${context.venue} (Bat, n=${vb.inns}): ${vb.runs} runs, Avg ${vb.avg}, SR ${vb.sr ?? '-'}, HS ${vb.hs}.`);
+                    }
+                    if (matchedPlayer.venueBowl) {
+                        const vw = matchedPlayer.venueBowl;
+                        bullets.push(`At ${context.venue} (Bowl, n=${vw.inns}): ${vw.wkts} wkts (${vw.overs} ov, Econ ${vw.econ ?? '-'}).`);
+                    }
+                } else {
+                    bullets.push(`At ${context.venue}: No recorded player scorecard innings for ${matchedPlayer.name} yet.`);
+                }
+            }
+
+            // Player vs mentioned team or Team A / Team B
+            const targetOpp = mentionedTeams.find(tm => tm.toLowerCase() !== matchedPlayer.team.toLowerCase())
+                || (teamA && teamA.toLowerCase() !== matchedPlayer.team.toLowerCase() ? teamA : null)
+                || (teamB && teamB.toLowerCase() !== matchedPlayer.team.toLowerCase() ? teamB : null);
+
+            if (targetOpp) {
+                const oppLow = targetOpp.toLowerCase();
+                const vsBat = summarizeBatLogs(matchedPlayer.rawBat.filter(x => x.opponent.toLowerCase() === oppLow));
+                const vsBowl = summarizeBowlLogs(matchedPlayer.rawBowl.filter(x => x.opponent.toLowerCase() === oppLow));
+                if (vsBat || vsBowl) {
+                    if (vsBat) bullets.push(`Vs ${targetOpp} (Bat, n=${vsBat.inns}): ${vsBat.runs} runs, Avg ${vsBat.avg}, SR ${vsBat.sr ?? '-'}, HS ${vsBat.hs}.`);
+                    if (vsBowl) bullets.push(`Vs ${targetOpp} (Bowl, n=${vsBowl.inns}): ${vsBowl.wkts} wkts (${vsBowl.overs} ov, Econ ${vsBowl.econ ?? '-'}).`);
+                } else {
+                    bullets.push(`Vs ${targetOpp}: No saved scorecard innings against ${targetOpp} yet.`);
+                }
+            }
+
+            if (matchedPlayer.recBat) {
+                bullets.push(`Recent Bat Form (Last ${matchedPlayer.recBat.inns}): [${matchedPlayer.recBat.recentScores.join(', ')}] — Avg ${matchedPlayer.recBat.avg}, SR ${matchedPlayer.recBat.sr ?? '-'}.`);
+            }
+            if (matchedPlayer.recBowl) {
+                bullets.push(`Recent Bowl Form (Last ${matchedPlayer.recBowl.inns}): [${matchedPlayer.recBowl.recentSpells.join(', ')}] — ${matchedPlayer.recBowl.wkts} wkts @ ${matchedPlayer.recBowl.econ ?? '-'} econ.`);
+            }
+
+            return {
+                title: `Player Report: ${matchedPlayer.name}`,
+                bullets
+            };
+        }
+
+        // CASE B: Ground Bowler Help (Faster vs Spinner)
+        if (qLow.includes('bowler') || qLow.includes('faster') || qLow.includes('spinner') || qLow.includes('pace') || qLow.includes('spin') || qLow.includes('help') || qLow.includes('wickets')) {
+            const p = analysis.pitch;
+            const bullets = [];
+            bullets.push(`Sample (${p.sampleSize} matches, ${p.bowlerSampleSize} with bowler splits): ${p.bowlingBiasLabel}.`);
+            if (p.pacePct !== null) {
+                bullets.push(`Total Wickets Split: Faster ${p.paceWktsTotal} wkts (${p.pacePct}%) vs Spinner ${p.spinWktsTotal} wkts (${p.spinPct}%).`);
+                bullets.push(`1st Inns Avg: ${p.paceInn1Avg} Faster / ${p.spinInn1Avg} Spinner • 2nd Inns Avg: ${p.paceInn2Avg} Faster / ${p.spinInn2Avg} Spinner.`);
+            }
+            if (p.freshVsUsed?.available) {
+                bullets.push(`Strip Degradation: ${p.freshVsUsed.label} (${p.freshVsUsed.details}).`);
+            }
+            if (pIntel.venueTopBowlers.length > 0) {
+                const topStr = pIntel.venueTopBowlers.map(b => `${b.name} (${b.venueBowl.role}: ${b.venueBowl.wkts}w @ ${b.venueBowl.econ ?? '-'} econ)`).join(' • ');
+                bullets.push(`Top Logged Bowlers at ${venueName}: ${topStr}.`);
+            } else {
+                bullets.push(`Tip: Add CREX bowler scorecards on matches at ${venueName} to see individual top Faster/Spinner leaders here.`);
+            }
+            return {
+                title: `Bowler Help Report — ${venueName}`,
+                bullets
+            };
+        }
+
+        // CASE C: Player Form (In-Form vs Out-of-Form)
+        if (qLow.includes('form') || qLow.includes('hot') || qLow.includes('cold') || qLow.includes('player')) {
+            const bullets = [];
+            if (pIntel.totalPlayersTracked === 0) {
+                bullets.push('Abhi tak kisi match mein CREX Player Scorecard save nahi hua hai. Match card par "🏏 Players" button se batters/bowlers add karein.');
+                return { title: 'Player Form & Stats', bullets };
+            }
+            if (pIntel.hotPlayers.length > 0) {
+                pIntel.hotPlayers.forEach(p => {
+                    bullets.push(`🔥 IN-FORM: ${p.name} (${p.team || '-'}) — ${p.formReasons.join(' | ')}`);
+                });
+            } else {
+                bullets.push('In-Form Leaders: Need ≥2 logged innings per player in selected teams to rank hot form.');
+            }
+            if (pIntel.coldPlayers.length > 0) {
+                pIntel.coldPlayers.forEach(p => {
+                    bullets.push(`❄️ OUT OF FORM: ${p.name} (${p.team || '-'}) — ${p.formReasons.join(' | ')}`);
+                });
+            } else {
+                bullets.push('Out-of-Form Watch: No player with ≥3 low-output innings flagged in current selection.');
+            }
+            if (pIntel.venueTopBatters.length > 0) {
+                bullets.push(`📍 Top Batters at ${venueName}: ` + pIntel.venueTopBatters.map(b => `${b.name} (${b.venueBat.runs}r, Avg ${b.venueBat.avg})`).join(' • '));
+            }
+            return {
+                title: `Player Form Report (${teamA && teamB ? `${teamA} vs ${teamB}` : 'Tracked Players'})`,
+                bullets
+            };
+        }
+
+        // CASE D: Player Battle / Team H2H / Matchup
+        if (qLow.includes('battle') || qLow.includes('h2h') || qLow.includes('head') || qLow.includes('matchup') || qLow.includes('vs')) {
+            const tc = analysis.teams;
+            const bullets = [];
+            if (tc && tc.available) {
+                bullets.push(`H2H Record (n=${tc.h2h.total}): ${tc.teamA.name} ${tc.h2h.teamAWins} – ${tc.h2h.teamBWins} ${tc.teamB.name}${tc.h2h.ties ? ` (${tc.h2h.ties} Tied)` : ''}.`);
+                bullets.push(`Batting Avg & RPO: ${tc.teamA.name} ${tc.teamA.avgBat ?? '-'} (${tc.teamA.avgBatRPO ?? '-'} RPO) vs ${tc.teamB.name} ${tc.teamB.avgBat ?? '-'} (${tc.teamB.avgBatRPO ?? '-'} RPO).`);
+                bullets.push(`Bowling Wkts/Match: ${tc.teamA.name} (${tc.teamA.paceSpin.bowlPacePerMatch} Faster / ${tc.teamA.paceSpin.bowlSpinPerMatch} Spinner) vs ${tc.teamB.name} (${tc.teamB.paceSpin.bowlPacePerMatch} Faster / ${tc.teamB.paceSpin.bowlSpinPerMatch} Spinner).`);
+                if (tc.advantages.length > 0) {
+                    tc.advantages.forEach(a => bullets.push(`Edge: ${a}`));
+                }
+            } else {
+                bullets.push('Select Team A and Team B in the Match Setup bar above to view full H2H & style matchups.');
+            }
+            bullets.push('Note: PitchStats Pro stores innings-level player scorecards (not ball-by-ball dismissals), so matchups compare player venue/team stats & Faster vs Spinner bowling styles.');
+            return {
+                title: 'Team H2H & Style Matchups',
+                bullets
+            };
+        }
+
+        // CASE E: Default / Full Match Prediction, Par Score & Chase Summary
+        const v = analysis.venue;
+        const sp = analysis.scorePrediction;
+        const wp = analysis.winProbability;
+        const bullets = [];
+        if (v.sampleSize > 0) {
+            bullets.push(`Ground Baseline (${v.sampleSize}m, ${v.totalInningsCount} inns): 1st Inns Avg ${v.avg1st ?? '-'} (${v.avg1stRPO ?? '-'} RPO) • 2nd Inns Avg ${v.avg2nd ?? '-'} • Par Score: ${v.parScore ?? '-'}.`);
+            if (v.decidedCount > 0) {
+                bullets.push(`Toss / Innings Bias: Bat 1st won ${v.bat1stWinPct}% (${v.bat1stWins}W) vs Chase ${v.chaseWinPct}% (${v.chaseWins}W).`);
+            }
+        }
+        if (sp?.available) {
+            bullets.push(`1st-Inns Projection: ${sp.expected1st} runs (${sp.expectedRPO} RPO) • Range ${sp.range.low}–${sp.range.high} (${sp.vsParLabel}).`);
+        }
+        if (wp?.available) {
+            bullets.push(`Win Probability: ${wp.labelA} ${wp.probA}% vs ${wp.labelB} ${wp.probB}% (${wp.confidence.reliability}).`);
+        }
+        if (analysis.liveTrading?.enabled) {
+            const lt = analysis.liveTrading;
+            bullets.push(`LIVE Desk (${lt.runs}/${lt.wkts} in ${lt.overs} ov): Projected ${lt.projectedScore} • Live Bat Win ${lt.liveWinProb.battingTeam}% • ${lt.momentum.label}.`);
+        }
+        if (pIntel.hotPlayers.length > 0) {
+            bullets.push(`Key In-Form Players: ${pIntel.hotPlayers.slice(0, 3).map(p => p.name).join(', ')}.`);
+        }
+        return {
+            title: 'AI Match Prediction & Ground Brief',
+            bullets: bullets.length ? bullets : ['No matching scorecards found in current filter.']
+        };
+    }
+
     // =========================================================================
     // FEATURE 1: AI MATCH INTELLIGENCE (MASTER ORCHESTRATOR)
     // =========================================================================
@@ -1847,6 +2287,7 @@ export const CricketAIEngine = (() => {
             ...context,
             expectedScore: scorePrediction?.expected1st
         }, liveTrading);
+        const playerIntel = buildPlayerIntelligence(allMatches, context);
 
         const insights = [];
         if (venue.sampleSize === 0) {
@@ -1928,12 +2369,15 @@ export const CricketAIEngine = (() => {
             teams,
             winProbability,
             liveTrading,
-            similarity
+            similarity,
+            playerIntel
         };
     }
 
     return {
         runFullAnalysis,
+        answerCricketQuery,
+        buildPlayerIntelligence,
         normalizeInningsPhases,
         parseOversNotation,
         cricketOversToDecimal,
