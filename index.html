@@ -2339,15 +2339,17 @@
         }
 
         .crex-flag-btn.is-spin {
-            border-color: rgba(192, 132, 252, 0.45);
-            background: rgba(168, 85, 247, 0.18);
-            color: #e9d5ff;
+            border-color: rgba(232, 121, 249, 0.65);
+            background: rgba(192, 38, 211, 0.24);
+            color: #f5d0fe;
+            box-shadow: 0 0 8px rgba(217, 70, 239, 0.22);
         }
 
         .crex-flag-btn.is-pace {
-            border-color: rgba(56, 189, 248, 0.45);
-            background: rgba(56, 189, 248, 0.16);
-            color: #7dd3fc;
+            border-color: rgba(56, 189, 248, 0.65);
+            background: rgba(14, 165, 233, 0.24);
+            color: #bae6fd;
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.22);
         }
 
         .crex-notout-tag {
@@ -2360,11 +2362,22 @@
         .crex-role-tag {
             font-size: 9px;
             font-weight: 800;
-            padding: 1px 5px;
-            border-radius: 4px;
+            padding: 1.5px 6px;
+            border-radius: 5px;
             margin-left: 5px;
-            background: rgba(255, 255, 255, 0.08);
-            color: #cbd5e1;
+            display: inline-block;
+        }
+
+        .crex-role-tag.is-fast {
+            background: rgba(14, 165, 233, 0.24);
+            border: 1px solid rgba(56, 189, 248, 0.55);
+            color: #7dd3fc;
+        }
+
+        .crex-role-tag.is-spin {
+            background: rgba(192, 38, 211, 0.25);
+            border: 1px solid rgba(232, 121, 249, 0.6);
+            color: #f0abfc;
         }
 
         .preview-view-bar {
@@ -3453,7 +3466,26 @@
             return Array.from(namesSet).sort((a, b) => a.localeCompare(b));
         }
 
-        function attachYtSearchSuggest(inputEl, listEl, getTeamNameFn, roleKind) {
+        function findBowlerRecordedType(playerName) {
+            const pLow = String(playerName || '').trim().toLowerCase();
+            if (!pLow) return null;
+            for (let i = allMatches.length - 1; i >= 0; i--) {
+                const m = allMatches[i];
+                const bowls = [
+                    ...(Array.isArray(m.inn1?.bowlers) ? m.inn1.bowlers : []),
+                    ...(Array.isArray(m.inn2?.bowlers) ? m.inn2.bowlers : [])
+                ];
+                for (const bw of bowls) {
+                    if (String(bw?.name || '').trim().toLowerCase() === pLow) {
+                        if (bw.bowlType === 'spin') return 'spin';
+                        if (bw.bowlType === 'pace' || bw.bowlType === 'fast') return 'pace';
+                    }
+                }
+            }
+            return null;
+        }
+
+        function attachYtSearchSuggest(inputEl, listEl, getTeamNameFn, roleKind, onSelectCallback = null) {
             const renderSuggestions = () => {
                 const query = inputEl.value.trim().toLowerCase();
                 const teamName = getTeamNameFn();
@@ -3472,8 +3504,12 @@
                 listEl.querySelectorAll('li').forEach(li => {
                     li.addEventListener('mousedown', (e) => {
                         e.preventDefault();
-                        inputEl.value = li.getAttribute('data-val') || '';
+                        const chosen = li.getAttribute('data-val') || '';
+                        inputEl.value = chosen;
                         listEl.style.display = 'none';
+                        if (typeof onSelectCallback === 'function') {
+                            onSelectCallback(chosen);
+                        }
                     });
                 });
                 listEl.style.display = 'block';
@@ -3563,7 +3599,7 @@
             card.className = 'crex-player-card crex-bowl-row';
             const bType = data.bowlType === 'spin' ? 'spin' : 'pace';
             card.dataset.bowlType = bType;
-            const typeLabel = bType === 'spin' ? 'Spin' : 'Pace';
+            const typeLabel = bType === 'spin' ? 'Spinner' : 'Faster';
             const typeClass = bType === 'spin' ? 'is-spin' : 'is-pace';
             card.innerHTML = `
                 <div class="crex-player-top-3">
@@ -3571,7 +3607,7 @@
                         <input type="text" class="c-bowl-name" placeholder="Search or type bowler name..." autocomplete="off" value="${String(data.name ?? '').replace(/"/g, '&quot;')}">
                         <ul class="yt-suggest-list"></ul>
                     </div>
-                    <button type="button" class="crex-flag-btn c-bowl-type-btn ${typeClass}" title="Toggle Pace / Spin">${typeLabel}</button>
+                    <button type="button" class="crex-flag-btn c-bowl-type-btn ${typeClass}" title="Toggle Faster / Spinner">${typeLabel}</button>
                     <button type="button" class="crex-remove-btn" title="Remove row" aria-label="Remove bowler row">&times;</button>
                 </div>
                 <div class="crex-stat-grid-bowl">
@@ -3592,15 +3628,29 @@
                 card.querySelector('.c-bowl-econ').textContent = calcEconomy(rVal, oVal);
             };
             const typeBtn = card.querySelector('.c-bowl-type-btn');
+            const applyBowlRole = (roleKey) => {
+                const normalized = roleKey === 'spin' ? 'spin' : 'pace';
+                card.dataset.bowlType = normalized;
+                typeBtn.textContent = normalized === 'spin' ? 'Spinner' : 'Faster';
+                typeBtn.className = `crex-flag-btn c-bowl-type-btn ${normalized === 'spin' ? 'is-spin' : 'is-pace'}`;
+            };
             typeBtn.addEventListener('click', () => {
-                const nextType = card.dataset.bowlType === 'spin' ? 'pace' : 'spin';
-                card.dataset.bowlType = nextType;
-                typeBtn.textContent = nextType === 'spin' ? 'Spin' : 'Pace';
-                typeBtn.className = `crex-flag-btn c-bowl-type-btn ${nextType === 'spin' ? 'is-spin' : 'is-pace'}`;
+                applyBowlRole(card.dataset.bowlType === 'spin' ? 'pace' : 'spin');
             });
             card.querySelectorAll('.c-bowl-r, .c-bowl-ov').forEach(inp => inp.addEventListener('input', refreshEcon));
             card.querySelector('.crex-remove-btn').addEventListener('click', () => card.remove());
-            attachYtSearchSuggest(card.querySelector('.c-bowl-name'), card.querySelector('.yt-suggest-list'), getTeamNameFn, 'bowl');
+            attachYtSearchSuggest(
+                card.querySelector('.c-bowl-name'),
+                card.querySelector('.yt-suggest-list'),
+                getTeamNameFn,
+                'bowl',
+                (chosenName) => {
+                    const detected = findBowlerRecordedType(chosenName);
+                    if (detected) {
+                        applyBowlRole(detected);
+                    }
+                }
+            );
             refreshEcon();
             return card;
         }
@@ -3729,7 +3779,7 @@
                                     const rDisp = (bw.r !== undefined && bw.r !== null) ? bw.r : '-';
                                     const wDisp = (bw.w !== undefined && bw.w !== null) ? bw.w : '-';
                                     const econDisp = calcEconomy(bw.r, bw.o);
-                                    const roleBadge = bw.bowlType === 'spin' ? '<span class="crex-role-tag">Spin</span>' : (bw.bowlType === 'pace' ? '<span class="crex-role-tag">Pace</span>' : '');
+                                    const roleBadge = bw.bowlType === 'spin' ? '<span class="crex-role-tag is-spin">Spinner</span>' : '<span class="crex-role-tag is-fast">Faster</span>';
                                     return `<tr>
                                         <td>${String(bw.name || 'Bowler').replace(/</g, '&lt;')}${roleBadge}</td>
                                         <td>${oDisp}</td>
