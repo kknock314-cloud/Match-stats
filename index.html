@@ -4188,20 +4188,48 @@
             const pickerEl = card.querySelector('.c-victim-picker');
             const chipsEl = card.querySelector('.c-victims-chips');
 
-            const getLineupBatters = () => {
+            const getEligibleOutBatters = () => {
                 const batHost = document.getElementById(card.dataset.batContainerId || batContainerId);
                 if (!batHost) return [];
-                return Array.from(batHost.querySelectorAll('.c-bat-name'))
-                    .map(inp => inp.value.trim())
-                    .filter(nm => nm && nm !== 'Batter');
+
+                // Collect batters already assigned to ANY bowler in this innings (except this current bowler's own chips)
+                const assignedToOtherBowlers = new Set();
+                const bowlHost = batHost.closest('.crex-block')?.nextElementSibling?.querySelector('.crex-player-rows');
+                if (bowlHost) {
+                    bowlHost.querySelectorAll('.crex-bowl-row').forEach(otherBowl => {
+                        if (otherBowl === card) return;
+                        let otherVictims = [];
+                        try {
+                            otherVictims = JSON.parse(otherBowl.dataset.dismissals || '[]');
+                        } catch (e) {}
+                        if (Array.isArray(otherVictims)) {
+                            otherVictims.forEach(v => {
+                                const k = String(v || '').trim().toLowerCase();
+                                if (k) assignedToOtherBowlers.add(k);
+                            });
+                        }
+                    });
+                }
+
+                const eligible = [];
+                batHost.querySelectorAll('.crex-bat-row').forEach(bRow => {
+                    const nm = (bRow.querySelector('.c-bat-name')?.value || '').trim();
+                    if (!nm || nm === 'Batter') return;
+                    const isNotOut = bRow.dataset.status === 'not_out';
+                    const isRunOut = bRow.dataset.runOut === '1';
+                    if (isNotOut || isRunOut) return;
+                    if (assignedToOtherBowlers.has(nm.toLowerCase())) return;
+                    eligible.push(nm);
+                });
+                return eligible;
             };
 
             const syncPickerOptions = () => {
-                const lineup = getLineupBatters();
+                const eligible = getEligibleOutBatters();
                 const currentSel = pickerEl.value;
-                pickerEl.innerHTML = `<option value="">+ Out Batter (${lineup.length || 0} in lineup)</option>` +
-                    lineup.map(nm => `<option value="${nm.replace(/"/g, '&quot;')}">${nm.replace(/</g, '&lt;')}</option>`).join('');
-                if (lineup.includes(currentSel)) pickerEl.value = currentSel;
+                pickerEl.innerHTML = `<option value="">+ Out Batter (${eligible.length || 0} available)</option>` +
+                    eligible.map(nm => `<option value="${nm.replace(/"/g, '&quot;')}">${nm.replace(/</g, '&lt;')}</option>`).join('');
+                if (eligible.includes(currentSel)) pickerEl.value = currentSel;
             };
 
             const renderVictimChips = () => {
