@@ -2579,6 +2579,336 @@
             max-width: 170px;
         }
 
+
+        /* =========================================================
+           PITCH REPORT UNDERSTANDING & GROUND PROFILER (.pr-*)
+           ========================================================= */
+        .pr-card {
+            background: rgba(16, 18, 24, 0.94);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 15px;
+            padding: 13px 14px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
+        }
+
+        .pr-header-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .pr-kicker {
+            font-size: 9.5px;
+            font-weight: 800;
+            letter-spacing: 0.75px;
+            color: #facc15;
+            text-transform: uppercase;
+        }
+
+        .pr-title {
+            font-size: 14px;
+            font-weight: 800;
+            color: #f8fafc;
+            margin-top: 2px;
+        }
+
+        .pr-card-title {
+            font-size: 12px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #facc15;
+            margin-bottom: 8px;
+        }
+
+        .pr-badge {
+            font-size: 9.5px;
+            font-weight: 800;
+            padding: 3px 8px;
+            border-radius: 999px;
+            background: rgba(250, 204, 21, 0.14);
+            color: #fde047;
+            border: 1px solid rgba(250, 204, 21, 0.34);
+            white-space: nowrap;
+        }
+
+        .pr-form-grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .pr-field {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 0;
+        }
+
+        .pr-field label {
+            font-size: 9.5px;
+            font-weight: 700;
+            color: #9ca3af;
+            text-transform: uppercase;
+            letter-spacing: 0.45px;
+        }
+
+        .pr-field input,
+        .pr-field select,
+        .pr-field textarea {
+            width: 100%;
+            background: #07080b;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #f8fafc;
+            padding: 8px 10px;
+            border-radius: 9px;
+            font-size: 12.5px;
+            outline: none;
+        }
+
+        .pr-field textarea {
+            resize: vertical;
+            min-height: 86px;
+            line-height: 1.42;
+        }
+
+        .pr-actions-row {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 8px;
+            margin-top: 9px;
+        }
+
+        .pr-btn-primary {
+            background: linear-gradient(135deg, #facc15 0%, #eab308 100%);
+            color: #090a0d;
+            border: none;
+            border-radius: 10px;
+            padding: 9px 14px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .pr-btn-secondary {
+            background: rgba(255, 255, 255, 0.06);
+            color: #cbd5e1;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 10px;
+            padding: 9px 13px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .pr-result-panel {
+            margin-top: 12px;
+            padding-top: 11px;
+            border-top: 1px dashed rgba(250, 204, 21, 0.28);
+        }
+
+        .pr-result-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 8px;
+            margin-bottom: 9px;
+        }
+
+        .pr-summary-txt {
+            font-size: 12px;
+            font-weight: 700;
+            color: #f8fafc;
+            margin-top: 2px;
+            line-height: 1.35;
+        }
+
+        .pr-conf-pill {
+            font-size: 9.5px;
+            font-weight: 800;
+            padding: 3px 8px;
+            border-radius: 999px;
+            background: rgba(34, 197, 94, 0.15);
+            color: #4ade80;
+            border: 1px solid rgba(74, 222, 128, 0.35);
+            white-space: nowrap;
+        }
+
+        .pr-grid-3 {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+        }
+
+        .pr-kv {
+            background: rgba(7, 8, 11, 0.75);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 9px;
+            padding: 7px 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+        }
+
+        .pr-kv span {
+            font-size: 8.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: #94a3b8;
+        }
+
+        .pr-kv strong {
+            font-size: 11.5px;
+            font-weight: 800;
+            color: #f8fafc;
+            line-height: 1.25;
+        }
+
+        .pr-sub-title {
+            font-size: 9.5px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.45px;
+            color: #facc15;
+            margin-bottom: 5px;
+        }
+
+        .pr-chip-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+        }
+
+        .pr-chip {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 999px;
+            background: rgba(56, 189, 248, 0.12);
+            color: #7dd3fc;
+            border: 1px solid rgba(56, 189, 248, 0.28);
+        }
+
+        .pr-phrase-list {
+            margin-left: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            font-size: 11px;
+            color: #cbd5e1;
+        }
+
+        .pr-ground-learned {
+            margin-top: 10px;
+            background: rgba(34, 197, 94, 0.09);
+            border: 1px solid rgba(74, 222, 128, 0.28);
+            border-radius: 10px;
+            padding: 8px 10px;
+        }
+
+        .pr-ground-summary {
+            font-size: 11.5px;
+            color: #e2e8f0;
+            line-height: 1.38;
+            margin-top: 3px;
+        }
+
+        .pr-ground-stats {
+            font-size: 10.5px;
+            color: #94a3b8;
+            margin-top: 4px;
+        }
+
+        .pr-sim-box {
+            margin-top: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .pr-sim-card {
+            background: rgba(7, 8, 11, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 9px;
+            padding: 7px 9px;
+        }
+
+        .pr-sim-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 6px;
+            font-size: 11.5px;
+        }
+
+        .pr-sim-pct {
+            font-size: 10px;
+            font-weight: 800;
+            color: #facc15;
+            background: rgba(250, 204, 21, 0.14);
+            padding: 2px 7px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+
+        .pr-sim-meta { font-size: 10.5px; color: #cbd5e1; margin-top: 2px; }
+        .pr-sim-traits { font-size: 10px; color: #94a3b8; margin-top: 2px; }
+
+        .pr-ground-list, .pr-saved-list {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+
+        .pr-ground-card, .pr-saved-item {
+            background: rgba(7, 8, 11, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 10px;
+            padding: 8px 10px;
+        }
+
+        .pr-ground-head, .pr-saved-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+        }
+
+        .pr-tag-mini {
+            font-style: normal;
+            font-size: 9.5px;
+            color: #fde047;
+            background: rgba(250, 204, 21, 0.12);
+            padding: 1px 6px;
+            border-radius: 5px;
+            margin-left: 4px;
+        }
+
+        .pr-saved-sum { font-size: 11px; color: #facc15; font-weight: 700; margin-top: 3px; }
+        .pr-saved-raw { font-size: 10.5px; color: #94a3b8; margin-top: 3px; line-height: 1.35; }
+
+        .pr-del-btn {
+            width: 22px;
+            height: 22px;
+            border-radius: 6px;
+            border: 1px solid rgba(248, 113, 113, 0.28);
+            background: rgba(248, 113, 113, 0.12);
+            color: #f87171;
+            font-size: 13px;
+            font-weight: 800;
+            cursor: pointer;
+            line-height: 1;
+        }
+
+        .pr-empty, .pr-muted {
+            font-size: 11px;
+            color: #94a3b8;
+            line-height: 1.4;
+        }
     </style>
 </head>
 <body>
@@ -2708,9 +3038,10 @@
         <!-- Clean Segmented Tabs: Surface Core Stats vs Deep Wkts & Edge -->
         <div class="stats-tabs-bar">
             <div class="stats-tab-group">
-                <button type="button" class="stats-tab-btn active" data-stat-tab="core">⚡ Core Stats</button>
-                <button type="button" class="stats-tab-btn" data-stat-tab="deep">📊 Deep Edge</button>
-                <button type="button" class="stats-tab-btn" data-stat-tab="ai">🧠 AI Engine</button>
+                <button type="button" class="stats-tab-btn active" data-stat-tab="core">⚡ Core</button>
+                <button type="button" class="stats-tab-btn" data-stat-tab="deep">📊 Edge</button>
+                <button type="button" class="stats-tab-btn" data-stat-tab="ai">🧠 AI</button>
+                <button type="button" class="stats-tab-btn" data-stat-tab="pitch">📋 Pitch Lab</button>
             </div>
         </div>
 
@@ -2858,6 +3189,9 @@
 
         <!-- TAB 3: AI Match Intelligence, Prediction & Trading Dashboard -->
         <div class="tab-pane" id="tabPaneAI"></div>
+
+        <!-- TAB 4: Pitch Report Reader, Self-Learning & Ground Characteristics Lab -->
+        <div class="tab-pane" id="tabPanePitch"></div>
 
         <section class="history-section">
             <h2>SAVED SCORECARDS <span id="liveStatus" class="live-dot">Live</span></h2>
@@ -3214,6 +3548,15 @@
         } catch (aiModErr) {
             console.warn("AI Dashboard module fallback:", aiModErr);
         }
+        let createPitchReportTool = () => ({ refresh: () => {} });
+        try {
+            const prMod = await import("./pitch-report-ui.js");
+            if (typeof prMod.createPitchReportTool === "function") {
+                createPitchReportTool = prMod.createPitchReportTool;
+            }
+        } catch (prModErr) {
+            console.warn("Pitch Report UI module fallback:", prModErr);
+        }
 
         const firebaseConfig = {
             apiKey: "AIzaSyB7bi_YlW0_HAqzkTlEZS-phoQpak1iB_w",
@@ -3250,6 +3593,20 @@
         let recentFormLimit = 'all';
         let visibleMatchLimit = 25;
         const aiDashboard = createAIDashboard(document.getElementById('tabPaneAI'));
+        const pitchReportTool = createPitchReportTool({
+            containerEl: document.getElementById('tabPanePitch'),
+            db,
+            collection,
+            addDoc,
+            deleteDoc,
+            doc,
+            onSnapshot,
+            serverTimestamp,
+            getIsAdmin: () => isAdmin,
+            getAllMatches: () => allMatches,
+            showToast,
+            onChange: () => applyFiltersAndRender()
+        });
 
         const addModal = document.getElementById('addModal');
         const loginModal = document.getElementById('loginModal');
@@ -4488,7 +4845,8 @@
                 document.getElementById('tabPaneCore').classList.toggle('active', target === 'core');
                 document.getElementById('tabPaneDeep').classList.toggle('active', target === 'deep');
                 document.getElementById('tabPaneAI').classList.toggle('active', target === 'ai');
-                if (target === 'ai') {
+                document.getElementById('tabPanePitch').classList.toggle('active', target === 'pitch');
+                if (target === 'ai' || target === 'pitch') {
                     applyFiltersAndRender();
                 }
             });
@@ -4846,6 +5204,7 @@
             updateTeamVenueBanner(filtered, t, v);
             updateStats(filtered);
             renderList(filtered);
+            try { pitchReportTool.refresh(); } catch (e) {}
             aiDashboard.update({
                 allMatches,
                 filteredMatches: filtered,

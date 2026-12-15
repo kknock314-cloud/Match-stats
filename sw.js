@@ -1,9 +1,11 @@
-const CACHE_NAME = 'pitchstats-v78';
+const CACHE_NAME = 'pitchstats-v79';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
   './ai-dashboard.js',
   './ai-engine.js',
+  './pitch-intelligence.js',
+  './pitch-report-ui.js',
   './manifest.json'
 ];
 
