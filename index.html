@@ -2540,6 +2540,11 @@
             background: rgba(234, 88, 12, 0.24);
             color: #fdba74;
         }
+        .crex-flag-btn.is-ret-hurt {
+            border-color: rgba(167, 139, 250, 0.65);
+            background: rgba(139, 92, 246, 0.22);
+            color: #ddd6fe;
+        }
         .crex-victims-bar {
             display: flex;
             flex-wrap: wrap;
@@ -4067,26 +4072,52 @@
             return (r / decOv).toFixed(2);
         }
 
+        function normalizeBatterDismissalMode(data = {}) {
+            if (data.dismissalMode === 'retired_hurt' || data.status === 'retired_hurt' || data.retiredHurt) {
+                return 'retired_hurt';
+            }
+            if (data.dismissalMode === 'run_out' || data.runOut) {
+                return 'run_out';
+            }
+            if (data.dismissalMode === 'not_out' || data.status === 'not_out') {
+                return 'not_out';
+            }
+            return 'out';
+        }
+
+        function getBatterModeMeta(mode) {
+            if (mode === 'not_out') {
+                return { label: 'Not Out*', cls: 'is-notout', sub: '⭐ NOT OUT', subColor: '#34d399', status: 'not_out', runOut: false, retiredHurt: false };
+            }
+            if (mode === 'run_out') {
+                return { label: 'Run Out', cls: 'is-runout', sub: '⚡ RUN OUT', subColor: '#fdba74', status: 'out', runOut: true, retiredHurt: false };
+            }
+            if (mode === 'retired_hurt') {
+                return { label: 'Ret. Hurt', cls: 'is-ret-hurt', sub: '🏥 RETIRED HURT', subColor: '#c4b5fd', status: 'retired_hurt', runOut: false, retiredHurt: true };
+            }
+            return { label: 'Out', cls: 'is-out', sub: 'Live calculated', subColor: '#64748b', status: 'out', runOut: false, retiredHurt: false };
+        }
+
         function createBatterRowEl(data = {}, getTeamNameFn = () => '') {
             const card = document.createElement('div');
             card.className = 'crex-player-card crex-bat-row';
-            let statusVal = data.status === 'not_out' ? 'not_out' : 'out';
-            let isRunOut = !!data.runOut;
-            if (isRunOut) statusVal = 'out';
-            card.dataset.status = statusVal;
-            card.dataset.runOut = isRunOut ? '1' : '0';
-            const statusLabel = statusVal === 'not_out' ? 'Not Out*' : 'Out';
-            const statusClass = statusVal === 'not_out' ? 'is-notout' : 'is-out';
-            const roClass = isRunOut ? 'is-runout' : '';
+            const initMode = normalizeBatterDismissalMode(data);
+            const initMeta = getBatterModeMeta(initMode);
+            card.dataset.dismissalMode = initMode;
+            card.dataset.status = initMeta.status;
+            card.dataset.runOut = initMeta.runOut ? '1' : '0';
+            card.dataset.retiredHurt = initMeta.retiredHurt ? '1' : '0';
+
             card.innerHTML = `
-                <div class="crex-player-top-3" style="grid-template-columns:1fr auto auto auto;">
+                <div class="crex-player-top">
                     <div class="yt-suggest-wrap">
                         <input type="text" class="c-bat-name" placeholder="Search or type batter name..." autocomplete="off" value="${String(data.name ?? '').replace(/"/g, '&quot;')}">
                         <ul class="yt-suggest-list"></ul>
                     </div>
-                    <button type="button" class="crex-flag-btn c-bat-status-btn ${statusClass}" title="Toggle Out / Not Out">${statusLabel}</button>
-                    <button type="button" class="crex-flag-btn c-bat-ro-btn ${roClass}" title="Mark Run Out">Run Out</button>
-                    <button type="button" class="crex-remove-btn" title="Remove row" aria-label="Remove batter row">&times;</button>
+                    <div style="display:flex;gap:5px;align-items:center;">
+                        <button type="button" class="crex-flag-btn c-bat-cycle-btn ${initMeta.cls}" title="Click to cycle: Out / Not Out / Run Out / Ret. Hurt">${initMeta.label}</button>
+                        <button type="button" class="crex-remove-btn" title="Remove row" aria-label="Remove batter row">&times;</button>
+                    </div>
                 </div>
                 <div class="crex-stat-grid-bat">
                     <input type="number" class="c-bat-r" min="0" placeholder="R" title="Runs" value="${data.r ?? ''}">
@@ -4096,7 +4127,7 @@
                 </div>
                 <div class="crex-live-metric">
                     <span>SR: <strong class="c-bat-sr">-</strong></span>
-                    <span class="c-bat-ro-lbl" style="color:${isRunOut ? '#fdba74' : '#64748b'};font-size:9.5px;font-weight:700;">${isRunOut ? '⚡ RUN OUT' : 'Live calculated'}</span>
+                    <span class="c-bat-mode-lbl" style="color:${initMeta.subColor};font-size:9.5px;font-weight:700;">${initMeta.sub}</span>
                 </div>
             `;
 
@@ -4105,37 +4136,27 @@
                 const bVal = card.querySelector('.c-bat-b').value;
                 card.querySelector('.c-bat-sr').textContent = calcStrikeRate(rVal, bVal);
             };
-            const statusBtn = card.querySelector('.c-bat-status-btn');
-            const roBtn = card.querySelector('.c-bat-ro-btn');
-            const roLbl = card.querySelector('.c-bat-ro-lbl');
+            const cycleBtn = card.querySelector('.c-bat-cycle-btn');
+            const modeLbl = card.querySelector('.c-bat-mode-lbl');
+            const modesOrder = ['out', 'not_out', 'run_out', 'retired_hurt'];
 
-            statusBtn.addEventListener('click', () => {
-                const nextSt = card.dataset.status === 'not_out' ? 'out' : 'not_out';
-                card.dataset.status = nextSt;
-                if (nextSt === 'not_out') {
-                    card.dataset.runOut = '0';
-                    roBtn.classList.remove('is-runout');
-                    roLbl.textContent = 'Live calculated';
-                    roLbl.style.color = '#64748b';
-                }
-                statusBtn.textContent = nextSt === 'not_out' ? 'Not Out*' : 'Out';
-                statusBtn.className = `crex-flag-btn c-bat-status-btn ${nextSt === 'not_out' ? 'is-notout' : 'is-out'}`;
-            });
+            const applyBatterMode = (nextMode) => {
+                const meta = getBatterModeMeta(nextMode);
+                card.dataset.dismissalMode = nextMode;
+                card.dataset.status = meta.status;
+                card.dataset.runOut = meta.runOut ? '1' : '0';
+                card.dataset.retiredHurt = meta.retiredHurt ? '1' : '0';
+                cycleBtn.textContent = meta.label;
+                cycleBtn.className = `crex-flag-btn c-bat-cycle-btn ${meta.cls}`;
+                modeLbl.textContent = meta.sub;
+                modeLbl.style.color = meta.subColor;
+            };
 
-            roBtn.addEventListener('click', () => {
-                const nextRo = card.dataset.runOut !== '1';
-                card.dataset.runOut = nextRo ? '1' : '0';
-                roBtn.classList.toggle('is-runout', nextRo);
-                if (nextRo) {
-                    card.dataset.status = 'out';
-                    statusBtn.textContent = 'Out';
-                    statusBtn.className = 'crex-flag-btn c-bat-status-btn is-out';
-                    roLbl.textContent = '⚡ RUN OUT';
-                    roLbl.style.color = '#fdba74';
-                } else {
-                    roLbl.textContent = 'Live calculated';
-                    roLbl.style.color = '#64748b';
-                }
+            cycleBtn.addEventListener('click', () => {
+                const cur = card.dataset.dismissalMode || 'out';
+                const idx = modesOrder.indexOf(cur);
+                const nextMode = modesOrder[(idx + 1) % modesOrder.length];
+                applyBatterMode(nextMode);
             });
 
             card.querySelectorAll('.c-bat-r, .c-bat-b').forEach(inp => inp.addEventListener('input', refreshSR));
@@ -4215,9 +4236,8 @@
                 batHost.querySelectorAll('.crex-bat-row').forEach(bRow => {
                     const nm = (bRow.querySelector('.c-bat-name')?.value || '').trim();
                     if (!nm || nm === 'Batter') return;
-                    const isNotOut = bRow.dataset.status === 'not_out';
-                    const isRunOut = bRow.dataset.runOut === '1';
-                    if (isNotOut || isRunOut) return;
+                    const dMode = bRow.dataset.dismissalMode || (bRow.dataset.status === 'not_out' ? 'not_out' : (bRow.dataset.runOut === '1' ? 'run_out' : 'out'));
+                    if (dMode !== 'out') return;
                     if (assignedToOtherBowlers.has(nm.toLowerCase())) return;
                     eligible.push(nm);
                 });
@@ -4342,9 +4362,15 @@
                 const f4Raw = row.querySelector('.c-bat-4s').value.trim();
                 const s6Raw = row.querySelector('.c-bat-6s').value.trim();
                 if (!name && rRaw === '' && bRaw === '' && f4Raw === '' && s6Raw === '') return;
-                const st = row.dataset.status === 'not_out' ? 'not_out' : 'out';
-                const isRo = row.dataset.runOut === '1';
-                const entry = { name: name || 'Batter', status: isRo ? 'out' : st, ...(isRo ? { runOut: true } : {}) };
+                const dMode = row.dataset.dismissalMode || (row.dataset.status === 'not_out' ? 'not_out' : (row.dataset.runOut === '1' ? 'run_out' : 'out'));
+                const meta = getBatterModeMeta(dMode);
+                const entry = {
+                    name: name || 'Batter',
+                    dismissalMode: dMode,
+                    status: meta.status,
+                    ...(meta.runOut ? { runOut: true } : {}),
+                    ...(meta.retiredHurt ? { retiredHurt: true } : {})
+                };
                 if (rRaw !== '') entry.r = Math.max(0, parseInt(rRaw, 10) || 0);
                 if (bRaw !== '') entry.b = Math.max(0, parseInt(bRaw, 10) || 0);
                 if (f4Raw !== '') entry.fours = Math.max(0, parseInt(f4Raw, 10) || 0);
@@ -4417,11 +4443,14 @@
                                     const srDisp = calcStrikeRate(b.r, b.b);
                                     const matchedBowlers = outByMap.get(rawBatName.toLowerCase()) || [];
                                     let statusSub = '';
-                                    const isNotOut = b.status === 'not_out';
+                                    const bMode = normalizeBatterDismissalMode(b);
+                                    const isNotOut = bMode === 'not_out';
                                     if (isNotOut) {
                                         statusSub = '<span class="crex-notout-tag" title="Not Out">⭐</span>';
-                                    } else if (b.runOut) {
+                                    } else if (bMode === 'run_out') {
                                         statusSub = `<div style="font-size:9px;color:#fdba74;font-weight:700;">RUN OUT</div>`;
+                                    } else if (bMode === 'retired_hurt') {
+                                        statusSub = `<div style="font-size:9px;color:#c4b5fd;font-weight:700;">RETIRED HURT</div>`;
                                     } else if (matchedBowlers.length > 0) {
                                         statusSub = `<div style="font-size:9px;color:#fde68a;font-weight:700;">b ${matchedBowlers.map(bn => bn.replace(/</g, '&lt;')).join(', ')}</div>`;
                                     }
@@ -4557,13 +4586,31 @@
             const b2 = collectNonEmptyBatters('inn2BattersRows');
             const bw2 = collectNonEmptyBowlers('inn2BowlersRows');
 
+            const sumBowlerWktsByType = (bwList, targetType) => bwList.reduce((acc, item) => {
+                const role = item?.bowlType === 'spin' ? 'spin' : 'pace';
+                if (role !== targetType) return acc;
+                const wNum = Number(item?.w);
+                return acc + (Number.isFinite(wNum) && wNum > 0 ? wNum : 0);
+            }, 0);
+
+            const hasBowl1 = bw1.length > 0;
+            const hasBowl2 = bw2.length > 0;
+            const p1Auto = hasBowl1 ? sumBowlerWktsByType(bw1, 'pace') : (m.inn1?.pacers || 0);
+            const s1Auto = hasBowl1 ? sumBowlerWktsByType(bw1, 'spin') : (m.inn1?.spinners || 0);
+            const p2Auto = hasBowl2 ? sumBowlerWktsByType(bw2, 'pace') : (m.inn2?.pacers || 0);
+            const s2Auto = hasBowl2 ? sumBowlerWktsByType(bw2, 'spin') : (m.inn2?.spinners || 0);
+
             const nextInn1 = {
                 ...(m.inn1 || {}),
+                pacers: p1Auto,
+                spinners: s1Auto,
                 batters: b1,
                 bowlers: bw1
             };
             const nextInn2 = {
                 ...(m.inn2 || {}),
+                pacers: p2Auto,
+                spinners: s2Auto,
                 batters: b2,
                 bowlers: bw2
             };
@@ -4728,6 +4775,15 @@
                 })(),
                 inn1: (() => {
                     const existing = currentEditId ? allMatches.find(x => x.id === currentEditId)?.inn1 : null;
+                    const liveBw1 = collectNonEmptyBowlers('inn1BowlersRows');
+                    const bwSource1 = liveBw1.length > 0 ? liveBw1 : (Array.isArray(existing?.bowlers) ? existing.bowlers : []);
+                    const hasBw1 = bwSource1.length > 0;
+                    const p1Val = hasBw1
+                        ? bwSource1.reduce((s, b) => s + ((b.bowlType !== 'spin' && Number(b.w) > 0) ? Number(b.w) : 0), 0)
+                        : (parseInt(document.getElementById('inn1Pacers').value) || 0);
+                    const s1Val = hasBw1
+                        ? bwSource1.reduce((s, b) => s + ((b.bowlType === 'spin' && Number(b.w) > 0) ? Number(b.w) : 0), 0)
+                        : (parseInt(document.getElementById('inn1Spinners').value) || 0);
                     return {
                         runs: run1,
                         wkts: parseInt(document.getElementById('inn1Wkts').value) || 0,
@@ -4740,14 +4796,23 @@
                         ov10Wkt: parseSess('inn1Ov10Wkt'),
                         ov15Wkt: parseSess('inn1Ov15Wkt'),
                         ov20Wkt: parseSess('inn1Ov20Wkt'),
-                        pacers: parseInt(document.getElementById('inn1Pacers').value) || 0,
-                        spinners: parseInt(document.getElementById('inn1Spinners').value) || 0,
+                        pacers: p1Val,
+                        spinners: s1Val,
                         ...(Array.isArray(existing?.batters) && existing.batters.length ? { batters: existing.batters } : {}),
                         ...(Array.isArray(existing?.bowlers) && existing.bowlers.length ? { bowlers: existing.bowlers } : {})
                     };
                 })(),
                 inn2: (() => {
                     const existing = currentEditId ? allMatches.find(x => x.id === currentEditId)?.inn2 : null;
+                    const liveBw2 = collectNonEmptyBowlers('inn2BowlersRows');
+                    const bwSource2 = liveBw2.length > 0 ? liveBw2 : (Array.isArray(existing?.bowlers) ? existing.bowlers : []);
+                    const hasBw2 = bwSource2.length > 0;
+                    const p2Val = hasBw2
+                        ? bwSource2.reduce((s, b) => s + ((b.bowlType !== 'spin' && Number(b.w) > 0) ? Number(b.w) : 0), 0)
+                        : (parseInt(document.getElementById('inn2Pacers').value) || 0);
+                    const s2Val = hasBw2
+                        ? bwSource2.reduce((s, b) => s + ((b.bowlType === 'spin' && Number(b.w) > 0) ? Number(b.w) : 0), 0)
+                        : (parseInt(document.getElementById('inn2Spinners').value) || 0);
                     return {
                         runs: run2,
                         wkts: parseInt(document.getElementById('inn2Wkts').value) || 0,
@@ -4760,8 +4825,8 @@
                         ov10Wkt: parseSess('inn2Ov10Wkt'),
                         ov15Wkt: parseSess('inn2Ov15Wkt'),
                         ov20Wkt: parseSess('inn2Ov20Wkt'),
-                        pacers: parseInt(document.getElementById('inn2Pacers').value) || 0,
-                        spinners: parseInt(document.getElementById('inn2Spinners').value) || 0,
+                        pacers: p2Val,
+                        spinners: s2Val,
                         ...(Array.isArray(existing?.batters) && existing.batters.length ? { batters: existing.batters } : {}),
                         ...(Array.isArray(existing?.bowlers) && existing.bowlers.length ? { bowlers: existing.bowlers } : {})
                     };
@@ -5327,8 +5392,18 @@
             matches.forEach(m => {
                 r1 += m.inn1?.runs || 0; r2 += m.inn2?.runs || 0;
                 w1 += m.inn1?.wkts || 0; w2 += m.inn2?.wkts || 0;
-                p1 += (m.inn1?.pacers || 0); s1 += (m.inn1?.spinners || 0);
-                p2 += (m.inn2?.pacers || 0); s2 += (m.inn2?.spinners || 0);
+                const getInnPaceSpin = (inn) => {
+                    if (Array.isArray(inn?.bowlers) && inn.bowlers.length > 0) {
+                        const pSum = inn.bowlers.reduce((acc, b) => acc + ((b?.bowlType !== 'spin' && Number(b?.w) > 0) ? Number(b.w) : 0), 0);
+                        const sSum = inn.bowlers.reduce((acc, b) => acc + ((b?.bowlType === 'spin' && Number(b?.w) > 0) ? Number(b.w) : 0), 0);
+                        return { p: pSum, s: sSum };
+                    }
+                    return { p: (inn?.pacers || 0), s: (inn?.spinners || 0) };
+                };
+                const ps1 = getInnPaceSpin(m.inn1);
+                const ps2 = getInnPaceSpin(m.inn2);
+                p1 += ps1.p; s1 += ps1.s;
+                p2 += ps2.p; s2 += ps2.s;
 
                 const overs1 = Number(m.inn1?.overs || 0);
                 const overs2 = Number(m.inn2?.overs || 0);
@@ -5537,8 +5612,8 @@ function fmtSessVal(val) {
                     </div>
                     ${buildSessGrid(m.inn1)}
                     <div class="preview-bowl-line">
-                        <span>Pacers Wkts: <strong>${m.inn1?.pacers ?? 0}</strong></span>
-                        <span>Spinners Wkts: <strong>${m.inn1?.spinners ?? 0}</strong></span>
+                        <span>Pacers Wkts: <strong>${Array.isArray(m.inn1?.bowlers) && m.inn1.bowlers.length ? m.inn1.bowlers.reduce((s, b) => s + ((b.bowlType !== 'spin' && Number(b.w) > 0) ? Number(b.w) : 0), 0) : (m.inn1?.pacers ?? 0)}</strong></span>
+                        <span>Spinners Wkts: <strong>${Array.isArray(m.inn1?.bowlers) && m.inn1.bowlers.length ? m.inn1.bowlers.reduce((s, b) => s + ((b.bowlType === 'spin' && Number(b.w) > 0) ? Number(b.w) : 0), 0) : (m.inn1?.spinners ?? 0)}</strong></span>
                     </div>
                     ${buildCrexPreviewTables(m.inn1)}
                 </div>
@@ -5550,8 +5625,8 @@ function fmtSessVal(val) {
                     </div>
                     ${buildSessGrid(m.inn2)}
                     <div class="preview-bowl-line">
-                        <span>Pacers Wkts: <strong>${m.inn2?.pacers ?? 0}</strong></span>
-                        <span>Spinners Wkts: <strong>${m.inn2?.spinners ?? 0}</strong></span>
+                        <span>Pacers Wkts: <strong>${Array.isArray(m.inn2?.bowlers) && m.inn2.bowlers.length ? m.inn2.bowlers.reduce((s, b) => s + ((b.bowlType !== 'spin' && Number(b.w) > 0) ? Number(b.w) : 0), 0) : (m.inn2?.pacers ?? 0)}</strong></span>
+                        <span>Spinners Wkts: <strong>${Array.isArray(m.inn2?.bowlers) && m.inn2.bowlers.length ? m.inn2.bowlers.reduce((s, b) => s + ((b.bowlType === 'spin' && Number(b.w) > 0) ? Number(b.w) : 0), 0) : (m.inn2?.spinners ?? 0)}</strong></span>
                     </div>
                     ${buildCrexPreviewTables(m.inn2)}
                 </div>
