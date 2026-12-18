@@ -3324,8 +3324,15 @@
 
             <div class="ocr-scan-bar">
                 <input type="file" id="ocrMultiSsInput" accept="image/*" multiple style="display:none;">
-                <button type="button" class="ocr-scan-btn" id="ocrScanTriggerBtn">📷 Scan SS (No Save)</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">Free OCR • Memory only (SS never stored) • Multi-SS order merge</span>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <button type="button" class="ocr-scan-btn" id="ocrScanTriggerBtn">📷 Scan SS (No Save)</button>
+                    <select id="ocrScanMode" style="width:auto;padding:6px 9px;font-size:11px;font-weight:800;border-radius:9px;background:#090d14;color:#fde047;border:1px solid rgba(250,204,21,0.4);">
+                        <option value="auto">Auto (Bat + Bowl)</option>
+                        <option value="bat">Bat Only</option>
+                        <option value="bowl">Bowl Only</option>
+                    </select>
+                </div>
+                <span class="ocr-scan-status" id="ocrScanStatus">Free OCR • Memory only (SS never stored) • Split-mode supported</span>
             </div>
 
             <!-- 1st Innings Full Scorecard -->
@@ -4843,14 +4850,19 @@
                 }
                 if (!isValidPlayerNameV92(namePart)) continue;
 
-                const hasDecimalRateAtEnd = numTokens.length >= 5 && /^\d+\.\d+$/.test(numTokens[numTokens.length - 1]);
+                const lastNumRaw = numTokens[numTokens.length - 1];
+                const hasDecimalRateAtEnd = numTokens.length >= 5 && /^\d+\.\d+$/.test(lastNumRaw);
+                const rateVal = hasDecimalRateAtEnd ? parseFloat(lastNumRaw) : null;
                 const coreNums = hasDecimalRateAtEnd ? numTokens.slice(0, -1) : numTokens.slice(0, 4);
                 if (coreNums.length < 4) continue;
 
-                const n0 = parseFloat(coreNums[0]);
-                const n1 = parseInt(coreNums[1], 10);
-                const n2 = parseInt(coreNums[2], 10);
-                const n3 = parseInt(coreNums[3], 10);
+                let n0 = parseFloat(coreNums[0]);
+                let n1 = parseInt(coreNums[1], 10);
+                let n2 = parseInt(coreNums[2], 10);
+                let n3 = parseInt(coreNums[3], 10);
+
+                // Clean trailing OCR noise words like "il" / "l" / "i" after bowler names (e.g. "Kagiso Rabada il")
+                namePart = namePart.replace(/\s+(?:il|li|i|l)$/i, '').trim();
 
                 // Strict bowling detection: only when in bowling section OR decimal overs + SR/ER
                 const hasDecimalOver = /^\d+\.[0-5]$/.test(coreNums[0]);
@@ -4859,7 +4871,18 @@
                 );
 
                 if (looksLikeBowler) {
-                    if (!Number.isNaN(n0) && !Number.isNaN(n2) && !Number.isNaN(n3) && n0 >= 0 && n0 <= 50 && n3 <= 10) {
+                    // Column-shift guard for bowling rows (e.g. "0 29 3 1" where '4' overs was dropped)
+                    if (section === 'bowl' && n0 === 0 && n2 > 0 && rateVal && rateVal > 0 && coreNums.length >= 4) {
+                        const impliedDecOv = n2 / rateVal;
+                        if (impliedDecOv >= 0.8 && impliedDecOv <= 25 && Math.abs(Math.round(impliedDecOv) - impliedDecOv) <= 0.35) {
+                            const fixedOv = Math.round(impliedDecOv);
+                            n3 = n2;
+                            n2 = n1;
+                            n1 = 0;
+                            n0 = fixedOv;
+                        }
+                    }
+                    if (!Number.isNaN(n0) && !Number.isNaN(n2) && !Number.isNaN(n3) && n0 > 0 && n0 <= 50 && n3 <= 10) {
                         const bKey = normalizePlayerKey(namePart);
                         const victims = dismissalMap.get(bKey) || [];
                         bowlers.push({
@@ -4960,7 +4983,11 @@
                         });
                         canvas.width = canvas.height = 0; // Free RAM immediately
 
-                        const { batters, bowlers, totalMeta } = parseScorecardFromOcrText(rawText);
+                        const scanMode = document.getElementById('ocrScanMode')?.value || 'auto';
+                        const rawParsed = parseScorecardFromOcrText(rawText);
+                        const batters = scanMode === 'bowl' ? [] : rawParsed.batters;
+                        const bowlers = scanMode === 'bat' ? [] : rawParsed.bowlers;
+                        const totalMeta = rawParsed.totalMeta;
                         if (totalMeta && !detectedTotalMeta) detectedTotalMeta = totalMeta;
 
                         const bowlKeySetThisBatch = new Set([
@@ -4978,7 +5005,7 @@
                                     globalDismissalsByBowler.get(bk).push(item.name);
                                 }
                             }
-                            if (seenBatKeys.has(key) || bowlKeySetThisBatch.has(key)) {
+                            if (seenBatKeys.has(key) || (scanMode === 'auto' && bowlKeySetThisBatch.has(key))) {
                                 skippedDupBat++;
                                 return;
                             }
