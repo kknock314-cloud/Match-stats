@@ -3332,7 +3332,8 @@
                         <option value="bowl">Bowl Only</option>
                     </select>
                 </div>
-                <span class="ocr-scan-status" id="ocrScanStatus">Free OCR • Memory only (SS never stored) • Split-mode supported</span>
+                <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
+                <span class="ocr-scan-status" id="ocrScanStatus">100% Free Forever • Multi-pass local OCR • Memory only</span>
             </div>
 
             <!-- 1st Innings Full Scorecard -->
@@ -4627,36 +4628,58 @@
             });
         }
 
-        async function preprocessImageInMemory(file) {
+        async function buildCroppedOcrCanvas(source, yStartFrac = 0, yEndFrac = 1, mode = 'auto') {
+            const srcW = source.width || source.naturalWidth || 0;
+            const srcH = source.height || source.naturalHeight || 0;
+            if (!srcW || !srcH) throw new Error('Empty image dimensions');
+
+            const defaultTop = srcH > srcW * 2.15 ? 0.16 : 0;
+            const startY = Math.max(0, Math.min(srcH - 1, Math.round(srcH * Math.max(defaultTop, yStartFrac))));
+            const endY = Math.max(startY + 1, Math.min(srcH, Math.round(srcH * yEndFrac)));
+            const cropH = endY - startY;
+
+            const scale = srcW < 900 ? 2.4 : (srcW < 1300 ? 2.0 : 1.6);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.min(2800, Math.max(1, Math.round(srcW * scale)));
+            canvas.height = Math.min(3800, Math.max(1, Math.round(cropH * scale)));
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(source, 0, startY, srcW, cropH, 0, 0, canvas.width, canvas.height);
+
+            try {
+                const idata = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const d = idata.data;
+                // Detect light vs dark scorecard background using corner/sample luminance
+                let lumSum = 0, lumCnt = 0;
+                for (let i = 0; i < d.length; i += 64) {
+                    lumSum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+                    lumCnt++;
+                }
+                const isDarkBg = (lumCnt ? lumSum / lumCnt : 255) < 128;
+
+                for (let i = 0; i < d.length; i += 4) {
+                    let gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+                    if (isDarkBg) gray = 255 - gray;
+                    // Crisp binary-leaning threshold for sharp mobile scorecard text
+                    const bin = gray < 168 ? Math.max(0, (gray - 90) * 0.45) : Math.min(255, 195 + (gray - 168) * 1.1);
+                    d[i] = d[i + 1] = d[i + 2] = bin;
+                }
+                ctx.putImageData(idata, 0, 0);
+            } catch (e) {}
+            return canvas;
+        }
+
+        async function preprocessImageInMemory(file, scanMode = 'auto') {
             const source = await decodeImageSource(file);
             try {
-                const srcW = source.width || source.naturalWidth || 0;
-                const srcH = source.height || source.naturalHeight || 0;
-                if (!srcW || !srcH) throw new Error('Empty image dimensions');
-
-                const cropTop = srcH > srcW * 2.15 ? Math.round(srcH * 0.18) : 0;
-                const cropH = Math.max(1, srcH - cropTop);
-                const scale = srcW < 1100 ? 2.0 : 1.45;
-                const canvas = document.createElement('canvas');
-                canvas.width = Math.min(2600, Math.max(1, Math.round(srcW * scale)));
-                canvas.height = Math.min(3600, Math.max(1, Math.round(cropH * scale)));
-                const ctx = canvas.getContext('2d');
-                ctx.drawImage(source, 0, cropTop, srcW, cropH, 0, 0, canvas.width, canvas.height);
-
-                try {
-                    const idata = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                    const d = idata.data;
-                    for (let i = 0; i < d.length; i += 4) {
-                        const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-                        const inv = 255 - gray;
-                        const hi = inv > 120 ? Math.min(255, (inv - 120) * 1.65 + 128) : Math.max(0, (inv - 120) * 1.2 + 128);
-                        d[i] = d[i + 1] = d[i + 2] = hi;
-                    }
-                    ctx.putImageData(idata, 0, 0);
-                } catch (e) {
-                    // Fallback if canvas pixel read is restricted
+                const canvases = [];
+                if (scanMode === 'bat') {
+                    canvases.push(await buildCroppedOcrCanvas(source, 0.18, 0.78, 'bat'));
+                } else if (scanMode === 'bowl') {
+                    canvases.push(await buildCroppedOcrCanvas(source, 0.42, 0.96, 'bowl'));
+                } else {
+                    canvases.push(await buildCroppedOcrCanvas(source, 0.16, 0.96, 'auto'));
                 }
-                return canvas;
+                return canvases;
             } finally {
                 if (typeof source.close === 'function') source.close();
             }
@@ -4959,6 +4982,18 @@
             return set;
         }
 
+        const ocrClearBtn = document.getElementById('ocrClearCurrentInnBtn');
+        if (ocrClearBtn) {
+            ocrClearBtn.addEventListener('click', () => {
+                const isInn2 = document.getElementById('pscPane2')?.style.display !== 'none';
+                const batHost = document.getElementById(isInn2 ? 'inn2BattersRows' : 'inn1BattersRows');
+                const bowlHost = document.getElementById(isInn2 ? 'inn2BowlersRows' : 'inn1BowlersRows');
+                if (batHost) batHost.innerHTML = '';
+                if (bowlHost) bowlHost.innerHTML = '';
+                if (ocrStatusEl) ocrStatusEl.textContent = `Cleared ${isInn2 ? '2nd' : '1st'} innings rows — ready for fresh scan.`;
+                showToast('Innings rows cleared');
+            });
+        }
         const ocrTriggerBtn = document.getElementById('ocrScanTriggerBtn');
         const ocrMultiInput = document.getElementById('ocrMultiSsInput');
         const ocrStatusEl = document.getElementById('ocrScanStatus');
@@ -4994,15 +5029,20 @@
                     let detectedTotalMeta = null;
                     const globalDismissalsByBowler = new Map();
 
+                    const scanMode = document.getElementById('ocrScanMode')?.value || 'auto';
                     for (let i = 0; i < files.length; i++) {
                         if (ocrStatusEl) ocrStatusEl.textContent = `Scanning SS ${i + 1}/${files.length}...`;
-                        const canvas = await preprocessImageInMemory(files[i]);
-                        const rawText = await runOcrOnCanvas(T, canvas, (pct) => {
-                            if (ocrStatusEl) ocrStatusEl.textContent = `SS ${i + 1}/${files.length} • ${pct}%`;
-                        });
-                        canvas.width = canvas.height = 0; // Free RAM immediately
+                        const canvases = await preprocessImageInMemory(files[i], scanMode);
+                        let rawText = '';
+                        for (let p = 0; p < canvases.length; p++) {
+                            const cv = canvases[p];
+                            const partTxt = await runOcrOnCanvas(T, cv, (pct) => {
+                                if (ocrStatusEl) ocrStatusEl.textContent = `SS ${i + 1}/${files.length} (pass ${p + 1}/${canvases.length}) • ${pct}%`;
+                            });
+                            rawText += '\n' + partTxt;
+                            cv.width = cv.height = 0; // Free RAM immediately
+                        }
 
-                        const scanMode = document.getElementById('ocrScanMode')?.value || 'auto';
                         const rawParsed = parseScorecardFromOcrText(rawText);
                         const batters = scanMode === 'bowl' ? [] : rawParsed.batters;
                         const bowlers = scanMode === 'bat' ? [] : rawParsed.bowlers;

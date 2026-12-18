@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitchstats-v92-preview-fix';
+const CACHE_NAME = 'pitchstats-v92-free-ocr-pro';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
