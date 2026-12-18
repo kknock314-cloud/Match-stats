@@ -4031,6 +4031,12 @@
         if (allMatches.length > 0) {
             setTimeout(() => applyFiltersAndRender(), 0);
         }
+        setTimeout(() => {
+            const c = document.getElementById('matchList');
+            if (c && allMatches.length === 0 && /Loading real-time matches/i.test(c.textContent || '')) {
+                c.innerHTML = '<p class="empty-state">Network/Firestore slow ya blocked hai. Page refresh karein ya internet/ad-blocker check karein.</p>';
+            }
+        }, 6500);
 
         onSnapshot(
             collection(db, "matches"),
@@ -4047,7 +4053,11 @@
             },
             (err) => {
                 const c = document.getElementById('matchList');
-                if (c && allMatches.length === 0) c.innerHTML = `<p class="error-text">Data load error: ${err.message}</p>`;
+                const ls = document.getElementById('liveStatus');
+                if (ls) ls.textContent = 'Offline';
+                if (c && allMatches.length === 0) {
+                    c.innerHTML = `<p class="error-text">Data load error: ${err.message}</p>`;
+                }
             }
         );
 
