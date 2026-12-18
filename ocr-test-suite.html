@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PitchStats Pro — Cricket OCR Verification & Debug Suite</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body { background: #050608; color: #f8fafc; padding: 14px; max-width: 820px; margin: 0 auto; line-height: 1.45; }
+        h1 { font-size: 18px; color: #facc15; margin-bottom: 4px; }
+        .sub { font-size: 12px; color: #94a3b8; margin-bottom: 14px; }
+        .card { background: #10131c; border: 1px solid rgba(255,255,255,0.09); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+        .card h2 { font-size: 13px; color: #fde047; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px; }
+        .btn { background: linear-gradient(135deg, #facc15, #eab308); color: #090a0d; border: none; border-radius: 9px; padding: 8px 14px; font-weight: 800; font-size: 12px; cursor: pointer; }
+        .btn-sec { background: rgba(255,255,255,0.08); color: #e2e8f0; border: 1px solid rgba(255,255,255,0.14); border-radius: 9px; padding: 8px 12px; font-weight: 700; font-size: 12px; cursor: pointer; }
+        .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+        .test-item { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 7px 9px; border-radius: 8px; margin-bottom: 5px; font-size: 12px; background: rgba(7,8,11,0.75); border: 1px solid rgba(255,255,255,0.05); }
+        .pass { color: #4ade80; font-weight: 800; }
+        .fail { color: #f87171; font-weight: 800; }
+        pre { background: #050608; border: 1px solid rgba(255,255,255,0.08); border-radius: 9px; padding: 10px; font-size: 11px; color: #cbd5e1; overflow: auto; max-height: 280px; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, Menlo, monospace; }
+        canvas { max-width: 100%; border-radius: 8px; border: 1px solid rgba(250,204,21,0.3); display: block; margin-top: 8px; }
+        select { background: #07080b; color: #fde047; border: 1px solid rgba(250,204,21,0.35); border-radius: 8px; padding: 7px 10px; font-size: 12px; font-weight: 700; }
+        .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 800; }
+        .pill-ok { background: rgba(34,197,94,0.16); color: #4ade80; border: 1px solid rgba(74,222,128,0.4); }
+        .pill-warn { background: rgba(245,158,11,0.16); color: #fbbf24; border: 1px solid rgba(251,191,36,0.4); }
+    </style>
+</head>
+<body>
+    <h1>PitchStats Pro — Advanced Cricket OCR Test & Debug Suite</h1>
+    <p class="sub">Verifies offline readiness, cricket validation math, coordinate-aware table parsing, anti-bleed dismissal binding, and live screenshots (Stages 1–11).</p>
+
+    <div class="card">
+        <h2>1. Offline Bundle & Unit Verification</h2>
+        <div class="row">
+            <button class="btn" id="runUnitBtn">▶ Run Automated Unit Tests</button>
+            <span id="offlineStatusPill" class="pill pill-warn">Checking local bundle...</span>
+        </div>
+        <div id="unitSummary" style="font-size:12px;margin-bottom:8px;color:#cbd5e1;"></div>
+        <div id="unitResults"></div>
+    </div>
+
+    <div class="card">
+        <h2>2. Live Cricket Screenshot Inspector (Real Image Test)</h2>
+        <div class="row">
+            <input type="file" id="liveFiles" accept="image/*" multiple>
+            <select id="liveMode">
+                <option value="auto">Auto (Bat + Bowl)</option>
+                <option value="bat">Bat Only</option>
+                <option value="bowl">Bowl Only</option>
+            </select>
+            <label style="font-size:11.5px;color:#cbd5e1;display:inline-flex;align-items:center;gap:5px;">
+                <input type="checkbox" id="allowCdn"> Temp Online Fallback
+            </label>
+            <button class="btn" id="runLiveBtn">📷 Scan & Compare Stages</button>
+        </div>
+        <div id="liveStatus" style="font-size:12px;color:#fde68a;margin-bottom:8px;">Upload 1 or more cricket screenshots (batting, bowling, dark/light, compressed) to inspect all stages.</div>
+        <canvas id="overlayCanvas" style="display:none;"></canvas>
+        <div id="liveOutput" style="display:none;margin-top:10px;">
+            <h3 style="font-size:11.5px;color:#facc15;margin:8px 0 4px;">Completeness Report</h3>
+            <pre id="outReport"></pre>
+            <h3 style="font-size:11.5px;color:#facc15;margin:8px 0 4px;">Structured PitchStats Pro Output (Batters & Bowlers)</h3>
+            <pre id="outStructured"></pre>
+            <h3 style="font-size:11.5px;color:#facc15;margin:8px 0 4px;">Raw OCR Output</h3>
+            <pre id="outRaw"></pre>
+        </div>
+    </div>
+
+    <script type="module">
+        import { checkOfflineAssets, scanCricketScreenshots } from '../ocr/cricket-ocr-engine.js';
+        import { decodeImageToCanvas, analyzeImageMetrics, detectVisualTableStructure, releaseCanvas } from '../ocr/image-preprocessor.js';
+        import { parseCricketOvers, cleanPlayerName, parseDismissal, validateBatterRecord, validateBowlerRecord, reconcileInningsTotals } from '../ocr/cricket-validator.js';
+        import { parseSpatialScorecard } from '../ocr/table-layout-engine.js';
+
+        const pill = document.getElementById('offlineStatusPill');
+        async function refreshStatus() {
+            const st = await checkOfflineAssets(true);
+            pill.className = `pill ${st.localReady ? 'pill-ok' : 'pill-warn'}`;
+            pill.textContent = st.localReady
+                ? '🟢 100% Offline Bundle Ready'
+                : `🟠 Missing local files: ${st.missing.join(', ')}`;
+        }
+        refreshStatus();
+
+        // Helper to build synthetic spatial word objects at exact measured coordinates
+        function mkLine(y, items, conf = 92) {
+            return items.map(([text, x0, x1]) => ({
+                text: String(text),
+                confidence: conf,
+                bbox: { x0, y0: y, x1, y1: y + 11 },
+                xMid: (x0 + x1) / 2,
+                yMid: y + 5.5,
+                width: x1 - x0,
+                height: 11,
+                tileIndex: 0,
+                variant: 'test'
+            }));
+        }
+
+        function runAllUnitTests() {
+            const tests = [];
+            const assert = (name, cond, detail = '') => tests.push({ name, pass: Boolean(cond), detail });
+
+            // T1: Cricket overs notation (4.2 = 4 overs 2 balls = 4.3333, never 4.2 decimal)
+            const ov42 = parseCricketOvers('4.2');
+            assert(
+                'Cricket overs 4.2 -> 4 ov 2 balls (26 balls, 4.3333 actual overs)',
+                ov42.notationValid && ov42.totalBalls === 26 && Math.abs(ov42.actualOvers - (4 + 2/6)) < 0.0001,
+                `actualOvers=${ov42.actualOvers?.toFixed(4)}, balls=${ov42.totalBalls}`
+            );
+
+            // T2: Invalid overs notation .7 flagged, not silently mutated
+            const ov47 = parseCricketOvers('4.7');
+            assert(
+                'Invalid cricket overs 4.7 flagged instead of silently accepted',
+                !ov47.notationValid && Boolean(ov47.warning),
+                ov47.warning || ''
+            );
+
+            // T3: Batting SR & Boundary math verification
+            const batOk = validateBatterRecord({ name: 'Azmatullah Omarzai', r: 50, b: 33, fours: 3, sixes: 2, ocrSR: 151.52, ocrConfidence: 88 });
+            const batBad = validateBatterRecord({ name: 'Broken Row', r: 10, b: 20, fours: 4, sixes: 1, ocrSR: 160.0, ocrConfidence: 88 });
+            assert('Valid batter SR (50/33=151.52) passes with HIGH confidence', batOk.srMatches === true && batOk.confidenceTier === 'high' && batOk.warnings.length === 0, `tier=${batOk.confidenceTier}`);
+            assert('Inconsistent batter (boundary runs > R & SR mismatch) flagged for verification', batBad.srMatches === false && batBad.warnings.length >= 2 && batBad.needsVerification, batBad.warnings.join(' | '));
+
+            // T4: Bowling Economy with cricket overs 3.5 (23 balls -> 26 / 3.8333 = 6.78)
+            const bwOk = validateBowlerRecord({ name: 'Mustafizur Rahman', o: 3.5, rawOvers: '3.5', m: 0, r: 26, w: 3, ocrER: 6.78, ocrConfidence: 86 });
+            assert('Bowler Economy uses actual cricket overs (26 / 3.5 ov = 6.78)', bwOk.erMatches === true && bwOk.computedER === 6.78 && bwOk.confidenceTier === 'high', `computedER=${bwOk.computedER}`);
+
+            // T5: Player name cleaning preserves full names & initials, flags short names without hallucinating
+            const nm1 = cleanPlayerName('| Matiullah Khan');
+            const nm2 = cleanPlayerName('F. du Plessis (c)');
+            const nm3 = cleanPlayerName('Wiese');
+            assert('Leading vertical-bar OCR artifact stripped cleanly', nm1.name === 'Matiullah Khan', nm1.name);
+            assert('Initials & role tags handled cleanly', nm2.name === 'F. du Plessis' && nm2.roleTags.includes('c'), `${nm2.name} [${nm2.roleTags}]`);
+            assert('Single-word name never replaced with invented name', nm3.name === 'Wiese' && nm3.isValid, nm3.name);
+
+            // T6: Wrapped CREX dismissals ("runout (Faf du Plessis)/(Tom Moores)", "c Rehan Ahmed b Muhammad Arfan")
+            const dRunOut = parseDismissal('runout (Faf du Plessis)/(Tom Moores)');
+            const dCaught = parseDismissal('c Rehan Ahmed b Muhammad Arfan');
+            assert('CREX "runout" parsed as run_out', dRunOut?.dismissalMode === 'run_out' && dRunOut.runOut === true, dRunOut?.dismissalText);
+            assert('Wrapped bowler name extracted accurately', dCaught?.bowler === 'Muhammad Arfan', dCaught?.bowler);
+
+            // T7: Full 11-batter Gulf Giants 163/9 spatial layout + Not-Out bars + Extras + Yet to bat + Bowler table
+            const words163 = [
+                ...mkLine(208, [['Gulf', 20, 50], ['Giants', 54, 96], ['163/9', 320, 360], ['(19.5)', 365, 405]]),
+                ...mkLine(250, [['Batter', 21, 65], ['R', 213, 220], ['B', 257, 264], ['4s', 296, 312], ['6s', 340, 355], ['SR', 391, 407]]),
+                ...mkLine(286, [['Rahmanullah', 22, 108], ['Gurbaz', 112, 162], ['30', 210, 223], ['24', 253, 267], ['4', 300, 307], ['1', 346, 348], ['125.0', 384, 413]]),
+                ...mkLine(302, [['runout', 22, 58], ['(Faf', 62, 82], ['du', 86, 100], ['Plessis)/(Tom', 104, 179]]),
+                ...mkLine(320, [['Moores)', 22, 65]]),
+                ...mkLine(349, [['Ibrahim', 22, 72], ['Zadran', 76, 123], ['15', 211, 222], ['9', 257, 263], ['1', 302, 304], ['1', 346, 348], ['166.67', 380, 417]]),
+                ...mkLine(367, [['c', 22, 28], ['Tom', 32, 56], ['Moores', 60, 104], ['b', 108, 114], ['Karim', 118, 152], ['Janat', 156, 179]]),
+                ...mkLine(397, [['Sagar', 22, 60], ['Kalyan', 64, 110], ['9', 214, 220], ['6', 257, 263], ['1', 302, 304], ['0', 344, 350], ['150.0', 383, 413]]),
+                ...mkLine(415, [['c', 22, 28], ['Hassan', 32, 72], ['Khan', 76, 102], ['b', 106, 112], ['Mustafizur', 116, 173]]),
+                ...mkLine(430, [['Rahman', 22, 67]]),
+                ...mkLine(459, [['Azmatullah', 22, 95], ['Omarzai', 99, 156], ['50', 210, 224], ['33', 253, 267], ['3', 301, 306], ['2', 344, 350], ['151.52', 381, 415]]),
+                ...mkLine(477, [['c', 22, 28], ['Rehan', 32, 68], ['Ahmed', 72, 110], ['b', 114, 120], ['Muhammad', 124, 191]]),
+                ...mkLine(493, [['Arfan', 22, 50]]),
+                ...mkLine(522, [['Heinrich', 22, 75], ['Klaasen', 79, 132], ['20', 210, 223], ['19', 254, 265], ['1', 302, 304], ['0', 344, 350], ['105.26', 380, 417]]),
+                ...mkLine(540, [['c', 22, 28], ['Zuhaib', 32, 70], ['Zubair', 74, 112], ['b', 116, 122], ['Luke', 126, 152], ['Wood', 156, 179]]),
+                ...mkLine(569, [['David', 22, 58], ['Miller', 62, 97], ['29', 210, 223], ['18', 254, 265], ['2', 301, 307], ['2', 344, 350], ['161.11', 385, 411]]),
+                ...mkLine(587, [['c', 22, 28], ['Hassan', 32, 72], ['Khan', 76, 102], ['b', 106, 112], ['Karim', 116, 148], ['Janat', 152, 183]]),
+                ...mkLine(617, [['David', 22, 58], ['Wiese', 62, 102], ['5', 214, 220], ['4', 257, 263], ['1', 302, 304], ['0', 344, 350], ['125.0', 384, 413]]),
+                ...mkLine(635, [['c', 22, 28], ['Rehan', 32, 68], ['Ahmed', 72, 110], ['b', 114, 120], ['Mustafizur', 124, 179]]),
+                ...mkLine(650, [['Rahman', 22, 67]]),
+                ...mkLine(679, [['Akeal', 22, 58], ['Hosein', 62, 105], ['0', 214, 220], ['1', 258, 260], ['0', 300, 307], ['0', 344, 350], ['0.0', 390, 407]]),
+                ...mkLine(697, [['lbw', 22, 42], ['b', 46, 52], ['Mustafizur', 56, 116], ['Rahman', 120, 160]]),
+                ...mkLine(727, [['Alzarri', 22, 62], ['Joseph', 66, 113], ['1', 215, 217], ['3', 257, 263], ['0', 300, 307], ['0', 344, 350], ['33.33', 382, 415]]),
+                ...mkLine(745, [['c', 22, 28], ['Hassan', 32, 72], ['Khan', 76, 102], ['b', 106, 112], ['Muhammad', 116, 185]]),
+                ...mkLine(760, [['Arfan', 22, 50]]),
+                ...mkLine(790, [['Matiullah', 22, 82], ['Khan', 86, 119], ['2', 214, 219], ['2', 257, 263], ['0', 300, 307], ['0', 344, 350], ['100.0', 383, 413]]),
+                ...mkLine(821, [['Wahidullah', 22, 96], ['Zadran', 100, 146], ['0', 214, 220], ['0', 257, 263], ['0', 300, 307], ['0', 344, 350], ['0.0', 390, 407]]),
+                ...mkLine(851, [['Extras:', 21, 66], ['2', 252, 260], ['(0', 264, 276], ['b,', 280, 290], ['2', 294, 302], ['lb,', 306, 318], ['0', 322, 330], ['wd,', 334, 354], ['0', 358, 366], ['nb,', 370, 388], ['0', 392, 400], ['p)', 404, 426]]),
+                ...mkLine(887, [['Yet', 21, 42], ['to', 46, 62], ['bat', 66, 91]]),
+                ...mkLine(912, [['Tabraiz', 21, 64], ['Shamsi', 68, 114]]),
+                ...mkLine(955, [['Bowler', 21, 68], ['O', 212, 222], ['M', 255, 266], ['R', 300, 307], ['W', 341, 354], ['ER', 391, 406]]),
+                ...mkLine(980, [['Mustafizur', 21, 90], ['Rahman', 94, 142], ['3.5', 210, 226], ['0', 257, 264], ['26', 298, 312], ['3', 344, 352], ['6.78', 385, 412]]),
+                ...mkLine(1005, [['Karim', 21, 60], ['Janat', 64, 102], ['4', 213, 221], ['0', 257, 264], ['28', 298, 312], ['2', 344, 352], ['7.00', 385, 412]])
+            ];
+
+            const visLayout163 = {
+                notOutBars: [{ x0: 9, x1: 15, y0: 782, y1: 807 }, { x0: 9, x1: 15, y0: 814, y1: 839 }],
+                multiColumnRows: [250, 286, 349, 397, 459, 522, 569, 617, 679, 727, 790, 821, 955, 980, 1005].map((y, id) => ({ id, y0: y, y1: y + 11, colCount: 6, hasNotOutBar: y >= 790 && y <= 821 }))
+            };
+
+            const parsedFull = parseSpatialScorecard({ words: words163, imageWidth: 449, imageHeight: 1040, visualLayout: visLayout163, scanMode: 'auto' });
+            const audit163 = reconcileInningsTotals({ batters: parsedFull.batters, bowlers: parsedFull.bowlers, inningsTotal: parsedFull.inningsTotal, extras: parsedFull.extras });
+
+            assert('Full scorecard extracts all 11/11 batters + 2/2 bowlers in separate tables (Tabraiz Shamsi excluded)', parsedFull.batters.length === 11 && parsedFull.bowlers.length === 2 && parsedFull.tables.length === 2, `B=${parsedFull.batters.length}, W=${parsedFull.bowlers.length}`);
+            assert('Azmatullah Omarzai (50/33) & David Wiese (full name) extracted intact', parsedFull.batters[3]?.name === 'Azmatullah Omarzai' && parsedFull.batters[3]?.r === 50 && parsedFull.batters[6]?.name === 'David Wiese', `${parsedFull.batters[3]?.name}, ${parsedFull.batters[6]?.name}`);
+            assert('Not-Out indicator bars mark Matiullah Khan & Wahidullah Zadran as not_out (9 dismissed = 163/9)', parsedFull.batters[9]?.status === 'not_out' && parsedFull.batters[10]?.status === 'not_out' && audit163.dismissedCount === 9, `dismissed=${audit163.dismissedCount}`);
+            assert('Innings runs reconcile exactly: 161 batters + 2 extras = 163', audit163.batterRunsSum === 161 && audit163.extrasRuns === 2 && parsedFull.inningsTotal?.runs === 163, `sum=${audit163.batterRunsSum}+${audit163.extrasRuns}`);
+            assert('Bowler dismissals auto-linked across tables (Mustafizur -> 3 victims)', parsedFull.bowlers[0]?.dismissals?.length === 3, (parsedFull.bowlers[0]?.dismissals || []).join(', '));
+
+            // T8: Anti-Bleed Regression Test (simulate Azmatullah Omarzai failing Pass 1)
+            const wordsMissingOmarzai = words163.filter(w => !(w.bbox.y0 >= 455 && w.bbox.y0 <= 470));
+            const parsedBleedCheck = parseSpatialScorecard({ words: wordsMissingOmarzai, imageWidth: 449, imageHeight: 1040, visualLayout: visLayout163, scanMode: 'bat' });
+            const sagar = parsedBleedCheck.batters.find(b => b.name === 'Sagar Kalyan');
+            assert(
+                'Anti-Bleed Guard: Missing Omarzai row does NOT overwrite Sagar Kalyan with Muhammad Arfan, AND flags y=459 as unprocessed!',
+                sagar?.dismissedBy === 'Mustafizur Rahman' && parsedBleedCheck.unmatchedVisualRows.some(u => u.y0 === 459),
+                `Sagar dismissedBy="${sagar?.dismissedBy}", unmatchedY=${parsedBleedCheck.unmatchedVisualRows.map(u => u.y0).join(',')}`
+            );
+
+            // T9: Headerless Bowling Screenshot Detection (must NOT assume first player is a batter!)
+            const headerlessBowlWords = [
+                ...mkLine(100, [['Mustafizur', 21, 90], ['Rahman', 94, 142], ['3.5', 210, 226], ['0', 257, 264], ['26', 298, 312], ['3', 344, 352], ['6.78', 385, 412]]),
+                ...mkLine(140, [['Karim', 21, 60], ['Janat', 64, 102], ['4', 213, 221], ['0', 257, 264], ['28', 298, 312], ['2', 344, 352], ['7.00', 385, 412]]),
+                ...mkLine(180, [['Muhammad', 21, 88], ['Arfan', 92, 128], ['4', 213, 221], ['0', 257, 264], ['31', 298, 312], ['2', 344, 352], ['7.75', 385, 412]])
+            ];
+            const parsedHeaderless = parseSpatialScorecard({ words: headerlessBowlWords, imageWidth: 449, imageHeight: 400, visualLayout: { notOutBars: [], multiColumnRows: [] }, scanMode: 'auto' });
+            assert(
+                'Headerless bowling screenshot classified as BOWLING (not misassigned to batting)',
+                parsedHeaderless.bowlers.length === 3 && parsedHeaderless.batters.length === 0,
+                `B=${parsedHeaderless.batters.length}, W=${parsedHeaderless.bowlers.length}`
+            );
+
+            const passed = tests.filter(t => t.pass).length;
+            document.getElementById('unitSummary').innerHTML = `Result: <strong class="${passed === tests.length ? 'pass' : 'fail'}">${passed}/${tests.length} passed</strong>`;
+            document.getElementById('unitResults').innerHTML = tests.map(t => `
+                <div class="test-item">
+                    <div>
+                        <div>${t.name}</div>
+                        ${t.detail ? `<div style="font-size:10.5px;color:#94a3b8;">${t.detail}</div>` : ''}
+                    </div>
+                    <span class="${t.pass ? 'pass' : 'fail'}">${t.pass ? 'PASS' : 'FAIL'}</span>
+                </div>
+            `).join('');
+        }
+
+        document.getElementById('runUnitBtn').addEventListener('click', runAllUnitTests);
+        runAllUnitTests();
+
+        // Live Screenshot Inspector
+        document.getElementById('runLiveBtn').addEventListener('click', async () => {
+            const files = Array.from(document.getElementById('liveFiles').files || []);
+            const statusEl = document.getElementById('liveStatus');
+            if (!files.length) { statusEl.textContent = 'Select at least one screenshot first.'; return; }
+
+            // Draw visual layout overlay of first image
+            try {
+                const dec = await decodeImageToCanvas(files[0]);
+                const met = analyzeImageMetrics(dec.canvas);
+                const vis = detectVisualTableStructure(dec.canvas, met);
+                const ov = document.getElementById('overlayCanvas');
+                ov.width = dec.width;
+                ov.height = dec.height;
+                const ctx = ov.getContext('2d');
+                ctx.drawImage(dec.canvas, 0, 0);
+                // Green boxes = detected multi-column rows
+                ctx.strokeStyle = '#22c55e';
+                ctx.lineWidth = 2;
+                vis.multiColumnRows.forEach(r => ctx.strokeRect(8, r.y0, dec.width - 16, r.y1 - r.y0));
+                // Gold boxes = detected Not-Out indicator bars
+                ctx.strokeStyle = '#facc15';
+                ctx.lineWidth = 3;
+                vis.notOutBars.forEach(b => ctx.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0));
+                ov.style.display = 'block';
+                releaseCanvas(dec.canvas);
+            } catch (e) {}
+
+            try {
+                const res = await scanCricketScreenshots(files, {
+                    scanMode: document.getElementById('liveMode').value,
+                    allowOnlineFallback: document.getElementById('allowCdn').checked,
+                    onStatus: (m) => { statusEl.textContent = m; }
+                });
+                statusEl.textContent = `Completed in ${(res.completenessReport.durationMs / 1000).toFixed(2)}s — ${res.batters.length} batters, ${res.bowlers.length} bowlers.`;
+                document.getElementById('outReport').textContent = JSON.stringify(res.completenessReport, null, 2);
+                document.getElementById('outStructured').textContent = JSON.stringify({ batters: res.batters, bowlers: res.bowlers }, null, 2);
+                document.getElementById('outRaw').textContent = res.perImageResults.map(r => r.rawOcrDebug).join('\n\n');
+                document.getElementById('liveOutput').style.display = 'block';
+            } catch (err) {
+                statusEl.textContent = `Error: ${err.message}`;
+            }
+        });
+    </script>
+</body>
+</html>
