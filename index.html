@@ -2915,25 +2915,48 @@
             line-height: 1.4;
         }
 
-        .crex-move-btn {
-            width: 26px;
+        .crex-drag-handle {
+            width: 28px;
             height: 26px;
             border-radius: 7px;
-            border: 1px solid rgba(250, 204, 21, 0.28);
-            background: rgba(250, 204, 21, 0.1);
+            border: 1px solid rgba(250, 204, 21, 0.34);
+            background: rgba(250, 204, 21, 0.12);
             color: #fde047;
-            font-size: 11px;
-            font-weight: 800;
+            font-size: 13px;
+            font-weight: 900;
             line-height: 1;
-            cursor: pointer;
+            cursor: grab;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
             display: inline-flex;
             align-items: center;
             justify-content: center;
             flex-shrink: 0;
+            transition: transform 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
         }
-        .crex-move-btn:active {
-            transform: scale(0.92);
-            background: rgba(250, 204, 21, 0.26);
+        .crex-drag-handle:active {
+            cursor: grabbing;
+            background: rgba(250, 204, 21, 0.28);
+        }
+        .crex-player-card.dragging {
+            position: relative;
+            z-index: 500;
+            border-color: rgba(250, 204, 21, 0.85);
+            background: rgba(26, 34, 52, 0.98);
+            box-shadow: 0 14px 30px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(250, 204, 21, 0.4);
+            transition: none;
+            will-change: transform;
+        }
+        .crex-player-card.drag-shift {
+            transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .crex-drag-placeholder {
+            border: 1.5px dashed rgba(250, 204, 21, 0.55);
+            background: rgba(250, 204, 21, 0.07);
+            border-radius: 10px;
+            margin: 0;
+            pointer-events: none;
         }
         .crex-pos-badge {
             font-size: 9.5px;
@@ -2944,6 +2967,39 @@
             border-radius: 6px;
             padding: 3px 6px;
             flex-shrink: 0;
+        }
+        .ocr-scan-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 10px;
+            padding: 9px 11px;
+            background: rgba(250, 204, 21, 0.08);
+            border: 1px solid rgba(250, 204, 21, 0.28);
+            border-radius: 11px;
+            flex-wrap: wrap;
+        }
+        .ocr-scan-btn {
+            background: linear-gradient(135deg, #facc15 0%, #eab308 100%);
+            color: #090a0d;
+            border: none;
+            border-radius: 9px;
+            padding: 7px 12px;
+            font-size: 11.5px;
+            font-weight: 800;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .ocr-scan-status {
+            font-size: 10.5px;
+            color: #fde68a;
+            font-weight: 600;
+            line-height: 1.3;
+            flex: 1;
+            min-width: 140px;
         }
     </style>
 </head>
@@ -3264,6 +3320,12 @@
             <div class="crex-inn-tabs">
                 <button type="button" class="crex-inn-tab-btn active" id="pscTabInn1" data-psc-inn="1">1st Innings</button>
                 <button type="button" class="crex-inn-tab-btn" id="pscTabInn2" data-psc-inn="2">2nd Innings</button>
+            </div>
+
+            <div class="ocr-scan-bar">
+                <input type="file" id="ocrMultiSsInput" accept="image/*" multiple style="display:none;">
+                <button type="button" class="ocr-scan-btn" id="ocrScanTriggerBtn">📷 Scan SS (No Save)</button>
+                <span class="ocr-scan-status" id="ocrScanStatus">Free OCR • Memory only (SS never stored) • Multi-SS order merge</span>
             </div>
 
             <!-- 1st Innings Full Scorecard -->
@@ -4366,64 +4428,321 @@
         function renumberCrexOrder(containerId) {
             const host = document.getElementById(containerId);
             if (!host) return;
-            const cards = Array.from(host.querySelectorAll('.crex-player-card'));
+            const cards = Array.from(host.querySelectorAll('.crex-player-card:not(.dragging)'));
             cards.forEach((c, idx) => {
                 const badge = c.querySelector('.crex-pos-badge');
                 if (badge) badge.textContent = `#${idx + 1}`;
-                const upBtn = c.querySelector('.c-move-up');
-                const dnBtn = c.querySelector('.c-move-down');
-                if (upBtn) upBtn.disabled = idx === 0;
-                if (dnBtn) dnBtn.disabled = idx === cards.length - 1;
-                if (upBtn) upBtn.style.opacity = idx === 0 ? '0.35' : '1';
-                if (dnBtn) dnBtn.style.opacity = idx === cards.length - 1 ? '0.35' : '1';
             });
         }
 
         function attachReorderControls(card, containerId) {
             const topRow = card.querySelector('.crex-player-top, .crex-player-top-3');
-            if (!topRow || topRow.querySelector('.c-move-up')) return;
+            if (!topRow || topRow.querySelector('.crex-drag-handle')) return;
             const removeBtn = topRow.querySelector('.crex-remove-btn');
+
             const badge = document.createElement('span');
             badge.className = 'crex-pos-badge';
             badge.textContent = '#';
 
-            const upBtn = document.createElement('button');
-            upBtn.type = 'button';
-            upBtn.className = 'crex-move-btn c-move-up';
-            upBtn.title = 'Move Up';
-            upBtn.textContent = '▲';
-
-            const dnBtn = document.createElement('button');
-            dnBtn.type = 'button';
-            dnBtn.className = 'crex-move-btn c-move-down';
-            dnBtn.title = 'Move Down';
-            dnBtn.textContent = '▼';
-
-            upBtn.addEventListener('click', () => {
-                const prev = card.previousElementSibling;
-                if (prev) {
-                    card.parentElement.insertBefore(card, prev);
-                    renumberCrexOrder(containerId);
-                }
-            });
-            dnBtn.addEventListener('click', () => {
-                const next = card.nextElementSibling;
-                if (next) {
-                    card.parentElement.insertBefore(next, card);
-                    renumberCrexOrder(containerId);
-                }
-            });
+            const handle = document.createElement('button');
+            handle.type = 'button';
+            handle.className = 'crex-drag-handle';
+            handle.title = 'Hold & drag to move position';
+            handle.setAttribute('aria-label', 'Hold and drag to reorder');
+            handle.textContent = '⋮⋮';
 
             const actionsWrap = removeBtn?.parentElement;
             if (actionsWrap && actionsWrap !== topRow) {
                 actionsWrap.insertBefore(badge, removeBtn);
-                actionsWrap.insertBefore(upBtn, removeBtn);
-                actionsWrap.insertBefore(dnBtn, removeBtn);
+                actionsWrap.insertBefore(handle, removeBtn);
             } else if (removeBtn) {
                 topRow.insertBefore(badge, removeBtn);
-                topRow.insertBefore(upBtn, removeBtn);
-                topRow.insertBefore(dnBtn, removeBtn);
+                topRow.insertBefore(handle, removeBtn);
             }
+
+            let dragState = null;
+            let holdTimer = null;
+
+            const cleanupDrag = (commit) => {
+                if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+                if (!dragState) return;
+                const { host, placeholder, rafId } = dragState;
+                if (rafId) cancelAnimationFrame(rafId);
+
+                window.removeEventListener('pointermove', onPointerMove);
+                window.removeEventListener('pointerup', onPointerUp);
+                window.removeEventListener('pointercancel', onPointerCancel);
+
+                card.classList.remove('dragging');
+                card.style.transform = '';
+                card.style.width = '';
+                card.style.height = '';
+
+                if (placeholder && placeholder.parentNode) {
+                    if (commit) {
+                        host.insertBefore(card, placeholder);
+                    }
+                    placeholder.remove();
+                }
+
+                host.querySelectorAll('.crex-player-card').forEach(c => {
+                    c.classList.remove('drag-shift');
+                    c.style.transform = '';
+                });
+
+                dragState = null;
+                renumberCrexOrder(containerId);
+            };
+
+            const updatePositions = () => {
+                if (!dragState) return;
+                dragState.rafId = null;
+                const { host, placeholder, currentY, startY, cardRect } = dragState;
+                const dy = currentY - startY;
+                card.style.transform = `translate3d(0, ${dy}px, 0)`;
+
+                const siblings = Array.from(host.querySelectorAll('.crex-player-card:not(.dragging)'));
+                let targetBefore = null;
+                for (const sib of siblings) {
+                    const r = sib.getBoundingClientRect();
+                    const mid = r.top + r.height * 0.5;
+                    if (currentY < mid) {
+                        targetBefore = sib;
+                        break;
+                    }
+                }
+
+                if (targetBefore !== dragState.lastTarget) {
+                    dragState.lastTarget = targetBefore;
+                    if (targetBefore) {
+                        host.insertBefore(placeholder, targetBefore);
+                    } else {
+                        host.appendChild(placeholder);
+                    }
+                    siblings.forEach(s => s.classList.add('drag-shift'));
+                }
+
+                // Auto-scroll modal card near top/bottom edge during drag
+                const modalCard = host.closest('.modal-card');
+                if (modalCard) {
+                    const mr = modalCard.getBoundingClientRect();
+                    if (currentY < mr.top + 56) modalCard.scrollTop -= 9;
+                    else if (currentY > mr.bottom - 56) modalCard.scrollTop += 9;
+                }
+            };
+
+            const onPointerMove = (e) => {
+                if (!dragState || e.pointerId !== dragState.pointerId) return;
+                e.preventDefault();
+                dragState.currentY = e.clientY;
+                if (!dragState.rafId) {
+                    dragState.rafId = requestAnimationFrame(updatePositions);
+                }
+            };
+
+            const onPointerUp = (e) => {
+                if (!dragState || e.pointerId !== dragState.pointerId) return;
+                cleanupDrag(true);
+            };
+
+            const onPointerCancel = (e) => {
+                if (!dragState || e.pointerId !== dragState.pointerId) return;
+                cleanupDrag(false);
+            };
+
+            handle.addEventListener('pointerdown', (e) => {
+                if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+                const host = document.getElementById(containerId);
+                if (!host) return;
+                e.preventDefault();
+
+                const startPointer = { pointerId: e.pointerId, clientY: e.clientY };
+                const startDragNow = () => {
+                    const rect = card.getBoundingClientRect();
+                    const placeholder = document.createElement('div');
+                    placeholder.className = 'crex-drag-placeholder';
+                    placeholder.style.height = `${Math.max(54, rect.height)}px`;
+
+                    host.insertBefore(placeholder, card.nextSibling);
+                    card.style.width = `${rect.width}px`;
+                    card.classList.add('dragging');
+
+                    dragState = {
+                        pointerId: startPointer.pointerId,
+                        host,
+                        placeholder,
+                        startY: startPointer.clientY,
+                        currentY: startPointer.clientY,
+                        cardRect: rect,
+                        lastTarget: placeholder.nextElementSibling,
+                        rafId: null
+                    };
+
+                    window.addEventListener('pointermove', onPointerMove, { passive: false });
+                    window.addEventListener('pointerup', onPointerUp);
+                    window.addEventListener('pointercancel', onPointerCancel);
+                };
+
+                // Short 110ms hold so accidental scrolls don't trigger drag, yet feels instant & smooth
+                holdTimer = setTimeout(startDragNow, 110);
+                const cancelHold = () => {
+                    if (holdTimer && !dragState) {
+                        clearTimeout(holdTimer);
+                        holdTimer = null;
+                    }
+                    handle.removeEventListener('pointerup', cancelHold);
+                    handle.removeEventListener('pointercancel', cancelHold);
+                };
+                handle.addEventListener('pointerup', cancelHold);
+                handle.addEventListener('pointercancel', cancelHold);
+            });
+        }
+
+        // Zero-Storage Free OCR (Tesseract.js) with Multi-SS Order & Overlap Merge
+        let tesseractPromise = null;
+        function loadTesseract() {
+            if (window.Tesseract) return Promise.resolve(window.Tesseract);
+            if (tesseractPromise) return tesseractPromise;
+            tesseractPromise = new Promise((resolve, reject) => {
+                const sc = document.createElement('script');
+                sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+                sc.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error('OCR unavailable'));
+                sc.onerror = () => reject(new Error('Failed to load OCR engine'));
+                document.head.appendChild(sc);
+            });
+            return tesseractPromise;
+        }
+
+        function preprocessImageInMemory(file) {
+            return new Promise((resolve, reject) => {
+                const url = URL.createObjectURL(file);
+                const img = new Image();
+                img.onload = () => {
+                    try {
+                        const scale = img.width < 900 ? 1.6 : 1.15;
+                        const canvas = document.createElement('canvas');
+                        canvas.width = Math.round(img.width * scale);
+                        canvas.height = Math.round(img.height * scale);
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        const idata = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                        const d = idata.data;
+                        // Invert dark scorecard & boost contrast for cleaner OCR
+                        for (let i = 0; i < d.length; i += 4) {
+                            const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+                            const inv = 255 - gray;
+                            const hi = inv > 135 ? Math.min(255, (inv - 128) * 1.45 + 128) : Math.max(0, (inv - 128) * 1.25 + 128);
+                            d[i] = d[i + 1] = d[i + 2] = hi;
+                        }
+                        ctx.putImageData(idata, 0, 0);
+                        resolve(canvas);
+                    } finally {
+                        URL.revokeObjectURL(url);
+                    }
+                };
+                img.onerror = () => {
+                    URL.revokeObjectURL(url);
+                    reject(new Error('Image read error'));
+                };
+                img.src = url;
+            });
+        }
+
+        function parseBattersFromOcrText(text) {
+            const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            const parsed = [];
+            let pending = null;
+
+            for (const line of lines) {
+                if (/^(batter|r\s+b|bowling|bowler|extras|total|did not bat)/i.test(line)) continue;
+                const low = line.toLowerCase();
+                if (/^(not out|retired hurt|run out|b\s+|c\s+)/i.test(line) && pending) {
+                    if (low.includes('not out')) pending.dismissalMode = 'not_out';
+                    else if (low.includes('retired hurt')) pending.dismissalMode = 'retired_hurt';
+                    else if (low.includes('run out')) pending.dismissalMode = 'run_out';
+                    continue;
+                }
+
+                // Match "Name  R  B  4s  6s  [SR]"
+                const m = line.match(/^([A-Za-z][A-Za-z .'-]{2,32}?)(?:\s*\([cwk]+\))?\s+(\d{1,3})\s+(\d{1,3})\s+(\d{1,2})\s+(\d{1,2})(?:\s+\d+(?:\.\d+)?)?$/);
+                if (m) {
+                    const name = m[1].replace(/\s+/g, ' ').trim();
+                    pending = {
+                        name,
+                        r: Number(m[2]),
+                        b: Number(m[3]),
+                        fours: Number(m[4]),
+                        sixes: Number(m[5]),
+                        dismissalMode: 'out'
+                    };
+                    parsed.push(pending);
+                }
+            }
+            return parsed;
+        }
+
+        const ocrTriggerBtn = document.getElementById('ocrScanTriggerBtn');
+        const ocrMultiInput = document.getElementById('ocrMultiSsInput');
+        const ocrStatusEl = document.getElementById('ocrScanStatus');
+        if (ocrTriggerBtn && ocrMultiInput) {
+            ocrTriggerBtn.addEventListener('click', () => ocrMultiInput.click());
+            ocrMultiInput.addEventListener('change', async (e) => {
+                const files = Array.from(e.target.files || []);
+                if (!files.length) return;
+                const isInn2 = document.getElementById('pscPane2')?.style.display !== 'none';
+                const targetHostId = isInn2 ? 'inn2BattersRows' : 'inn1BattersRows';
+                const m = allMatches.find(x => x.id === activePlayerMatchId);
+                const batTeam = isInn2 ? (m?.team2 || '') : (m?.team1 || '');
+
+                ocrTriggerBtn.disabled = true;
+                if (ocrStatusEl) ocrStatusEl.textContent = `Scanning ${files.length} SS (memory only)...`;
+
+                try {
+                    const T = await loadTesseract();
+                    const worker = await T.createWorker('eng');
+                    const merged = [];
+                    const seenKeys = new Set();
+
+                    for (let i = 0; i < files.length; i++) {
+                        if (ocrStatusEl) ocrStatusEl.textContent = `OCR SS ${i + 1}/${files.length}...`;
+                        const canvas = await preprocessImageInMemory(files[i]);
+                        const { data } = await worker.recognize(canvas);
+                        canvas.width = canvas.height = 0; // Free RAM immediately
+
+                        const rows = parseBattersFromOcrText(data?.text || '');
+                        rows.forEach(item => {
+                            const key = item.name.toLowerCase().replace(/[^a-z]/g, '');
+                            if (!key || seenKeys.has(key)) return;
+                            seenKeys.add(key);
+                            merged.push(item);
+                        });
+                    }
+                    await worker.terminate();
+
+                    if (merged.length > 0) {
+                        const host = document.getElementById(targetHostId);
+                        if (host) {
+                            merged.forEach(item => {
+                                const rowEl = createBatterRowEl(item, () => batTeam);
+                                host.appendChild(rowEl);
+                                attachReorderControls(rowEl, targetHostId);
+                            });
+                            renumberCrexOrder(targetHostId);
+                        }
+                        if (ocrStatusEl) ocrStatusEl.textContent = `Added ${merged.length} batters (order preserved, SS discarded). Verify values.`;
+                        showToast(`Scanned ${merged.length} batters (no SS stored)`);
+                    } else {
+                        if (ocrStatusEl) ocrStatusEl.textContent = 'No batter lines detected — try clearer/cropped SS or add manually.';
+                        showToast('No batter rows detected');
+                    }
+                } catch (err) {
+                    if (ocrStatusEl) ocrStatusEl.textContent = 'OCR unavailable offline or failed — manual entry ready.';
+                    showToast('OCR failed: ' + err.message);
+                } finally {
+                    ocrMultiInput.value = '';
+                    ocrTriggerBtn.disabled = false;
+                }
+            });
         }
 
         function hydrateCrexContainers(m) {
