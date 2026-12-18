@@ -4598,19 +4598,73 @@
             });
         }
 
-        // Zero-Storage Free OCR (Tesseract.js) with Multi-SS Order & Overlap Merge
+        // Zero-Storage Free OCR (Tesseract.js v5 + v4 fallback) with Multi-SS Order & Overlap Merge
         let tesseractPromise = null;
-        function loadTesseract() {
-            if (window.Tesseract) return Promise.resolve(window.Tesseract);
+        function loadScriptWithFallback(urls) {
+            return new Promise((resolve, reject) => {
+                let idx = 0;
+                const tryNext = () => {
+                    if (idx >= urls.length) {
+                        reject(new Error('OCR script blocked or offline'));
+                        return;
+                    }
+                    const sc = document.createElement('script');
+                    sc.src = urls[idx++];
+                    sc.async = true;
+                    sc.onload = () => resolve(true);
+                    sc.onerror = () => tryNext();
+                    document.head.appendChild(sc);
+                };
+                tryNext();
+            });
+        }
+
+        async function loadTesseract() {
+            if (window.Tesseract) return window.Tesseract;
             if (tesseractPromise) return tesseractPromise;
-            tesseractPromise = new Promise((resolve, reject) => {
-                const sc = document.createElement('script');
-                sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-                sc.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error('OCR unavailable'));
-                sc.onerror = () => reject(new Error('Failed to load OCR engine'));
-                document.head.appendChild(sc);
+            tesseractPromise = (async () => {
+                await loadScriptWithFallback([
+                    'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js',
+                    'https://unpkg.com/tesseract.js@5/dist/tesseract.min.js',
+                    'https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js'
+                ]);
+                if (!window.Tesseract) throw new Error('OCR engine unavailable');
+                return window.Tesseract;
+            })().catch(err => {
+                tesseractPromise = null;
+                throw err;
             });
             return tesseractPromise;
+        }
+
+        async function runOcrOnCanvas(T, canvas, onProgress) {
+            // Try v5 createWorker('eng') first, then v4/fallback options
+            if (typeof T.createWorker === 'function') {
+                try {
+                    const worker = await T.createWorker('eng', 1, {
+                        logger: (m) => {
+                            if (m?.status === 'recognizing text' && typeof m.progress === 'number' && onProgress) {
+                                onProgress(Math.round(m.progress * 100));
+                            }
+                        }
+                    });
+                    const res = await worker.recognize(canvas);
+                    await worker.terminate();
+                    return res?.data?.text || '';
+                } catch (e1) {
+                    const worker = await T.createWorker();
+                    await worker.loadLanguage('eng');
+                    await worker.initialize('eng');
+                    const res = await worker.recognize(canvas);
+                    await worker.terminate();
+                    return res?.data?.text || '';
+                }
+            }
+            if (typeof T.recognize === 'function') {
+                const res = await T.recognize(canvas, 'eng');
+                return res?.data?.text || '';
+            }
+            throw new Error('Unsupported Tesseract API');
         }
 
         function preprocessImageInMemory(file) {
@@ -4698,18 +4752,20 @@
                 if (ocrStatusEl) ocrStatusEl.textContent = `Scanning ${files.length} SS (memory only)...`;
 
                 try {
+                    if (ocrStatusEl) ocrStatusEl.textContent = 'Loading free OCR engine...';
                     const T = await loadTesseract();
-                    const worker = await T.createWorker('eng');
                     const merged = [];
                     const seenKeys = new Set();
 
                     for (let i = 0; i < files.length; i++) {
-                        if (ocrStatusEl) ocrStatusEl.textContent = `OCR SS ${i + 1}/${files.length}...`;
+                        if (ocrStatusEl) ocrStatusEl.textContent = `Scanning SS ${i + 1}/${files.length}...`;
                         const canvas = await preprocessImageInMemory(files[i]);
-                        const { data } = await worker.recognize(canvas);
+                        const rawText = await runOcrOnCanvas(T, canvas, (pct) => {
+                            if (ocrStatusEl) ocrStatusEl.textContent = `SS ${i + 1}/${files.length} • ${pct}%`;
+                        });
                         canvas.width = canvas.height = 0; // Free RAM immediately
 
-                        const rows = parseBattersFromOcrText(data?.text || '');
+                        const rows = parseBattersFromOcrText(rawText);
                         rows.forEach(item => {
                             const key = item.name.toLowerCase().replace(/[^a-z]/g, '');
                             if (!key || seenKeys.has(key)) return;
@@ -4717,7 +4773,6 @@
                             merged.push(item);
                         });
                     }
-                    await worker.terminate();
 
                     if (merged.length > 0) {
                         const host = document.getElementById(targetHostId);
@@ -4736,8 +4791,9 @@
                         showToast('No batter rows detected');
                     }
                 } catch (err) {
-                    if (ocrStatusEl) ocrStatusEl.textContent = 'OCR unavailable offline or failed — manual entry ready.';
-                    showToast('OCR failed: ' + err.message);
+                    const reason = err?.message || 'network/CSP block';
+                    if (ocrStatusEl) ocrStatusEl.textContent = `OCR failed (${reason}) — manual entry ready.`;
+                    showToast('OCR failed: ' + reason);
                 } finally {
                     ocrMultiInput.value = '';
                     ocrTriggerBtn.disabled = false;
