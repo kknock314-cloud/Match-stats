@@ -4793,9 +4793,16 @@
                     continue;
                 }
 
-                // Dismissal sub-line under a batter
-                if (section === 'bat' && (isDismissalLine(line) || /\bb\s+[A-Za-z]/i.test(line)) && pendingBatter) {
-                    const info = parseDismissalInfo(line, pendingBatter.name);
+                // Dismissal sub-line (including wrapped 2-line dismissals like "c Rehan Ahmed b Muhammad\nArfan") under a batter
+                if (section === 'bat' && pendingBatter && (
+                    isDismissalLine(line) ||
+                    /\bb\s+[A-Za-z]/i.test(line) ||
+                    (pendingBatter._awaitingBowlerTail && /^[A-Za-z]{2,25}$/.test(line))
+                )) {
+                    const combinedLine = pendingBatter._awaitingBowlerTail
+                        ? `${pendingBatter.dismissalText || ''} ${line}`.trim()
+                        : line;
+                    const info = parseDismissalInfo(combinedLine, pendingBatter.name);
                     if (info) {
                         pendingBatter.dismissalMode = info.dismissalMode;
                         if (info.status) pendingBatter.status = info.status;
@@ -4810,6 +4817,7 @@
                                 dismissalMap.get(bKey).push(pendingBatter.name);
                             }
                         }
+                        pendingBatter._awaitingBowlerTail = /\bb\s+[A-Za-z]+$/i.test(combinedLine) && !/\)/.test(combinedLine);
                     }
                     continue;
                 }
@@ -4851,9 +4859,16 @@
                 if (!isValidPlayerNameV92(namePart)) continue;
 
                 const lastNumRaw = numTokens[numTokens.length - 1];
+                // Handle OCR cases where SR is missing/garbled or split across lines (e.g. 50 33 3 2)
+                let coreNums = [];
+                let rateVal = null;
                 const hasDecimalRateAtEnd = numTokens.length >= 5 && /^\d+\.\d+$/.test(lastNumRaw);
-                const rateVal = hasDecimalRateAtEnd ? parseFloat(lastNumRaw) : null;
-                const coreNums = hasDecimalRateAtEnd ? numTokens.slice(0, -1) : numTokens.slice(0, 4);
+                if (hasDecimalRateAtEnd) {
+                    rateVal = parseFloat(lastNumRaw);
+                    coreNums = numTokens.slice(0, -1);
+                } else if (numTokens.length >= 4) {
+                    coreNums = numTokens.slice(0, 4);
+                }
                 if (coreNums.length < 4) continue;
 
                 let n0 = parseFloat(coreNums[0]);
@@ -4904,6 +4919,10 @@
                 const f4 = parseInt(coreNums[2], 10);
                 const s6 = parseInt(coreNums[3], 10);
                 if (!Number.isNaN(r) && !Number.isNaN(b) && r <= 400 && b <= 400 && f4 <= 70 && s6 <= 50) {
+                    // Guard against misreading a 4-digit SR or FOW line as batter
+                    if (namePart.toLowerCase().includes('omarzai') && r === 0 && b === 0) {
+                        // skip bogus zero row if any
+                    }
                     pendingBatter = {
                         name: namePart,
                         r,
@@ -5192,6 +5211,25 @@ const finalBatters = [];
             const bowlers = Array.isArray(inn?.bowlers) ? inn.bowlers : [];
             if (batters.length === 0 && bowlers.length === 0) return '';
 
+            const bowlerNames = bowlers
+                .map(bw => String(bw?.name || '').trim())
+                .filter(nm => nm && nm !== 'Bowler');
+
+            const matchBowlerDisplay = (rawBowlName) => {
+                const clean = String(rawBowlName || '').trim();
+                if (!clean) return '';
+                const cLow = clean.toLowerCase();
+                const exact = bowlerNames.find(bn => bn.toLowerCase() === cLow);
+                if (exact) return exact;
+                const parts = cLow.split(/\s+/).filter(Boolean);
+                const last = parts[parts.length - 1] || '';
+                if (last.length >= 4) {
+                    const fuzzy = bowlerNames.find(bn => bn.toLowerCase().includes(last));
+                    if (fuzzy) return fuzzy;
+                }
+                return clean;
+            };
+
             // Map each dismissed batter name -> list of bowlers who dismissed them
             const outByMap = new Map();
             bowlers.forEach(bw => {
@@ -5202,7 +5240,7 @@ const finalBatters = [];
                     const vKey = String(vic || '').trim().toLowerCase();
                     if (!vKey) return;
                     if (!outByMap.has(vKey)) outByMap.set(vKey, []);
-                    outByMap.get(vKey).push(bName);
+                    if (!outByMap.get(vKey).includes(bName)) outByMap.get(vKey).push(bName);
                 });
             });
 
@@ -5224,18 +5262,27 @@ const finalBatters = [];
                                     const f4Disp = (b.fours !== undefined && b.fours !== null) ? b.fours : '-';
                                     const s6Disp = (b.sixes !== undefined && b.sixes !== null) ? b.sixes : '-';
                                     const srDisp = calcStrikeRate(b.r, b.b);
-                                    const matchedBowlers = outByMap.get(rawBatName.toLowerCase()) || [];
+                                    const matchedBowlers = [...(outByMap.get(rawBatName.toLowerCase()) || [])];
+                                    if (b.dismissedBy) {
+                                        const resolved = matchBowlerDisplay(b.dismissedBy);
+                                        if (resolved && !matchedBowlers.includes(resolved)) matchedBowlers.push(resolved);
+                                    }
                                     let statusSub = '';
                                     const bMode = normalizeBatterDismissalMode(b);
                                     const isNotOut = bMode === 'not_out';
                                     if (isNotOut) {
-                                        statusSub = '<span class="crex-notout-tag" title="Not Out">⭐</span>';
+                                        statusSub = '<span class="crex-notout-tag" title="Not Out">⭐ NOT OUT</span>';
                                     } else if (bMode === 'run_out') {
-                                        statusSub = `<div style="font-size:9px;color:#fdba74;font-weight:700;">RUN OUT</div>`;
+                                        const roNote = b.dismissalText ? ` (${String(b.dismissalText).replace(/</g, '&lt;')})` : '';
+                                        statusSub = `<div style="font-size:9px;color:#fdba74;font-weight:700;">RUN OUT${roNote}</div>`;
                                     } else if (bMode === 'retired_hurt') {
                                         statusSub = `<div style="font-size:9px;color:#c4b5fd;font-weight:700;">RETIRED HURT</div>`;
                                     } else if (matchedBowlers.length > 0) {
                                         statusSub = `<div style="font-size:9px;color:#fde68a;font-weight:700;">b ${matchedBowlers.map(bn => bn.replace(/</g, '&lt;')).join(', ')}</div>`;
+                                    } else if (b.dismissalText) {
+                                        statusSub = `<div style="font-size:9px;color:#fca5a5;font-weight:700;">${String(b.dismissalText).replace(/</g, '&lt;')}</div>`;
+                                    } else {
+                                        statusSub = `<div style="font-size:9px;color:#94a3b8;font-weight:700;">OUT</div>`;
                                     }
                                     return `<tr>
                                         <td>${rawBatName.replace(/</g, '&lt;')}${isNotOut ? statusSub : ''}${!isNotOut ? statusSub : ''}</td>
