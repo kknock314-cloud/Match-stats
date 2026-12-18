@@ -2914,6 +2914,37 @@
             color: #94a3b8;
             line-height: 1.4;
         }
+
+        .crex-move-btn {
+            width: 26px;
+            height: 26px;
+            border-radius: 7px;
+            border: 1px solid rgba(250, 204, 21, 0.28);
+            background: rgba(250, 204, 21, 0.1);
+            color: #fde047;
+            font-size: 11px;
+            font-weight: 800;
+            line-height: 1;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .crex-move-btn:active {
+            transform: scale(0.92);
+            background: rgba(250, 204, 21, 0.26);
+        }
+        .crex-pos-badge {
+            font-size: 9.5px;
+            font-weight: 800;
+            color: #94a3b8;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 6px;
+            padding: 3px 6px;
+            flex-shrink: 0;
+        }
     </style>
 </head>
 <body>
@@ -4332,6 +4363,69 @@
             });
         }
 
+        function renumberCrexOrder(containerId) {
+            const host = document.getElementById(containerId);
+            if (!host) return;
+            const cards = Array.from(host.querySelectorAll('.crex-player-card'));
+            cards.forEach((c, idx) => {
+                const badge = c.querySelector('.crex-pos-badge');
+                if (badge) badge.textContent = `#${idx + 1}`;
+                const upBtn = c.querySelector('.c-move-up');
+                const dnBtn = c.querySelector('.c-move-down');
+                if (upBtn) upBtn.disabled = idx === 0;
+                if (dnBtn) dnBtn.disabled = idx === cards.length - 1;
+                if (upBtn) upBtn.style.opacity = idx === 0 ? '0.35' : '1';
+                if (dnBtn) dnBtn.style.opacity = idx === cards.length - 1 ? '0.35' : '1';
+            });
+        }
+
+        function attachReorderControls(card, containerId) {
+            const topRow = card.querySelector('.crex-player-top, .crex-player-top-3');
+            if (!topRow || topRow.querySelector('.c-move-up')) return;
+            const removeBtn = topRow.querySelector('.crex-remove-btn');
+            const badge = document.createElement('span');
+            badge.className = 'crex-pos-badge';
+            badge.textContent = '#';
+
+            const upBtn = document.createElement('button');
+            upBtn.type = 'button';
+            upBtn.className = 'crex-move-btn c-move-up';
+            upBtn.title = 'Move Up';
+            upBtn.textContent = '▲';
+
+            const dnBtn = document.createElement('button');
+            dnBtn.type = 'button';
+            dnBtn.className = 'crex-move-btn c-move-down';
+            dnBtn.title = 'Move Down';
+            dnBtn.textContent = '▼';
+
+            upBtn.addEventListener('click', () => {
+                const prev = card.previousElementSibling;
+                if (prev) {
+                    card.parentElement.insertBefore(card, prev);
+                    renumberCrexOrder(containerId);
+                }
+            });
+            dnBtn.addEventListener('click', () => {
+                const next = card.nextElementSibling;
+                if (next) {
+                    card.parentElement.insertBefore(next, card);
+                    renumberCrexOrder(containerId);
+                }
+            });
+
+            const actionsWrap = removeBtn?.parentElement;
+            if (actionsWrap && actionsWrap !== topRow) {
+                actionsWrap.insertBefore(badge, removeBtn);
+                actionsWrap.insertBefore(upBtn, removeBtn);
+                actionsWrap.insertBefore(dnBtn, removeBtn);
+            } else if (removeBtn) {
+                topRow.insertBefore(badge, removeBtn);
+                topRow.insertBefore(upBtn, removeBtn);
+                topRow.insertBefore(dnBtn, removeBtn);
+            }
+        }
+
         function hydrateCrexContainers(m) {
             resetCrexContainers();
             const t1 = m.team1 || '';
@@ -4346,8 +4440,11 @@
                 const host = document.getElementById(containerId);
                 if (!host || !Array.isArray(arr)) return;
                 arr.forEach(item => {
-                    host.appendChild(kind === 'bat' ? createBatterRowEl(item, getTm) : createBowlerRowEl(item, getTm, batCont));
+                    const rowEl = kind === 'bat' ? createBatterRowEl(item, getTm) : createBowlerRowEl(item, getTm, batCont);
+                    host.appendChild(rowEl);
+                    attachReorderControls(rowEl, containerId);
                 });
+                renumberCrexOrder(containerId);
             });
         }
 
@@ -4552,18 +4649,27 @@
                 const t2 = m?.team2 || '';
                 const kind = btn.getAttribute('data-crex-add');
                 let newEl = null;
+                let targetHostId = '';
                 if (kind === 'inn1-bat') {
+                    targetHostId = 'inn1BattersRows';
                     newEl = createBatterRowEl({}, () => t1);
-                    document.getElementById('inn1BattersRows').appendChild(newEl);
+                    document.getElementById(targetHostId).appendChild(newEl);
                 } else if (kind === 'inn1-bowl') {
+                    targetHostId = 'inn1BowlersRows';
                     newEl = createBowlerRowEl({}, () => t2, 'inn1BattersRows');
-                    document.getElementById('inn1BowlersRows').appendChild(newEl);
+                    document.getElementById(targetHostId).appendChild(newEl);
                 } else if (kind === 'inn2-bat') {
+                    targetHostId = 'inn2BattersRows';
                     newEl = createBatterRowEl({}, () => t2);
-                    document.getElementById('inn2BattersRows').appendChild(newEl);
+                    document.getElementById(targetHostId).appendChild(newEl);
                 } else if (kind === 'inn2-bowl') {
+                    targetHostId = 'inn2BowlersRows';
                     newEl = createBowlerRowEl({}, () => t1, 'inn2BattersRows');
-                    document.getElementById('inn2BowlersRows').appendChild(newEl);
+                    document.getElementById(targetHostId).appendChild(newEl);
+                }
+                if (newEl && targetHostId) {
+                    attachReorderControls(newEl, targetHostId);
+                    renumberCrexOrder(targetHostId);
                 }
                 if (newEl) {
                     setTimeout(() => btn.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 40);
