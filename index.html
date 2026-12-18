@@ -5163,9 +5163,8 @@
 
                     const currentBatCount = document.getElementById(targetHostId)?.querySelectorAll('.crex-bat-row').length || 0;
                     const maxNewBattersAllowed = Math.max(0, 11 - currentBatCount);
-                    const finalBatters = mergedBatters.slice(0, maxNewBattersAllowed);
-                    const spilledToBowlers = 0;
                     const finalBatters = [];
+                    const spilledToBowlers = 0;
                     mergedBatters.forEach(item => {
                         if (finalBatters.length < maxNewBattersAllowed) {
                             finalBatters.push(item);
