@@ -4752,19 +4752,74 @@
             return /^(not out|retired hurt|retired out|run out|b\s+|c\s+|lbw|st\s+|hit wicket|handled the ball|obstructing)/i.test(l);
         }
 
+        function cleanPlayerNameForMatch(raw) {
+            return String(raw || '')
+                .replace(/\((c|wk|c&wk|sub|imp)\)/gi, '')
+                .replace(/[→←•*]+/g, '')
+                .replace(/[^A-Za-z .'-]/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function parseDismissalInfo(line, batterName = '') {
+            const raw = String(line || '').trim();
+            const low = raw.toLowerCase();
+            if (!low) return null;
+            if (/\bnot out\b/i.test(low)) {
+                return { dismissalMode: 'not_out', status: 'not_out', bowler: '', dismissalText: 'not out' };
+            }
+            if (/\bretired\s*hurt\b/i.test(low)) {
+                return { dismissalMode: 'retired_hurt', status: 'retired_hurt', bowler: '', dismissalText: 'retired hurt' };
+            }
+            if (/\brun\s*out\b/i.test(low)) {
+                return { dismissalMode: 'run_out', status: 'out', runOut: true, bowler: '', dismissalText: raw };
+            }
+            // "c Fielder b Bowler" or "c & b Bowler"
+            const cbMatch = raw.match(/\bc\s*(?:&|and)?\s*b\s+([A-Za-z .'-]{2,35})/i);
+            if (cbMatch) {
+                const bowl = cleanPlayerNameForMatch(cbMatch[1]);
+                return { dismissalMode: 'out', status: 'out', bowler: bowl, dismissalText: raw };
+            }
+            const cMatch = raw.match(/\bc\s+[A-Za-z .'-]{2,35}?\s+b\s+([A-Za-z .'-]{2,35})/i);
+            if (cMatch) {
+                const bowl = cleanPlayerNameForMatch(cMatch[1]);
+                return { dismissalMode: 'out', status: 'out', bowler: bowl, dismissalText: raw };
+            }
+            // "b Bowler" / "lbw b Bowler" / "st Fielder b Bowler"
+            const bMatch = raw.match(/\b(?:lbw\s+)?(?:st\s+[A-Za-z .'-]+?\s+)?b\s+([A-Za-z .'-]{2,35})/i);
+            if (bMatch) {
+                const bowl = cleanPlayerNameForMatch(bMatch[1]);
+                return { dismissalMode: 'out', status: 'out', bowler: bowl, dismissalText: raw };
+            }
+            return null;
+        }
+
+        function extractTotalAndOversFromOcrText(text) {
+            const raw = String(text || '');
+            // Match patterns like "Total 180-10 (20.0)" or "180/10 (20.0)" or "203-4 (15.4)"
+            const m = raw.match(/(?:total\s*)?(\d{2,3})\s*[-\/]\s*(\d{1,2})\s*\(\s*(\d{1,2}\.[0-5])\s*\)/i);
+            if (!m) return null;
+            return {
+                runs: parseInt(m[1], 10),
+                wkts: parseInt(m[2], 10),
+                overs: parseFloat(m[3])
+            };
+        }
+
         function parseScorecardFromOcrText(text) {
             const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
             const batters = [];
             const bowlers = [];
+            const dismissalMap = new Map(); // bowlerKey -> [batterNames]
 
             let section = 'bat'; // 'bat' | 'bowl' | 'ignore'
             let pendingBatter = null;
+            const totalMeta = extractTotalAndOversFromOcrText(text);
 
             for (let idx = 0; idx < lines.length; idx++) {
                 const line = lines[idx];
                 const low = line.toLowerCase();
 
-                // Explicit section switches
                 if (/\bbowler\b/i.test(line) && /\b(o|m|r|w|er|econ)\b/i.test(line)) {
                     section = 'bowl';
                     pendingBatter = null;
@@ -4785,7 +4840,6 @@
                     continue;
                 }
                 if (/^(extras|total)\b/i.test(line)) {
-                    // Do not let Total/Extras flip bowl back to bat; wait for explicit header or next SS
                     pendingBatter = null;
                     continue;
                 }
@@ -4794,21 +4848,30 @@
                 }
 
                 // Dismissal sub-line under a batter
-                if (section === 'bat' && isDismissalLine(line) && pendingBatter) {
-                    if (low.includes('not out')) pendingBatter.dismissalMode = 'not_out';
-                    else if (low.includes('retired hurt')) pendingBatter.dismissalMode = 'retired_hurt';
-                    else if (low.includes('run out')) pendingBatter.dismissalMode = 'run_out';
+                if (section === 'bat' && (isDismissalLine(line) || /\bb\s+[A-Za-z]/i.test(line)) && pendingBatter) {
+                    const info = parseDismissalInfo(line, pendingBatter.name);
+                    if (info) {
+                        pendingBatter.dismissalMode = info.dismissalMode;
+                        if (info.status) pendingBatter.status = info.status;
+                        if (info.runOut) pendingBatter.runOut = true;
+                        if (info.dismissalMode === 'retired_hurt') pendingBatter.retiredHurt = true;
+                        if (info.bowler) {
+                            pendingBatter.dismissedBy = info.bowler;
+                            const bKey = normalizePlayerKey(info.bowler);
+                            if (bKey) {
+                                if (!dismissalMap.has(bKey)) dismissalMap.set(bKey, []);
+                                dismissalMap.get(bKey).push(pendingBatter.name);
+                            }
+                        }
+                    }
                     continue;
                 }
 
-                if (section === 'ignore') {
-                    continue;
-                }
+                if (section === 'ignore') continue;
 
                 const tokens = line.split(/\s+/).filter(Boolean);
                 if (tokens.length < 4) continue;
 
-                // Collect trailing numeric tokens (preferring clean numbers)
                 const numTokens = [];
                 let cut = tokens.length;
                 for (let k = tokens.length - 1; k >= 0; k--) {
@@ -4831,28 +4894,15 @@
 
                 if (numTokens.length < 4) continue;
 
-                let namePart = tokens.slice(0, cut).join(' ')
-                    .replace(/\((c|wk|c&wk|sub|imp)\)/gi, '')
-                    .replace(/[→←•*]+/g, '')
-                    .replace(/[^A-Za-z .'-]/g, ' ')
-                    .replace(/\s+/g, ' ')
-                    .trim();
-
+                let namePart = cleanPlayerNameForMatch(tokens.slice(0, cut).join(' '));
                 if (namePart.length < 3 && idx > 0) {
-                    const prev = lines[idx - 1]
-                        .replace(/\((c|wk|c&wk|sub|imp)\)/gi, '')
-                        .replace(/[^A-Za-z .'-]/g, ' ')
-                        .trim();
+                    const prev = cleanPlayerNameForMatch(lines[idx - 1]);
                     if (/^[A-Za-z][A-Za-z .'-]{2,32}$/.test(prev) && !isDismissalLine(prev) && !isNoiseHeaderOrFooterLine(prev)) {
                         namePart = prev;
                     }
                 }
-
                 if (!/^[A-Za-z][A-Za-z .'-]{1,32}$/.test(namePart)) continue;
 
-                // Strict Bowler row detection:
-                // 1) Already in 'bowl' section, OR
-                // 2) Numeric signature matches O M R W [ER] where O <= 50, M <= 20, W <= 10, and either O is decimal or ER is decimal
                 const oNum = parseFloat(numTokens[0]);
                 const mNum = parseInt(numTokens[1], 10);
                 const rNum = parseInt(numTokens[2], 10);
@@ -4867,19 +4917,21 @@
 
                 if (section === 'bowl' || looksLikeBowlerSignature) {
                     if (!Number.isNaN(oNum) && !Number.isNaN(rNum) && !Number.isNaN(wNum) && oNum <= 50 && wNum <= 10) {
+                        const bKey = normalizePlayerKey(namePart);
+                        const victims = dismissalMap.get(bKey) || [];
                         bowlers.push({
                             name: namePart,
                             o: oNum,
                             m: Number.isNaN(mNum) ? 0 : mNum,
                             r: rNum,
                             w: wNum,
-                            bowlType: 'pace'
+                            bowlType: 'pace',
+                            ...(victims.length ? { dismissals: victims } : {})
                         });
                     }
                     continue;
                 }
 
-                // Batter row: R B 4s 6s [SR]
                 const r = parseInt(numTokens[0], 10);
                 const b = parseInt(numTokens[1], 10);
                 const f4 = parseInt(numTokens[2], 10);
@@ -4897,7 +4949,17 @@
                 }
             }
 
-            return { batters, bowlers };
+            // Attach any dismissals discovered AFTER bowler rows in multi-SS merges
+            bowlers.forEach(bw => {
+                const bKey = normalizePlayerKey(bw.name);
+                const v = dismissalMap.get(bKey);
+                if (v && v.length) {
+                    const prev = Array.isArray(bw.dismissals) ? bw.dismissals : [];
+                    bw.dismissals = [...new Set([...prev, ...v])];
+                }
+            });
+
+            return { batters, bowlers, totalMeta };
         }
 
         function getExistingKeysInHost(hostId) {
@@ -4944,6 +5006,9 @@
                     let skippedDupBat = 0;
                     let skippedDupBowl = 0;
 
+                    let detectedTotalMeta = null;
+                    const globalDismissalsByBowler = new Map();
+
                     for (let i = 0; i < files.length; i++) {
                         if (ocrStatusEl) ocrStatusEl.textContent = `Scanning SS ${i + 1}/${files.length}...`;
                         const canvas = await preprocessImageInMemory(files[i]);
@@ -4952,9 +5017,9 @@
                         });
                         canvas.width = canvas.height = 0; // Free RAM immediately
 
-                        const { batters, bowlers } = parseScorecardFromOcrText(rawText);
+                        const { batters, bowlers, totalMeta } = parseScorecardFromOcrText(rawText);
+                        if (totalMeta && !detectedTotalMeta) detectedTotalMeta = totalMeta;
 
-                        // Cross-guard: if a bowler name was already captured as a bowler, prevent batter bleed-over
                         const bowlKeySetThisBatch = new Set([
                             ...seenBowlKeys,
                             ...mergedBowlers.map(x => normalizePlayerKey(x.name))
@@ -4963,6 +5028,13 @@
                         batters.forEach(item => {
                             const key = normalizePlayerKey(item.name);
                             if (!key) return;
+                            if (item.dismissedBy) {
+                                const bk = normalizePlayerKey(item.dismissedBy);
+                                if (bk) {
+                                    if (!globalDismissalsByBowler.has(bk)) globalDismissalsByBowler.set(bk, []);
+                                    globalDismissalsByBowler.get(bk).push(item.name);
+                                }
+                            }
                             if (seenBatKeys.has(key) || bowlKeySetThisBatch.has(key)) {
                                 skippedDupBat++;
                                 return;
@@ -4974,6 +5046,10 @@
                         bowlers.forEach(item => {
                             const key = normalizePlayerKey(item.name);
                             if (!key) return;
+                            if (Array.isArray(item.dismissals) && item.dismissals.length) {
+                                if (!globalDismissalsByBowler.has(key)) globalDismissalsByBowler.set(key, []);
+                                globalDismissalsByBowler.get(key).push(...item.dismissals);
+                            }
                             if (seenBowlKeys.has(key)) {
                                 skippedDupBowl++;
                                 return;
@@ -4982,6 +5058,14 @@
                             mergedBowlers.push(item);
                         });
                     }
+
+                    mergedBowlers.forEach(bw => {
+                        const bk = normalizePlayerKey(bw.name);
+                        const victims = globalDismissalsByBowler.get(bk);
+                        if (victims && victims.length) {
+                            bw.dismissals = [...new Set([...(bw.dismissals || []), ...victims])];
+                        }
+                    });
 
                     // Strict 11-batter lineup guard: if OCR accidentally spilled bowlers into batters, separate them
                     const currentBatCount = document.getElementById(targetHostId)?.querySelectorAll('.crex-bat-row').length || 0;
@@ -5351,10 +5435,38 @@
                 bowlers: bw2
             };
 
+            const sumOversCricket = (bwList) => {
+                let totalBalls = 0;
+                bwList.forEach(b => {
+                    const o = Number(b.o) || 0;
+                    const whole = Math.floor(o);
+                    const balls = Math.round((o - whole) * 10);
+                    totalBalls += whole * 6 + Math.min(5, Math.max(0, balls));
+                });
+                return Number(`${Math.floor(totalBalls / 6)}.${totalBalls % 6}`);
+            };
+
+            const autoInnUpdate = {};
+            const isInn1Active = document.getElementById('pscPane1')?.style.display !== 'none';
+            const activeBat = isInn1Active ? b1 : b2;
+            const activeBowl = isInn1Active ? bw1 : bw2;
+            const activeInnKey = isInn1Active ? 'inn1' : 'inn2';
+            const activeInnObj = isInn1Active ? nextInn1 : nextInn2;
+
+            const calcRuns = activeBat.reduce((s, p) => s + (Number(p.r) || 0), 0);
+            const calcWkts = activeBat.filter(p => p.status !== 'not_out' && p.status !== 'retired_hurt').length;
+            const calcOvers = sumOversCricket(activeBowl);
+
+            if (activeBat.length > 0 && calcRuns > 0) activeInnObj.runs = calcRuns;
+            if (activeBat.length > 0) activeInnObj.wkts = Math.min(10, calcWkts);
+            if (activeBowl.length > 0 && calcOvers > 0) activeInnObj.overs = calcOvers;
+            autoInnUpdate[activeInnKey] = activeInnObj;
+
             try {
                 await updateDoc(doc(db, "matches", activePlayerMatchId), {
                     inn1: nextInn1,
-                    inn2: nextInn2
+                    inn2: nextInn2,
+                    ...autoInnUpdate
                 });
                 showToast("Full match player scorecard saved");
                 document.getElementById('playerScorecardModal').style.display = 'none';
