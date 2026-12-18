@@ -3009,7 +3009,10 @@
             <div class="circle-logo">Ps</div>
             <h1>PITCHSTATS PRO</h1>
         </div>
-        <button id="authBtn" class="btn-outline">Admin Login</button>
+        <div style="display:flex;align-items:center;gap:6px;">
+            <button id="scannerSyncBtn" class="btn-outline" style="border-color:rgba(56,189,248,0.4);color:#38bdf8;background:rgba(56,189,248,0.1);" title="PitchStats Scanner Sync">📡 Sync</button>
+            <button id="authBtn" class="btn-outline">Admin Login</button>
+        </div>
     </header>
 
     <main class="container">
@@ -3623,6 +3626,46 @@
         </div>
     </div>
 
+    <!-- PitchStats Scanner Supabase Sync Modal -->
+    <div class="modal-overlay" id="scannerSyncModal" style="z-index: 10000;">
+        <div class="modal-card" style="max-width:400px;">
+            <div class="modal-top">
+                <h3>📡 PitchStats Scanner Sync</h3>
+                <button type="button" class="modal-close" id="closeScannerSyncBtn">&times;</button>
+            </div>
+            <div id="psSyncStatusBanner" style="font-size:11.5px;color:#cbd5e1;background:rgba(7,8,11,0.72);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:9px 11px;margin-bottom:10px;">
+                Configure your personal Supabase project to receive verified scorecards from PitchStats Scanner automatically.
+            </div>
+            <div class="form-group full-width">
+                <label>Supabase Project URL</label>
+                <input type="text" id="psSyncUrl" placeholder="https://your-project-ref.supabase.co">
+            </div>
+            <div class="form-group full-width" style="margin-top:8px;">
+                <label>Supabase Public Anon Key</label>
+                <input type="password" id="psSyncKey" placeholder="eyJhbGciOi...">
+            </div>
+            <div style="display:flex;gap:8px;margin-top:10px;">
+                <button type="button" class="btn-primary" id="psSyncSaveCfgBtn" style="padding:9px;">Save Config</button>
+                <button type="button" class="btn-outline" id="psSyncPullBtn" style="border-radius:10px;white-space:nowrap;">↻ Sync Now</button>
+            </div>
+
+            <div id="psSyncAuthBox" style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08);">
+                <div class="form-group full-width"><label>Supabase Email</label><input type="email" id="psSyncEmail" placeholder="you@example.com"></div>
+                <div class="form-group full-width" style="margin-top:8px;"><label>Supabase Password</label><input type="password" id="psSyncPass" placeholder="••••••••"></div>
+                <div style="display:flex;gap:8px;margin-top:10px;">
+                    <button type="button" class="btn-primary" id="psSyncLoginBtn" style="padding:9px;">Sign In</button>
+                    <button type="button" class="btn-outline" id="psSyncLogoutBtn" style="display:none;border-radius:10px;">Sign Out</button>
+                    <button type="button" class="btn-outline" id="psSyncPushCatalogBtn" style="display:none;border-radius:10px;white-space:nowrap;">Link Matches</button>
+                </div>
+            </div>
+
+            <div id="psSyncConflictsBox" style="display:none;margin-top:12px;padding-top:10px;border-top:1px solid rgba(251,191,36,0.3);">
+                <div style="font-size:11px;font-weight:800;color:#fbbf24;margin-bottom:6px;">⚠️ MANUAL OVERWRITE PROTECTION (RESOLVE CONFLICTS)</div>
+                <div id="psSyncConflictsList" style="display:flex;flex-direction:column;gap:8px;"></div>
+            </div>
+        </div>
+    </div>
+
     <!-- Modern Toast Notification -->
     <div class="toast-banner" id="toastBanner"></div>
 
@@ -3645,6 +3688,15 @@
             }
         } catch (aiModErr) {
             console.warn("AI Dashboard module fallback:", aiModErr);
+        }
+        let createScannerSyncBridge = null;
+        try {
+            const syncMod = await import("./scanner-sync-adapter.js");
+            if (typeof syncMod.createScannerSyncBridge === "function") {
+                createScannerSyncBridge = syncMod.createScannerSyncBridge;
+            }
+        } catch (syncModErr) {
+            console.warn("Scanner Sync module optional fallback:", syncModErr);
         }
         let createPitchReportTool = () => ({ refresh: () => {} });
         try {
@@ -3984,6 +4036,103 @@
             return terms;
         }
 
+        let scannerSyncBridge = null;
+        if (typeof createScannerSyncBridge === "function") {
+            const syncModal = document.getElementById('scannerSyncModal');
+            const syncBtn = document.getElementById('scannerSyncBtn');
+            const renderSyncUI = (st) => {
+                if (syncBtn) {
+                    if (st.syncState === 'conflict') {
+                        syncBtn.textContent = `⚠️ Sync (${st.pendingConflicts.length})`;
+                        syncBtn.style.color = '#fbbf24';
+                        syncBtn.style.borderColor = 'rgba(251,191,36,0.5)';
+                    } else if (st.syncState === 'connected') {
+                        syncBtn.textContent = '📡 Live';
+                        syncBtn.style.color = '#4ade80';
+                        syncBtn.style.borderColor = 'rgba(74,222,128,0.45)';
+                    } else if (st.syncState === 'syncing') {
+                        syncBtn.textContent = '📡 Syncing...';
+                    } else {
+                        syncBtn.textContent = '📡 Sync';
+                        syncBtn.style.color = '#38bdf8';
+                        syncBtn.style.borderColor = 'rgba(56,189,248,0.4)';
+                    }
+                }
+                const banner = document.getElementById('psSyncStatusBanner');
+                if (banner) {
+                    const email = st.session?.user?.email;
+                    banner.textContent = email
+                        ? `Connected (${email}) • Status: ${st.syncState.toUpperCase()}${st.lastSyncAt ? ` • Last: ${new Date(st.lastSyncAt).toLocaleTimeString()}` : ''}`
+                        : (st.configured ? 'Supabase configured — sign in below to enable automatic live sync.' : 'Enter your Supabase URL & public Anon Key to connect PitchStats Scanner.');
+                }
+                const signedIn = Boolean(st.session?.user);
+                const loBtn = document.getElementById('psSyncLogoutBtn');
+                const pushBtn = document.getElementById('psSyncPushCatalogBtn');
+                if (loBtn) loBtn.style.display = signedIn ? 'inline-block' : 'none';
+                if (pushBtn) pushBtn.style.display = signedIn ? 'inline-block' : 'none';
+
+                const cBox = document.getElementById('psSyncConflictsBox');
+                const cList = document.getElementById('psSyncConflictsList');
+                if (cBox && cList) {
+                    cBox.style.display = st.pendingConflicts.length > 0 ? 'block' : 'none';
+                    cList.innerHTML = st.pendingConflicts.map(c => `
+                        <div style="background:rgba(7,8,11,0.8);border:1px solid rgba(251,191,36,0.3);border-radius:9px;padding:8px;">
+                            <div style="font-size:11.5px;font-weight:700;color:#f8fafc;">${(c.existingMatch.team1 || 'T1')} vs ${(c.existingMatch.team2 || 'T2')} (${c.innKey === 'inn2' ? '2nd' : '1st'} Inn)</div>
+                            <div style="font-size:10.5px;color:#94a3b8;margin:3px 0 7px;">Manual players exist. Overwrite with verified Scanner data?</div>
+                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                                <button type="button" class="btn-primary" style="padding:6px;font-size:11px;" data-ps-acc="${c.record.id}">Accept Scanner</button>
+                                <button type="button" class="btn-outline" style="padding:6px;font-size:11px;border-radius:8px;" data-ps-keep="${c.record.id}">Keep Manual</button>
+                            </div>
+                        </div>
+                    `).join('');
+                    cList.querySelectorAll('[data-ps-acc]').forEach(b => b.addEventListener('click', () => scannerSyncBridge.resolveConflict(b.getAttribute('data-ps-acc'), 'accept_scanner')));
+                    cList.querySelectorAll('[data-ps-keep]').forEach(b => b.addEventListener('click', () => scannerSyncBridge.resolveConflict(b.getAttribute('data-ps-keep'), 'keep_manual')));
+                }
+            };
+
+            scannerSyncBridge = createScannerSyncBridge({
+                db, collection, addDoc, updateDoc, doc, serverTimestamp,
+                getIsAdmin: () => isAdmin,
+                getAllMatches: () => allMatches,
+                showToast,
+                onStatusChange: renderSyncUI
+            });
+
+            syncBtn?.addEventListener('click', () => {
+                const cfg = scannerSyncBridge.loadCfg();
+                document.getElementById('psSyncUrl').value = cfg.supabaseUrl || '';
+                document.getElementById('psSyncKey').value = cfg.supabaseAnonKey || '';
+                syncModal.style.display = 'flex';
+                pushAppState('scannerSyncModal');
+            });
+            document.getElementById('closeScannerSyncBtn')?.addEventListener('click', () => { syncModal.style.display = 'none'; });
+            syncModal?.addEventListener('click', (e) => { if (e.target === syncModal) syncModal.style.display = 'none'; });
+            document.getElementById('psSyncSaveCfgBtn')?.addEventListener('click', async () => {
+                const url = document.getElementById('psSyncUrl').value.trim();
+                const key = document.getElementById('psSyncKey').value.trim();
+                if (key.includes('service_role')) return showToast('Never paste service_role key!');
+                scannerSyncBridge.saveCfg({ supabaseUrl: url, supabaseAnonKey: key, autoApplyToFirestore: true });
+                await scannerSyncBridge.connect();
+                showToast('Scanner Sync config saved');
+            });
+            document.getElementById('psSyncLoginBtn')?.addEventListener('click', async () => {
+                try {
+                    await scannerSyncBridge.signIn(document.getElementById('psSyncEmail').value.trim(), document.getElementById('psSyncPass').value);
+                    showToast('Connected to PitchStats Scanner!');
+                } catch (e) { showToast('Supabase login failed: ' + e.message); }
+            });
+            document.getElementById('psSyncLogoutBtn')?.addEventListener('click', async () => {
+                await scannerSyncBridge.signOut();
+                showToast('Disconnected Scanner Sync');
+            });
+            document.getElementById('psSyncPullBtn')?.addEventListener('click', () => scannerSyncBridge.pullAndSyncNow(false));
+            document.getElementById('psSyncPushCatalogBtn')?.addEventListener('click', async () => {
+                try { await scannerSyncBridge.pushFirestoreMatchesCatalog(); }
+                catch (e) { showToast(e.message); }
+            });
+            scannerSyncBridge.connect();
+        }
+
         onAuthStateChanged(auth, (user) => {
             isAdmin = !!user;
             authBtn.innerText = isAdmin ? "Logout" : "Admin Login";
@@ -3992,6 +4141,7 @@
                 el.style.display = isAdmin ? 'flex' : 'none';
             });
             applyFiltersAndRender();
+            if (isAdmin && scannerSyncBridge) scannerSyncBridge.pullAndSyncNow(true);
         });
 
         authBtn.addEventListener('click', () => {
@@ -4738,19 +4888,25 @@
             };
         }
 
+        function isValidPlayerName(name) {
+            const s = String(name || '').trim();
+            if (s.length < 3 || s.length > 34) return false;
+            if (/^(batter|bowler|extras|total|did not bat|scorecard|info|live|squads|overs|highlights)$/i.test(s)) return false;
+            return /^[A-Za-z][A-Za-z .'-]{2,33}$/.test(s);
+        }
+
         function parseScorecardFromOcrText(text) {
             const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
             const batters = [];
             const bowlers = [];
-            const dismissalMap = new Map(); // bowlerKey -> [batterNames]
+            const dismissalMap = new Map();
 
-            let section = 'bat'; // 'bat' | 'bowl' | 'ignore'
+            let section = 'bat';
             let pendingBatter = null;
             const totalMeta = extractTotalAndOversFromOcrText(text);
 
             for (let idx = 0; idx < lines.length; idx++) {
                 const line = lines[idx];
-                const low = line.toLowerCase();
 
                 if (/\bbowler\b/i.test(line) && /\b(o|m|r|w|er|econ)\b/i.test(line)) {
                     section = 'bowl';
@@ -4779,7 +4935,7 @@
                     continue;
                 }
 
-                // Dismissal sub-line under a batter
+                // Dismissal sub-line under a batter (CREX/Cricbuzz format)
                 if (section === 'bat' && (isDismissalLine(line) || /\bb\s+[A-Za-z]/i.test(line)) && pendingBatter) {
                     const info = parseDismissalInfo(line, pendingBatter.name);
                     if (info) {
@@ -4805,6 +4961,7 @@
                 const tokens = line.split(/\s+/).filter(Boolean);
                 if (tokens.length < 4) continue;
 
+                // Separate leading name tokens from trailing numeric columns
                 const numTokens = [];
                 let cut = tokens.length;
                 for (let k = tokens.length - 1; k >= 0; k--) {
@@ -4828,36 +4985,39 @@
                 if (numTokens.length < 4) continue;
 
                 let namePart = cleanPlayerNameForMatch(tokens.slice(0, cut).join(' '));
-                if (namePart.length < 3 && idx > 0) {
+                if (!isValidPlayerName(namePart) && idx > 0) {
                     const prev = cleanPlayerNameForMatch(lines[idx - 1]);
-                    if (/^[A-Za-z][A-Za-z .'-]{2,32}$/.test(prev) && !isDismissalLine(prev) && !isNoiseHeaderOrFooterLine(prev)) {
+                    if (isValidPlayerName(prev) && !isDismissalLine(prev)) {
                         namePart = prev;
                     }
                 }
-                if (!/^[A-Za-z][A-Za-z .'-]{1,32}$/.test(namePart)) continue;
+                if (!isValidPlayerName(namePart)) continue;
 
-                const oNum = parseFloat(numTokens[0]);
-                const mNum = parseInt(numTokens[1], 10);
-                const rNum = parseInt(numTokens[2], 10);
-                const wNum = parseInt(numTokens[3], 10);
-                const hasDecimalOver = /^\d+\.[0-5]$/.test(numTokens[0]);
-                const hasErAtEnd = numTokens.length >= 5 && /^\d+\.\d+$/.test(numTokens[4]);
-                const looksLikeBowlerSignature = (
-                    !Number.isNaN(oNum) && !Number.isNaN(mNum) && !Number.isNaN(rNum) && !Number.isNaN(wNum) &&
-                    oNum > 0 && oNum <= 50 && mNum >= 0 && mNum <= 20 && wNum >= 0 && wNum <= 10 &&
-                    (hasDecimalOver || hasErAtEnd || (numTokens.length === 5 && mNum === 0 && oNum <= 20))
+                const hasDecimalRateAtEnd = numTokens.length >= 5 && /^\d+\.\d+$/.test(numTokens[numTokens.length - 1]);
+                const coreNums = hasDecimalRateAtEnd ? numTokens.slice(0, -1) : numTokens.slice(0, 4);
+                if (coreNums.length < 4) continue;
+
+                const n0 = parseFloat(coreNums[0]);
+                const n1 = parseInt(coreNums[1], 10);
+                const n2 = parseInt(coreNums[2], 10);
+                const n3 = parseInt(coreNums[3], 10);
+
+                // Strict bowling detection: requires section==='bowl' OR (decimal over like 4.0/3.2 + SR/ER)
+                const hasDecimalOver = /^\d+\.[0-5]$/.test(coreNums[0]);
+                const looksLikeBowler = section === 'bowl' || (
+                    hasDecimalRateAtEnd && hasDecimalOver && n0 <= 50 && n3 <= 10
                 );
 
-                if (section === 'bowl' || looksLikeBowlerSignature) {
-                    if (!Number.isNaN(oNum) && !Number.isNaN(rNum) && !Number.isNaN(wNum) && oNum <= 50 && wNum <= 10) {
+                if (looksLikeBowler) {
+                    if (!Number.isNaN(n0) && !Number.isNaN(n2) && !Number.isNaN(n3) && n0 > 0 && n0 <= 50 && n3 <= 10) {
                         const bKey = normalizePlayerKey(namePart);
                         const victims = dismissalMap.get(bKey) || [];
                         bowlers.push({
                             name: namePart,
-                            o: oNum,
-                            m: Number.isNaN(mNum) ? 0 : mNum,
-                            r: rNum,
-                            w: wNum,
+                            o: n0,
+                            m: Number.isNaN(n1) ? 0 : n1,
+                            r: n2,
+                            w: n3,
                             bowlType: 'pace',
                             ...(victims.length ? { dismissals: victims } : {})
                         });
@@ -4865,10 +5025,11 @@
                     continue;
                 }
 
-                const r = parseInt(numTokens[0], 10);
-                const b = parseInt(numTokens[1], 10);
-                const f4 = parseInt(numTokens[2], 10);
-                const s6 = parseInt(numTokens[3], 10);
+                // Batting row: R, B, 4s, 6s (optional SR at end)
+                const r = parseInt(coreNums[0], 10);
+                const b = parseInt(coreNums[1], 10);
+                const f4 = parseInt(coreNums[2], 10);
+                const s6 = parseInt(coreNums[3], 10);
                 if (!Number.isNaN(r) && !Number.isNaN(b) && r <= 400 && b <= 400 && f4 <= 60 && s6 <= 60) {
                     pendingBatter = {
                         name: namePart,
@@ -4882,7 +5043,6 @@
                 }
             }
 
-            // Attach any dismissals discovered AFTER bowler rows in multi-SS merges
             bowlers.forEach(bw => {
                 const bKey = normalizePlayerKey(bw.name);
                 const v = dismissalMap.get(bKey);
@@ -4894,6 +5054,7 @@
 
             return { batters, bowlers, totalMeta };
         }
+
 
         function getExistingKeysInHost(hostId) {
             const set = new Set();
@@ -5000,11 +5161,10 @@
                         }
                     });
 
-                    // Strict 11-batter lineup guard: if OCR accidentally spilled bowlers into batters, separate them
                     const currentBatCount = document.getElementById(targetHostId)?.querySelectorAll('.crex-bat-row').length || 0;
                     const maxNewBattersAllowed = Math.max(0, 11 - currentBatCount);
-                    let spilledToBowlers = 0;
-
+                    const finalBatters = mergedBatters.slice(0, maxNewBattersAllowed);
+                    const spilledToBowlers = 0;
                     const finalBatters = [];
                     mergedBatters.forEach(item => {
                         if (finalBatters.length < maxNewBattersAllowed) {
@@ -5022,8 +5182,7 @@
                                     w: item.sixes || 0,
                                     bowlType: findBowlerRecordedType(item.name) || 'pace'
                                 });
-                                spilledToBowlers++;
-                            }
+                                }
                         }
                     });
 
