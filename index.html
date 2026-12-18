@@ -5143,7 +5143,7 @@
                     const reason = err?.message || 'network/CSP block';
                     if (ocrStatusEl) ocrStatusEl.textContent = `OCR failed (${reason}) — manual entry ready.`;
                     showToast('OCR failed: ' + reason);
-                }                } finally {
+                } finally {
                     ocrMultiInput.value = '';
                     ocrTriggerBtn.disabled = false;
                 }
