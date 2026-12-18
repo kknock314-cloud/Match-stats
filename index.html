@@ -4730,53 +4730,94 @@
                 .replace(/[^0-9.]/g, '');
         }
 
+        function normalizePlayerKey(name) {
+            return String(name || '')
+                .toLowerCase()
+                .replace(/\((c|wk|c&wk|sub|imp)\)/gi, '')
+                .replace(/[^a-z]/g, '')
+                .trim();
+        }
+
+        function isNoiseHeaderOrFooterLine(line) {
+            const l = String(line || '').trim().toLowerCase();
+            if (!l) return true;
+            if (/^(fall of wickets|fow|extras|total|did not bat|scorecard|summary|commentary|powerplay|partnership|innings|over|overs|info|live|squads|highlights|won by|match tied|super over)/i.test(l)) return true;
+            if (/^(b\s+\d+|lb\s+\d+|w\s+\d+|nb\s+\d+|p\s+\d+)/i.test(l)) return true;
+            if (/^\d+\s*-\s*\d+\s*\(\d+\.\d+\)/.test(l)) return true; // FOW lines like "5 - 1 (0.4)"
+            return false;
+        }
+
+        function isDismissalLine(line) {
+            const l = String(line || '').trim().toLowerCase();
+            return /^(not out|retired hurt|retired out|run out|b\s+|c\s+|lbw|st\s+|hit wicket|handled the ball|obstructing)/i.test(l);
+        }
+
         function parseScorecardFromOcrText(text) {
             const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
             const batters = [];
             const bowlers = [];
-            let section = 'bat'; // 'bat' | 'bowl'
+
+            let section = 'bat'; // 'bat' | 'bowl' | 'ignore'
             let pendingBatter = null;
 
             for (let idx = 0; idx < lines.length; idx++) {
                 const line = lines[idx];
                 const low = line.toLowerCase();
 
-                // Detect section switches
-                if (/\bbowler\b/i.test(line) && /\b(o|m|r|w|er)\b/i.test(line)) {
+                // Explicit section switches
+                if (/\bbowler\b/i.test(line) && /\b(o|m|r|w|er|econ)\b/i.test(line)) {
                     section = 'bowl';
+                    pendingBatter = null;
                     continue;
                 }
                 if (/^(bowling|bowlers)$/i.test(line)) {
                     section = 'bowl';
+                    pendingBatter = null;
                     continue;
                 }
                 if (/\bbatter\b/i.test(line) && /\b(r|b|4s|6s|sr)\b/i.test(line)) {
                     section = 'bat';
                     continue;
                 }
-                if (/^(extras|total|did not bat|scorecard|summary|commentary)/i.test(line)) {
-                    if (/^did not bat/i.test(line)) section = 'skip';
+                if (/^(fall of wickets|fow|did not bat)/i.test(line)) {
+                    section = 'ignore';
+                    pendingBatter = null;
+                    continue;
+                }
+                if (/^(extras|total)\b/i.test(line)) {
+                    // Do not let Total/Extras flip bowl back to bat; wait for explicit header or next SS
+                    pendingBatter = null;
+                    continue;
+                }
+                if (isNoiseHeaderOrFooterLine(line)) {
                     continue;
                 }
 
-                // Dismissal line under batter
-                if (section === 'bat' && /^(not out|retired hurt|run out|b\s+|c\s+|lbw|st\s+|hit wicket)/i.test(line) && pendingBatter) {
+                // Dismissal sub-line under a batter
+                if (section === 'bat' && isDismissalLine(line) && pendingBatter) {
                     if (low.includes('not out')) pendingBatter.dismissalMode = 'not_out';
                     else if (low.includes('retired hurt')) pendingBatter.dismissalMode = 'retired_hurt';
                     else if (low.includes('run out')) pendingBatter.dismissalMode = 'run_out';
                     continue;
                 }
 
-                if (section === 'skip') continue;
+                if (section === 'ignore') {
+                    continue;
+                }
 
                 const tokens = line.split(/\s+/).filter(Boolean);
                 if (tokens.length < 4) continue;
 
-                // Collect trailing numeric-like tokens
+                // Collect trailing numeric tokens (preferring clean numbers)
                 const numTokens = [];
                 let cut = tokens.length;
                 for (let k = tokens.length - 1; k >= 0; k--) {
-                    const cleaned = cleanOcrNum(tokens[k]);
+                    const rawTok = tokens[k];
+                    if (/^[<>→←•*]+$/.test(rawTok)) {
+                        cut = k;
+                        continue;
+                    }
+                    const cleaned = cleanOcrNum(rawTok);
                     if (/^\d+(\.\d+)?$/.test(cleaned)) {
                         numTokens.unshift(cleaned);
                         cut = k;
@@ -4791,45 +4832,54 @@
                 if (numTokens.length < 4) continue;
 
                 let namePart = tokens.slice(0, cut).join(' ')
-                    .replace(/\([cwk]+\)/gi, '')
-                    .replace(/[*•]+/g, '')
+                    .replace(/\((c|wk|c&wk|sub|imp)\)/gi, '')
+                    .replace(/[→←•*]+/g, '')
                     .replace(/[^A-Za-z .'-]/g, ' ')
                     .replace(/\s+/g, ' ')
                     .trim();
 
                 if (namePart.length < 3 && idx > 0) {
-                    const prev = lines[idx - 1].replace(/\([cwk]+\)/gi, '').replace(/[^A-Za-z .'-]/g, ' ').trim();
-                    if (/^[A-Za-z][A-Za-z .'-]{2,32}$/.test(prev) && !/^(not out|retired hurt|run out|b\s+|c\s+)/i.test(prev)) {
+                    const prev = lines[idx - 1]
+                        .replace(/\((c|wk|c&wk|sub|imp)\)/gi, '')
+                        .replace(/[^A-Za-z .'-]/g, ' ')
+                        .trim();
+                    if (/^[A-Za-z][A-Za-z .'-]{2,32}$/.test(prev) && !isDismissalLine(prev) && !isNoiseHeaderOrFooterLine(prev)) {
                         namePart = prev;
                     }
                 }
 
                 if (!/^[A-Za-z][A-Za-z .'-]{1,32}$/.test(namePart)) continue;
 
-                // Check if this line is clearly a Bowler row: O M R W [ER]
+                // Strict Bowler row detection:
+                // 1) Already in 'bowl' section, OR
+                // 2) Numeric signature matches O M R W [ER] where O <= 50, M <= 20, W <= 10, and either O is decimal or ER is decimal
+                const oNum = parseFloat(numTokens[0]);
+                const mNum = parseInt(numTokens[1], 10);
+                const rNum = parseInt(numTokens[2], 10);
+                const wNum = parseInt(numTokens[3], 10);
                 const hasDecimalOver = /^\d+\.[0-5]$/.test(numTokens[0]);
                 const hasErAtEnd = numTokens.length >= 5 && /^\d+\.\d+$/.test(numTokens[4]);
-                const looksLikeBowler = (section === 'bowl') || (hasDecimalOver && hasErAtEnd);
+                const looksLikeBowlerSignature = (
+                    !Number.isNaN(oNum) && !Number.isNaN(mNum) && !Number.isNaN(rNum) && !Number.isNaN(wNum) &&
+                    oNum > 0 && oNum <= 50 && mNum >= 0 && mNum <= 20 && wNum >= 0 && wNum <= 10 &&
+                    (hasDecimalOver || hasErAtEnd || (numTokens.length === 5 && mNum === 0 && oNum <= 20))
+                );
 
-                if (looksLikeBowler) {
-                    const o = parseFloat(numTokens[0]);
-                    const m = parseInt(numTokens[1], 10);
-                    const r = parseInt(numTokens[2], 10);
-                    const w = parseInt(numTokens[3], 10);
-                    if (!Number.isNaN(o) && !Number.isNaN(r) && !Number.isNaN(w) && o <= 50 && w <= 10) {
+                if (section === 'bowl' || looksLikeBowlerSignature) {
+                    if (!Number.isNaN(oNum) && !Number.isNaN(rNum) && !Number.isNaN(wNum) && oNum <= 50 && wNum <= 10) {
                         bowlers.push({
                             name: namePart,
-                            o,
-                            m: Number.isNaN(m) ? 0 : m,
-                            r,
-                            w,
+                            o: oNum,
+                            m: Number.isNaN(mNum) ? 0 : mNum,
+                            r: rNum,
+                            w: wNum,
                             bowlType: 'pace'
                         });
                     }
                     continue;
                 }
 
-                // Otherwise Batter row: R B 4s 6s [SR]
+                // Batter row: R B 4s 6s [SR]
                 const r = parseInt(numTokens[0], 10);
                 const b = parseInt(numTokens[1], 10);
                 const f4 = parseInt(numTokens[2], 10);
@@ -4848,6 +4898,18 @@
             }
 
             return { batters, bowlers };
+        }
+
+        function getExistingKeysInHost(hostId) {
+            const set = new Set();
+            const host = document.getElementById(hostId);
+            if (!host) return set;
+            const selector = hostId.includes('Bowlers') ? '.c-bowl-name' : '.c-bat-name';
+            host.querySelectorAll(selector).forEach(inp => {
+                const k = normalizePlayerKey(inp.value);
+                if (k) set.add(k);
+            });
+            return set;
         }
 
         const ocrTriggerBtn = document.getElementById('ocrScanTriggerBtn');
@@ -4869,13 +4931,18 @@
                 try {
                     if (ocrStatusEl) ocrStatusEl.textContent = 'Loading free OCR engine...';
                     const T = await loadTesseract();
-                    const mergedBatters = [];
-                    const mergedBowlers = [];
-                    const seenBatKeys = new Set();
-                    const seenBowlKeys = new Set();
+
                     const bowlTeam = isInn2 ? (m?.team1 || '') : (m?.team2 || '');
                     const targetBowlHostId = isInn2 ? 'inn2BowlersRows' : 'inn1BowlersRows';
                     const targetBatContId = isInn2 ? 'inn2BattersRows' : 'inn1BattersRows';
+
+                    // Seed duplicate guards with players ALREADY in the modal so multi-scan never duplicates
+                    const seenBatKeys = getExistingKeysInHost(targetHostId);
+                    const seenBowlKeys = getExistingKeysInHost(targetBowlHostId);
+                    const mergedBatters = [];
+                    const mergedBowlers = [];
+                    let skippedDupBat = 0;
+                    let skippedDupBowl = 0;
 
                     for (let i = 0; i < files.length; i++) {
                         if (ocrStatusEl) ocrStatusEl.textContent = `Scanning SS ${i + 1}/${files.length}...`;
@@ -4886,24 +4953,67 @@
                         canvas.width = canvas.height = 0; // Free RAM immediately
 
                         const { batters, bowlers } = parseScorecardFromOcrText(rawText);
+
+                        // Cross-guard: if a bowler name was already captured as a bowler, prevent batter bleed-over
+                        const bowlKeySetThisBatch = new Set([
+                            ...seenBowlKeys,
+                            ...mergedBowlers.map(x => normalizePlayerKey(x.name))
+                        ]);
+
                         batters.forEach(item => {
-                            const key = item.name.toLowerCase().replace(/[^a-z]/g, '');
-                            if (!key || seenBatKeys.has(key)) return;
+                            const key = normalizePlayerKey(item.name);
+                            if (!key) return;
+                            if (seenBatKeys.has(key) || bowlKeySetThisBatch.has(key)) {
+                                skippedDupBat++;
+                                return;
+                            }
                             seenBatKeys.add(key);
                             mergedBatters.push(item);
                         });
+
                         bowlers.forEach(item => {
-                            const key = item.name.toLowerCase().replace(/[^a-z]/g, '');
-                            if (!key || seenBowlKeys.has(key)) return;
+                            const key = normalizePlayerKey(item.name);
+                            if (!key) return;
+                            if (seenBowlKeys.has(key)) {
+                                skippedDupBowl++;
+                                return;
+                            }
                             seenBowlKeys.add(key);
                             mergedBowlers.push(item);
                         });
                     }
 
-                    if (mergedBatters.length > 0 || mergedBowlers.length > 0) {
+                    // Strict 11-batter lineup guard: if OCR accidentally spilled bowlers into batters, separate them
+                    const currentBatCount = document.getElementById(targetHostId)?.querySelectorAll('.crex-bat-row').length || 0;
+                    const maxNewBattersAllowed = Math.max(0, 11 - currentBatCount);
+                    let spilledToBowlers = 0;
+
+                    const finalBatters = [];
+                    mergedBatters.forEach(item => {
+                        if (finalBatters.length < maxNewBattersAllowed) {
+                            finalBatters.push(item);
+                        } else {
+                            // Likely a bowler row misread as batter (e.g. 4 0 23 2)
+                            const k = normalizePlayerKey(item.name);
+                            if (k && !seenBowlKeys.has(k)) {
+                                seenBowlKeys.add(k);
+                                mergedBowlers.push({
+                                    name: item.name,
+                                    o: item.r || 4,
+                                    m: item.b || 0,
+                                    r: item.fours || 0,
+                                    w: item.sixes || 0,
+                                    bowlType: findBowlerRecordedType(item.name) || 'pace'
+                                });
+                                spilledToBowlers++;
+                            }
+                        }
+                    });
+
+                    if (finalBatters.length > 0 || mergedBowlers.length > 0) {
                         const batHost = document.getElementById(targetHostId);
-                        if (batHost && mergedBatters.length > 0) {
-                            mergedBatters.forEach(item => {
+                        if (batHost && finalBatters.length > 0) {
+                            finalBatters.forEach(item => {
                                 const rowEl = createBatterRowEl(item, () => batTeam);
                                 batHost.appendChild(rowEl);
                                 attachReorderControls(rowEl, targetHostId);
@@ -4921,17 +5031,25 @@
                             });
                             renumberCrexOrder(targetBowlHostId);
                         }
-                        if (ocrStatusEl) ocrStatusEl.textContent = `Added ${mergedBatters.length} batters & ${mergedBowlers.length} bowlers (SS discarded). Verify values.`;
-                        showToast(`Scanned ${mergedBatters.length}B / ${mergedBowlers.length}W (no SS stored)`);
+                        const noteParts = [
+                            `+${finalBatters.length} batters`,
+                            `+${mergedBowlers.length} bowlers`
+                        ];
+                        if (spilledToBowlers > 0) noteParts.push(`${spilledToBowlers} routed to bowlers`);
+                        if (skippedDupBat + skippedDupBowl > 0) noteParts.push(`${skippedDupBat + skippedDupBowl} dups skipped`);
+                        if (ocrStatusEl) ocrStatusEl.textContent = `${noteParts.join(' • ')} (SS discarded). Verify values.`;
+                        showToast(`Added ${finalBatters.length}B & ${mergedBowlers.length}W (no duplicates)`);
                     } else {
-                        if (ocrStatusEl) ocrStatusEl.textContent = 'No scorecard lines detected — try clearer/cropped SS or add manually.';
-                        showToast('No scorecard rows detected');
+                        if (ocrStatusEl) ocrStatusEl.textContent = skippedDupBat + skippedDupBowl > 0
+                            ? 'All detected players already in list (no duplicates added).'
+                            : 'No scorecard lines detected — try clearer/cropped SS or add manually.';
+                        showToast(skippedDupBat + skippedDupBowl > 0 ? 'Duplicates skipped' : 'No scorecard rows detected');
                     }
                 } catch (err) {
                     const reason = err?.message || 'network/CSP block';
                     if (ocrStatusEl) ocrStatusEl.textContent = `OCR failed (${reason}) — manual entry ready.`;
                     showToast('OCR failed: ' + reason);
-                } finally {
+                }                } finally {
                     ocrMultiInput.value = '';
                     ocrTriggerBtn.disabled = false;
                 }
