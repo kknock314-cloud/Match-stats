@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitchstats-v91';
+const CACHE_NAME = 'pitchstats-v92';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

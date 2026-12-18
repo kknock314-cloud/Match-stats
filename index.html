@@ -4206,10 +4206,22 @@
             card.className = 'crex-player-card crex-bat-row';
             const initMode = normalizeBatterDismissalMode(data);
             const initMeta = getBatterModeMeta(initMode);
+            const initDismissedBy = String(data.dismissedBy || '').trim();
+            const initDismissalText = String(data.dismissalText || '').trim();
             card.dataset.dismissalMode = initMode;
             card.dataset.status = initMeta.status;
             card.dataset.runOut = initMeta.runOut ? '1' : '0';
             card.dataset.retiredHurt = initMeta.retiredHurt ? '1' : '0';
+            card.dataset.dismissedBy = initDismissedBy;
+            card.dataset.dismissalText = initDismissalText;
+
+            const autoOutLabel = initMode === 'not_out'
+                ? 'Not Out*'
+                : (initMode === 'run_out'
+                    ? (initDismissalText || 'Run Out')
+                    : (initMode === 'retired_hurt'
+                        ? 'Retired Hurt'
+                        : (initDismissedBy ? `b ${initDismissedBy}` : (initDismissalText || 'Out'))));
 
             card.innerHTML = `
                 <div class="crex-player-top">
@@ -4230,7 +4242,7 @@
                 </div>
                 <div class="crex-live-metric">
                     <span>SR: <strong class="c-bat-sr">-</strong></span>
-                    <span class="c-bat-mode-lbl" style="color:${initMeta.subColor};font-size:9.5px;font-weight:700;">${initMeta.sub}</span>
+                    <span class="c-bat-mode-lbl" style="color:${initMeta.subColor};font-size:9.5px;font-weight:700;">${autoOutLabel.replace(/</g, '&lt;')}</span>
                 </div>
             `;
 
@@ -4295,13 +4307,7 @@
                     <input type="number" min="0" class="c-bowl-r" placeholder="R" title="Runs conceded" value="${data.r ?? ''}">
                     <input type="number" min="0" max="10" class="c-bowl-w" placeholder="W" title="Wickets" value="${data.w ?? ''}">
                 </div>
-                <div class="crex-victims-bar" style="display:none;">
-                    <select class="crex-victim-sel c-victim-picker" title="Pick out batter from this innings batting lineup">
-                        <option value="">+ Out Batter (Batting Lineup)</option>
-                    </select>
-                    <button type="button" class="crex-add-row-btn c-add-victim-btn" style="padding:3px 8px;font-size:10px;">+ Add Out</button>
-                    <div class="c-victims-chips" style="display:flex;flex-wrap:wrap;gap:4px;"></div>
-                </div>
+
                 <div class="crex-live-metric">
                     <span>Econ: <strong class="c-bowl-econ">-</strong></span>
                     <span style="color:#64748b;font-size:9.5px;">Live calculated</span>
@@ -4309,91 +4315,7 @@
             `;
 
             const victims = [...initialVictims];
-            const pickerEl = card.querySelector('.c-victim-picker');
-            const chipsEl = card.querySelector('.c-victims-chips');
-
-            const getEligibleOutBatters = () => {
-                const batHost = document.getElementById(card.dataset.batContainerId || batContainerId);
-                if (!batHost) return [];
-
-                // Collect batters already assigned to ANY bowler in this innings (except this current bowler's own chips)
-                const assignedToOtherBowlers = new Set();
-                const bowlHost = batHost.closest('.crex-block')?.nextElementSibling?.querySelector('.crex-player-rows');
-                if (bowlHost) {
-                    bowlHost.querySelectorAll('.crex-bowl-row').forEach(otherBowl => {
-                        if (otherBowl === card) return;
-                        let otherVictims = [];
-                        try {
-                            otherVictims = JSON.parse(otherBowl.dataset.dismissals || '[]');
-                        } catch (e) {}
-                        if (Array.isArray(otherVictims)) {
-                            otherVictims.forEach(v => {
-                                const k = String(v || '').trim().toLowerCase();
-                                if (k) assignedToOtherBowlers.add(k);
-                            });
-                        }
-                    });
-                }
-
-                const eligible = [];
-                batHost.querySelectorAll('.crex-bat-row').forEach(bRow => {
-                    const nm = (bRow.querySelector('.c-bat-name')?.value || '').trim();
-                    if (!nm || nm === 'Batter') return;
-                    const dMode = bRow.dataset.dismissalMode || (bRow.dataset.status === 'not_out' ? 'not_out' : (bRow.dataset.runOut === '1' ? 'run_out' : 'out'));
-                    if (dMode !== 'out') return;
-                    if (assignedToOtherBowlers.has(nm.toLowerCase())) return;
-                    eligible.push(nm);
-                });
-                return eligible;
-            };
-
-            const syncPickerOptions = () => {
-                const eligible = getEligibleOutBatters();
-                const currentSel = pickerEl.value;
-                pickerEl.innerHTML = `<option value="">+ Out Batter (${eligible.length || 0} available)</option>` +
-                    eligible.map(nm => `<option value="${nm.replace(/"/g, '&quot;')}">${nm.replace(/</g, '&lt;')}</option>`).join('');
-                if (eligible.includes(currentSel)) pickerEl.value = currentSel;
-            };
-
-            const renderVictimChips = () => {
-                chipsEl.innerHTML = victims.map((vName, idx) => `
-                    <span class="crex-victim-chip">
-                        <span>Out: ${vName.replace(/</g, '&lt;')}</span>
-                        <button type="button" data-vidx="${idx}" title="Remove victim">&times;</button>
-                    </span>
-                `).join('');
-                chipsEl.querySelectorAll('button[data-vidx]').forEach(b => {
-                    b.addEventListener('click', () => {
-                        const i = Number(b.getAttribute('data-vidx'));
-                        victims.splice(i, 1);
-                        renderVictimChips();
-                    });
-                });
-                card.dataset.dismissals = JSON.stringify(victims);
-            };
-
-            pickerEl.addEventListener('focus', syncPickerOptions);
-            card.querySelector('.c-add-victim-btn').addEventListener('click', () => {
-                syncPickerOptions();
-                const chosen = pickerEl.value.trim();
-                if (!chosen) return showToast("Select a batter from the batting lineup first");
-                victims.push(chosen);
-                renderVictimChips();
-                pickerEl.value = '';
-            });
-            renderVictimChips();
-
-            const victimsBarEl = card.querySelector('.crex-victims-bar');
-            const wInputEl = card.querySelector('.c-bowl-w');
-            const syncVictimsVisibility = () => {
-                const wNum = parseInt((wInputEl?.value || '').trim(), 10) || 0;
-                const shouldShow = wNum > 0 || victims.length > 0;
-                if (victimsBarEl) victimsBarEl.style.display = shouldShow ? 'flex' : 'none';
-            };
-            if (wInputEl) {
-                wInputEl.addEventListener('input', syncVictimsVisibility);
-            }
-            syncVictimsVisibility();
+            card.dataset.dismissals = JSON.stringify(victims);
 
             const refreshEcon = () => {
                 const rVal = card.querySelector('.c-bowl-r').value;
@@ -4865,6 +4787,7 @@
                         if (info.status) pendingBatter.status = info.status;
                         if (info.runOut) pendingBatter.runOut = true;
                         if (info.dismissalMode === 'retired_hurt') pendingBatter.retiredHurt = true;
+                        if (info.dismissalText) pendingBatter.dismissalText = info.dismissalText;
                         if (info.bowler) {
                             pendingBatter.dismissedBy = info.bowler;
                             const bKey = normalizePlayerKey(info.bowler);
@@ -5185,10 +5108,14 @@
                 if (!name && rRaw === '' && bRaw === '' && f4Raw === '' && s6Raw === '') return;
                 const dMode = row.dataset.dismissalMode || (row.dataset.status === 'not_out' ? 'not_out' : (row.dataset.runOut === '1' ? 'run_out' : 'out'));
                 const meta = getBatterModeMeta(dMode);
+                const dBy = String(row.dataset.dismissedBy || '').trim();
+                const dTxt = String(row.dataset.dismissalText || '').trim();
                 const entry = {
                     name: name || 'Batter',
                     dismissalMode: dMode,
                     status: meta.status,
+                    ...(dBy ? { dismissedBy: dBy } : {}),
+                    ...(dTxt ? { dismissalText: dTxt } : {}),
                     ...(meta.runOut ? { runOut: true } : {}),
                     ...(meta.retiredHurt ? { retiredHurt: true } : {})
                 };
