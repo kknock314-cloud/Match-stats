@@ -5145,6 +5145,7 @@
                     let skippedDupBowl = 0;
 
                     let detectedTotalMeta = null;
+                    let lastExtraMeta = null;
                     const globalDismissalsByBowler = new Map();
 
                     const scanMode = document.getElementById('ocrScanMode')?.value || 'auto';
@@ -5166,6 +5167,7 @@
                         const bowlers = scanMode === 'bat' ? [] : rawParsed.bowlers;
                         const totalMeta = rawParsed.totalMeta;
                         if (totalMeta && !detectedTotalMeta) detectedTotalMeta = totalMeta;
+                        if (rawParsed.extraMeta) lastExtraMeta = rawParsed.extraMeta;
 
                         const bowlKeySetThisBatch = new Set([
                             ...seenBowlKeys,
@@ -5270,11 +5272,26 @@ const finalBatters = [];
                             const runsInp = document.getElementById(prefix + 'Runs');
                             const wktsInp = document.getElementById(prefix + 'Wkts');
                             const ovInp = document.getElementById(prefix + 'Overs');
+                            const parsedExtras = lastExtraMeta?.extrasRuns ?? 0;
                             const reconciled = reconcileInningsExtrasAndTotal(
                                 { ...(m[prefix] || {}), batters: finalBatters },
-                                0,
+                                parsedExtras,
                                 detectedTotalMeta.runs
                             );
+                            if (lastExtraMeta?.phaseRuns) {
+                                const pr = lastExtraMeta.phaseRuns;
+                                [['Ov6', pr.ov6], ['Ov10', pr.ov10], ['Ov15', pr.ov15], ['Ov20', pr.ov20]].forEach(([k, v]) => {
+                                    const inp = document.getElementById(prefix + k);
+                                    if (inp && !inp.value && v != null) inp.value = v;
+                                });
+                            }
+                            if (lastExtraMeta?.phaseWkts) {
+                                const pw = lastExtraMeta.phaseWkts;
+                                [['Ov6Wkt', pw.ov6Wkt], ['Ov10Wkt', pw.ov10Wkt], ['Ov15Wkt', pw.ov15Wkt], ['Ov20Wkt', pw.ov20Wkt]].forEach(([k, v]) => {
+                                    const inp = document.getElementById(prefix + k);
+                                    if (inp && !inp.value && v != null) inp.value = v;
+                                });
+                            }
                             if (runsInp && !runsInp.value && reconciled.runs) runsInp.value = reconciled.runs;
                             if (wktsInp && !wktsInp.value && detectedTotalMeta.wkts != null) wktsInp.value = detectedTotalMeta.wkts;
                             if (ovInp && !ovInp.value && detectedTotalMeta.overs) ovInp.value = detectedTotalMeta.overs;
