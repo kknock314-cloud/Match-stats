@@ -810,7 +810,7 @@ export async function decodeImageToCanvas(fileOrSource) {
     }
 
     // Cap extreme raw dimensions safely for mobile RAM without cropping any content
-    const maxRawDim = 2600;
+    const maxRawDim = 3200;
     const rawScale = Math.max(width, height) > maxRawDim ? (maxRawDim / Math.max(width, height)) : 1;
     const outW = Math.max(1, Math.round(width * rawScale));
     const outH = Math.max(1, Math.round(height * rawScale));
@@ -1164,10 +1164,10 @@ export function planOverlappingTiles(width, height, scale) {
  * Compute optimal upscaling factor for Tesseract accuracy while staying mobile-RAM safe.
  */
 export function computeOptimalScale(width, height) {
-    if (width < 520) return 2.8;
-    if (width < 750) return 2.3;
-    if (width < 1100) return 1.85;
-    return 1.5;
+    if (width < 520) return 3.0;
+    if (width < 750) return 2.5;
+    if (width < 1100) return 2.1;
+    return 1.75;
 }
 
 /**
@@ -1248,7 +1248,7 @@ export function renderPreprocessedTile(sourceCanvas, tile, metrics, visualLayout
     const scale = customScale || computeOptimalScale(srcW, sourceCanvas.height);
     const pad = 20;
 
-    const innerW = Math.min(3000, Math.max(1, Math.round(srcW * scale)));
+    const innerW = Math.min(3600, Math.max(1, Math.round(srcW * scale)));
     const actualScale = innerW / srcW;
     const innerH = Math.max(1, Math.round(cropH * actualScale));
 
@@ -2380,12 +2380,45 @@ export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLa
     if (headerlessSpec) activeTableSpecs.push(headerlessSpec);
     for (const eh of explicitHeaders) activeTableSpecs.push(eh.hdr);
 
+    // Extract Fall of Wickets phase counts (1-6, 7-10, 11-15, 16-20) and Powerplay runs from lines
+    const fowPhases = { ov6Wkt: 0, ov10Wkt: 0, ov15Wkt: 0, ov20Wkt: 0, total: 0, overs: [] };
+    let inFow = false;
+    let powerplayRuns = null;
+    for (const ln of lines) {
+        const txt = String(ln.text || '').trim();
+        if (/fall\s*of\s*wickets?/i.test(txt)) { inFow = true; continue; }
+        if (/powerplay|partnerships?|bowling|batting/i.test(txt) && !/fall\s*of/i.test(txt)) {
+            if (inFow) inFow = false;
+        }
+        if (/mandatory/i.test(txt)) {
+            const pm = txt.match(/(\d{1,3})\s*$/);
+            if (pm) powerplayRuns = parseInt(pm[1], 10);
+        }
+        if (inFow) {
+            const fm = txt.match(/(\d{1,3}\s*[-/]\s*\d{1,2})\s+(\d{1,2}\.\d)/);
+            if (fm) {
+                const [wS, bS] = fm[2].split('.');
+                const totalBalls = (parseInt(wS, 10) || 0) * 6 + (parseInt(bS, 10) || 0);
+                if (totalBalls > 0) {
+                    fowPhases.overs.push(fm[2]);
+                    fowPhases.total++;
+                    if (totalBalls <= 36) fowPhases.ov6Wkt++;
+                    else if (totalBalls <= 60) fowPhases.ov10Wkt++;
+                    else if (totalBalls <= 90) fowPhases.ov15Wkt++;
+                    else fowPhases.ov20Wkt++;
+                }
+            }
+        }
+    }
+
     return {
         tables,
         batters: validatedBatters,
         bowlers: validatedBowlers,
         inningsTotal,
         extras,
+        fowPhases,
+        powerplayRuns,
         unmatchedVisualRows,
         rawLines: lines.map(l => ({ text: l.text, bbox: l.bbox, confidence: l.avgConfidence })),
         activeTableSpecs
@@ -3023,6 +3056,8 @@ async function processSingleScreenshot(file, fileIdx, totalFiles, { worker, scan
             bowlers: parsed.bowlers,
             inningsTotal: parsed.inningsTotal,
             extras: parsed.extras,
+            fowPhases: parsed.fowPhases || null,
+            powerplayRuns: parsed.powerplayRuns ?? null,
             detectedVisualDataRows: visualDataRows.length,
             unprocessedRegions: stillUnprocessed,
             notOutBarsDetected: visualLayout.notOutBars.length,
@@ -3274,11 +3309,16 @@ export async function scanCricketScreenshots(files, options = {}) {
         // Stage 11: Map to PitchStats Pro Firestore schema
         const mapped = mapToPitchStatsRecords(mergedBatters, mergedBowlers, lookupBowlerTypeFn);
 
+        const mergedFowPhases = perImageResults.find(r => r.fowPhases && r.fowPhases.total > 0)?.fowPhases || null;
+        const mergedPowerplayRuns = perImageResults.find(r => r.powerplayRuns !== null && r.powerplayRuns !== undefined)?.powerplayRuns ?? null;
+
         return {
             batters: mapped.batters,
             bowlers: mapped.bowlers,
             rawBatters: mergedBatters,
             rawBowlers: mergedBowlers,
+            fowPhases: mergedFowPhases,
+            powerplayRuns: mergedPowerplayRuns,
             completenessReport,
             perImageResults
         };

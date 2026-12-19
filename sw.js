@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitchstats-v107-flat-offline-ocr';
+const CACHE_NAME = 'pitchstats-v109-flat-offline-ocr';
 const CORE_PRECACHE_ASSETS = [
   './',
   './index.html',
