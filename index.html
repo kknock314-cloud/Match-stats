@@ -3590,7 +3590,7 @@
             </div>
             <div class="crex-block" style="margin-top:0;margin-bottom:10px;">
                 <div class="crex-block-head">
-                    <span class="crex-block-title">➕ Create / Edit Player Profile</span>
+                    <span class="crex-block-title">➕ Create Player / Edit Profile (ID Locked)</span>
                 </div>
                 <div class="row-2" style="margin-top:0;">
                     <div class="form-group"><label>Player ID (Number)</label><input type="number" id="prIdInput" min="1" placeholder="Auto (e.g. 1001)"></div>
@@ -3883,7 +3883,7 @@
         let createSessionDiffTool = () => ({ refresh: () => {} });
         let parseFallOfWicketsPhases = null;
         try {
-            const sdMod = await import("./session-diff-calculator.js?v=113");
+            const sdMod = await import("./session-diff-calculator.js?v=115");
             if (typeof sdMod.createSessionDiffTool === "function") {
                 createSessionDiffTool = sdMod.createSessionDiffTool;
             }
@@ -3896,7 +3896,7 @@
         let cricketOcrApi = null;
         let cricketOcrLoadErr = '';
         try {
-            cricketOcrApi = await import("./cricket-ocr-bundle.js?v=113");
+            cricketOcrApi = await import("./cricket-ocr-bundle.js?v=115");
         } catch (ocrModErr) {
             cricketOcrLoadErr = ocrModErr?.message || String(ocrModErr);
             console.error("Advanced Cricket OCR module load error:", ocrModErr);
@@ -4533,7 +4533,7 @@
                                 <strong style="margin-left:6px;color:#f8fafc;">${String(p.name || '').replace(/</g, '&lt;')}</strong>
                                 <span class="pr-tag-mini">${roleBadge}</span>
                             </div>
-                            <button type="button" class="btn-edit" data-pr-edit="${p.id}">Edit</button>
+                            <button type="button" class="btn-edit" data-pr-edit="${p.id}">Edit Profile</button>
                         </div>
                     </div>`;
             }).join('');
@@ -4593,6 +4593,10 @@
                 let targetDocId = editingPlayerDocId;
                 const existingById = playerProfileById.get(pid);
                 if (existingById) {
+                    if (!editingPlayerDocId || editingPlayerDocId !== existingById.id) {
+                        showToast(`ID #${pid} is permanent and already assigned to ${existingById.name}`);
+                        return;
+                    }
                     targetDocId = existingById.id;
                     oldName = existingById.name || '';
                     const aliases = Array.from(new Set([...(existingById.aliases || []), oldName, newName].filter(Boolean)));
@@ -4603,6 +4607,9 @@
                         aliases,
                         updatedAt: serverTimestamp()
                     });
+                } else if (editingPlayerDocId) {
+                    showToast("Player ID cannot be changed once created");
+                    return;
                 } else {
                     const ref = await addDoc(collection(db, "players"), {
                         playerId: pid,

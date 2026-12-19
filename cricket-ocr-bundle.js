@@ -792,7 +792,31 @@ export async function decodeImageToCanvas(fileOrSource) {
         }
     }
 
-    // 3. Fallback: FileReader DataURL + Image (most reliable on Android Chrome / Realme WebView)
+    // 3. Fallback: ArrayBuffer -> Blob -> ObjectURL + Image (handles Android cloud/gallery URI quirks)
+    if (!source && (fileOrSource instanceof Blob || fileOrSource instanceof File)) {
+        try {
+            const buf = await fileOrSource.arrayBuffer();
+            const safeMime = (fileOrSource.type && fileOrSource.type.startsWith('image/')) ? fileOrSource.type : 'image/jpeg';
+            const freshBlob = new Blob([buf], { type: safeMime });
+            source = await new Promise((resolve, reject) => {
+                const objUrl = URL.createObjectURL(freshBlob);
+                const img = new Image();
+                img.onload = () => {
+                    URL.revokeObjectURL(objUrl);
+                    resolve(img);
+                };
+                img.onerror = () => {
+                    URL.revokeObjectURL(objUrl);
+                    reject(new Error('Blob decode failed'));
+                };
+                img.src = objUrl;
+            });
+        } catch (e) {
+            source = null;
+        }
+    }
+
+    // 4. Fallback: FileReader DataURL + Image
     if (!source && (fileOrSource instanceof Blob || fileOrSource instanceof File)) {
         source = await new Promise((resolve, reject) => {
             const reader = new FileReader();
@@ -802,7 +826,7 @@ export async function decodeImageToCanvas(fileOrSource) {
                 img.onerror = () => reject(new Error('Failed to decode screenshot image'));
                 img.src = reader.result;
             };
-            reader.onerror = () => reject(new Error('Failed to read screenshot file'));
+            reader.onerror = () => reject(new Error(`Failed to read screenshot file (${fileOrSource.name || 'image'}, ${fileOrSource.size || 0}B)`));
             reader.readAsDataURL(fileOrSource);
         });
     }
