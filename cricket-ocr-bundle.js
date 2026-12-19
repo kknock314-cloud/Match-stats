@@ -1676,15 +1676,20 @@ export function mapLineToTableColumns(line, tableSpec) {
     const slotWords = {};
     for (const col of tableSpec.cols) slotWords[col.key] = [];
 
-    for (const w of line.words) {
-        // Purely alphabetic words starting inside or near name zone stay in nameWords (prevents long-name clipping)
+    // Filter out trailing UI chevron / dropdown arrow noise words (e.g. 'v', 'V', 'vv', '>')
+    const filteredWords = (line.words || []).filter((w, idx, arr) => {
+        const t = String(w.text || '').trim();
+        if (/^[vV<>«»▾]$/.test(t) && w.xMid > tableSpec.nameMaxX) return false;
+        return true;
+    });
+
+    for (const w of filteredWords) {
         const isPureAlpha = /^[A-Za-z][A-Za-z.'-]*$/.test(w.text) && !/^[OoIl]$/.test(w.text);
         if (w.xMid < tableSpec.nameMaxX || (isPureAlpha && w.bbox.x0 < tableSpec.nameMaxX + 14)) {
             nameWords.push(w);
             continue;
         }
 
-        // Assign strictly to the Voronoi column containing w.xMid
         let matchedCol = null;
         for (const col of tableSpec.cols) {
             if (w.xMid >= col.xMin && w.xMid < col.xMax) {
@@ -1728,6 +1733,40 @@ export function mapLineToTableColumns(line, tableSpec) {
             values[col.key] = null;
             values[`raw_${col.key}`] = joined;
             fieldConfidence[col.key] = Math.round(Math.min(35, avgC));
+        }
+    }
+
+    // Fallback positional recovery for bowling rows when OCR drops/merges O/M/R/W column headers
+    if (tableSpec.type === 'bowl' && filledNumericSlots < 4) {
+        const numTokens = [];
+        for (const w of filteredWords) {
+            if (w.xMid < tableSpec.nameMaxX * 0.85) continue;
+            const t = String(w.text || '').trim();
+            if (/^\d+(?:\.\d+)?$/.test(t)) {
+                numTokens.push({ text: t, conf: w.confidence || 70 });
+            }
+        }
+        if (numTokens.length >= 4) {
+            const ovTok = parseCricketOvers(numTokens[0].text);
+            const mTok = parseOcrNumber(numTokens[1].text, { allowDecimal: false });
+            const rTok = parseOcrNumber(numTokens[2].text, { allowDecimal: false });
+            const wTok = parseOcrNumber(numTokens[3].text, { allowDecimal: false });
+            if (ovTok.valid && mTok.valid && rTok.valid && wTok.valid && wTok.value <= 10) {
+                values.o = ovTok.display;
+                values.raw_o = numTokens[0].text;
+                values.m = mTok.value;
+                values.r = rTok.value;
+                values.w = wTok.value;
+                if (numTokens[4]) {
+                    const erTok = parseOcrNumber(numTokens[4].text, { allowDecimal: true });
+                    if (erTok.valid) values.er = erTok.value;
+                }
+                fieldConfidence.o = Math.round(numTokens[0].conf);
+                fieldConfidence.m = Math.round(numTokens[1].conf);
+                fieldConfidence.r = Math.round(numTokens[2].conf);
+                fieldConfidence.w = Math.round(numTokens[3].conf);
+                filledNumericSlots = 4;
+            }
         }
     }
 
@@ -1957,10 +1996,11 @@ export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLa
         } else if (activeTable.type === 'bowl') {
             if (scanMode === 'bat') continue;
 
+            const cleanBowlName = nameCheck.name.replace(/\s+\d+(?:\.\d+)?$/, '').trim() || nameCheck.name;
             const rawRec = {
                 type: 'bowl',
                 tableId: currentTableMeta?.id || 'table_bowl',
-                name: nameCheck.name,
+                name: cleanBowlName,
                 rawName: mapped.rawName,
                 o: mapped.values.o,
                 rawOvers: mapped.values.raw_o ?? mapped.values.o,
