@@ -1,0 +1,26 @@
+{
+  "tesseract": {
+    "version": "5.1.1",
+    "local": {
+      "scriptPath": "./assets/tesseract/tesseract.min.js",
+      "workerPath": "./assets/tesseract/worker.min.js",
+      "corePath": "./assets/tesseract/core/",
+      "langPath": "./assets/tessdata/"
+    },
+    "cdnFallback": {
+      "scriptPath": "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js",
+      "workerPath": "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
+      "corePath": "https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.0/",
+      "langPath": "https://tessdata.projectnaptha.com/4.0.0_fast/"
+    }
+  },
+  "opencv": {
+    "optional": true,
+    "local": {
+      "scriptPath": "./assets/opencv/opencv.js"
+    },
+    "cdnFallback": {
+      "scriptPath": "https://cdn.jsdelivr.net/npm/opencv-js-wasm@4.10.0/opencv.js"
+    }
+  }
+}

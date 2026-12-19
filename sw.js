@@ -1,135 +1,73 @@
-const CACHE_NAME = 'pitchstats-v117-flat-offline-ocr';
-const CORE_PRECACHE_ASSETS = [
+const CACHE_NAME = 'cricbuzz-ocr-engine-v1';
+const APP_SHELL = [
   './',
+  './batting-parser.js',
+  './bowling-parser.js',
+  './colour-detector.js',
+  './column-detector.js',
+  './confidence-engine.js',
+  './cricket-rules.js',
+  './cv-backend.js',
+  './default-profiles.js',
+  './geometry.js',
+  './image-analyzer.js',
+  './image-preprocessor.js',
+  './image-utils.js',
   './index.html',
-  './ai-dashboard.js',
-  './ai-engine.js',
-  './pitch-intelligence.js',
-  './pitch-report-ui.js',
-  './session-diff-calculator.js',
-  './cricket-ocr-bundle.js',
-  './ocr-test-suite.html',
+  './index.js',
+  './indexeddb-manager.js',
+  './layout-detector.js',
+  './layout-profile-manager.js',
   './manifest.json',
-  './icon-192.png',
-  './icon-512.png'
-];
-
-// Flat root offline Tesseract WASM & English model files (cached individually if present)
-const OFFLINE_OCR_ASSETS = [
-  './tesseract.min.js',
-  './worker.min.js',
-  './tesseract-core.wasm.js',
-  './tesseract-core-simd.wasm.js',
-  './tesseract-core-lstm.wasm.js',
-  './tesseract-core-simd-lstm.wasm.js',
-  './eng.traineddata.gz'
+  './ocr-config.json',
+  './ocr-engine.js',
+  './ocr-tests.js',
+  './ocr-worker.js',
+  './offline-assets.json',
+  './row-detector.js',
+  './run-tests.mjs',
+  './scorecard-validator.js',
+  './section-parsers.js',
+  './spatial-mapper.js',
+  './test-fixtures.js',
+  './text-normalizer.js',
+  './validation-tests.js'
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(async (cache) => {
-        await Promise.all(
-          CORE_PRECACHE_ASSETS.map((asset) =>
-            cache.add(asset).catch(() => {})
-          )
-        );
-        await Promise.all(
-          OFFLINE_OCR_ASSETS.map(async (asset) => {
-            try {
-              const resp = await fetch(asset, { cache: 'no-store' });
-              const cType = (resp.headers.get('content-type') || '').toLowerCase();
-              if (resp.ok && !cType.includes('text/html')) {
-                await cache.put(asset, resp);
-              }
-            } catch (e) {}
-          })
-        );
-      })
-      .then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_NAME) {
-            return caches.delete(key);
-          }
-        })
-      ))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', (event) => {
-  if (
-    event.request.method !== 'GET' ||
-    !event.request.url.startsWith(self.location.origin)
-  ) {
-    return;
-  }
+  const url = event.request.url;
+  const isCacheable =
+    url.startsWith(self.location.origin) ||
+    url.includes('tesseract') ||
+    url.includes('tessdata') ||
+    url.includes('opencv');
 
-  const url = new URL(event.request.url);
-  const path = url.pathname;
+  if (!isCacheable || event.request.method !== 'GET') return;
 
-  // Cache-first for flat offline OCR binaries (tesseract/worker/wasm/traineddata)
-  const isOcrBinary =
-    path.endsWith('tesseract.min.js') ||
-    path.endsWith('worker.min.js') ||
-    path.includes('tesseract-core') ||
-    path.endsWith('.traineddata.gz') ||
-    path.endsWith('.wasm');
-
-  if (isOcrBinary) {
-    event.respondWith(
-      caches.match(event.request).then((cached) => {
-        if (cached) return cached;
-        return fetch(event.request).then((response) => {
-          const cType = (response.headers.get('content-type') || '').toLowerCase();
-          if (response && response.status === 200 && !cType.includes('text/html')) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          }
-          return response;
-        });
-      })
-    );
-    return;
-  }
-
-  // Network-first with offline cache fallback for HTML & JS modules
-  const isCode = path.endsWith('.html') || path.endsWith('.js') || path === '/';
-  if (isCode) {
-    event.respondWith(
-      fetch(event.request)
-        .then((response) => {
-          if (response && response.status === 200) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          }
-          return response;
-        })
-        .catch(() => caches.match(event.request))
-    );
-    return;
-  }
-
-  // Stale-while-revalidate for icons and manifest
   event.respondWith(
     caches.match(event.request).then((cached) => {
-      const fetchPromise = fetch(event.request)
-        .then((response) => {
-          if (response && response.status === 200) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached || fetchPromise;
+      if (cached) return cached;
+      return fetch(event.request).then((networkRes) => {
+        if (networkRes && (networkRes.ok || networkRes.type === 'opaque')) {
+          const clone = networkRes.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return networkRes;
+      });
     })
   );
 });

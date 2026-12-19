@@ -1,23 +1,10 @@
 {
-  "name": "PitchStats Pro",
-  "short_name": "PitchStats",
-  "description": "Cricket Match Stats & Averages",
+  "name": "Cricbuzz OCR Engine Lab",
+  "short_name": "CricbuzzOCR",
+  "description": "Offline-first Computer Vision & OCR extraction engine for Cricbuzz scorecard screenshots",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#050608",
-  "theme_color": "#050608",
-  "icons": [
-    {
-      "src": "icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
-  ]
+  "background_color": "#0b0d12",
+  "theme_color": "#d4af37",
+  "icons": []
 }

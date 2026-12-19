@@ -1,0 +1,31 @@
+{
+  "name": "cricbuzz-ocr-engine",
+  "version": "1.0.0",
+  "description": "Production-grade, offline-first Computer Vision & OCR extraction engine for Cricbuzz scorecard screenshots",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./core": "./ocr-engine.js",
+    "./cricket": "./scorecard-validator.js",
+    "./profiles": "./layout-profile-manager.js"
+  },
+  "scripts": {
+    "test": "node run-tests.mjs",
+    "fetch-offline-assets": "node fetch-offline-assets.mjs"
+  },
+  "keywords": [
+    "cricket",
+    "cricbuzz",
+    "ocr",
+    "computer-vision",
+    "tesseract.js",
+    "opencv.js",
+    "pwa",
+    "offline"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

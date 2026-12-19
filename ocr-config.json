@@ -1,0 +1,66 @@
+{
+  "engineVersion": "1.0.0",
+  "offlineMode": "cache-first",
+  "cvBackend": "auto",
+  "useWebWorker": true,
+  "mobileMemoryBudgetMB": 64,
+  "maxProcessingWidth": 1440,
+  "minProcessingWidth": 720,
+  "numericCropUpscale": 2.5,
+  "textCropUpscale": 2.0,
+  "rightChevronCutoffX": 0.942,
+  "chromeTopMaxY": 0.145,
+  "overlayDetection": {
+    "enabled": true,
+    "moveToTopRegion": { "x": 0.34, "y": 0.145, "width": 0.32, "height": 0.06 }
+  },
+  "tolerances": {
+    "rowMergeRatio": 0.48,
+    "columnOverlapMinRatio": 0.25,
+    "columnEdgePadding": 0.018,
+    "strikeRateTolerance": 0.65,
+    "economyTolerance": 0.16,
+    "edgeClipMarginY": 0.012
+  },
+  "confidenceThresholds": {
+    "high": 82,
+    "medium": 62,
+    "uncertain": 60,
+    "numericMin": 68,
+    "nameMin": 62
+  },
+  "tesseract": {
+    "language": "eng",
+    "oem": 1,
+    "regions": {
+      "playerName": {
+        "psm": 7,
+        "whitelist": "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz .'-()"
+      },
+      "dismissal": {
+        "psm": 7,
+        "whitelist": "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz .'-()/&"
+      },
+      "numericInt": {
+        "psm": 7,
+        "whitelist": "0123456789"
+      },
+      "numericFloat": {
+        "psm": 7,
+        "whitelist": "0123456789."
+      },
+      "numericOverScore": {
+        "psm": 7,
+        "whitelist": "0123456789.-() "
+      },
+      "header": {
+        "psm": 7,
+        "whitelist": "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -()"
+      },
+      "freeLine": {
+        "psm": 6,
+        "whitelist": ""
+      }
+    }
+  }
+}
