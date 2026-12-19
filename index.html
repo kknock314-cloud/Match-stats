@@ -3594,7 +3594,7 @@
                 </div>
                 <div class="row-2" style="margin-top:0;">
                     <div class="form-group"><label>Player ID (Number)</label><input type="number" id="prIdInput" min="1" placeholder="Auto (e.g. 1001)"></div>
-                    <div class="form-group"><label>Role / Bowl Type</label><select id="prBowlTypeInput"><option value="pace">Faster / Pace</option><option value="spin">Spinner</option></select></div>
+                    <div class="form-group"><label>Role / Bowl Type</label><select id="prBowlTypeInput"><option value="pace">Faster / Pace</option><option value="spin">Spinner</option><option value="batter">Batter</option><option value="spin_ar">Spin All-Rounder</option><option value="fast_ar">Fast All-Rounder</option></select></div>
                 </div>
                 <div class="form-group full-width" style="margin-top:8px;">
                     <label>Canonical Player Name</label>
@@ -3883,7 +3883,7 @@
         let createSessionDiffTool = () => ({ refresh: () => {} });
         let parseFallOfWicketsPhases = null;
         try {
-            const sdMod = await import("./session-diff-calculator.js?v=112");
+            const sdMod = await import("./session-diff-calculator.js?v=113");
             if (typeof sdMod.createSessionDiffTool === "function") {
                 createSessionDiffTool = sdMod.createSessionDiffTool;
             }
@@ -3896,7 +3896,7 @@
         let cricketOcrApi = null;
         let cricketOcrLoadErr = '';
         try {
-            cricketOcrApi = await import("./cricket-ocr-bundle.js?v=112");
+            cricketOcrApi = await import("./cricket-ocr-bundle.js?v=113");
         } catch (ocrModErr) {
             cricketOcrLoadErr = ocrModErr?.message || String(ocrModErr);
             console.error("Advanced Cricket OCR module load error:", ocrModErr);
@@ -4404,7 +4404,7 @@
                                 ...bw,
                                 playerId: Number(prof.playerId),
                                 name: prof.name,
-                                bowlType: prof.bowlType || bw.bowlType || 'pace'
+                                role: normalizePlayerRole(prof.role || prof.bowlType), bowlType: roleToBowlTypeForMatch(prof.role || prof.bowlType)
                             };
                         });
                     }
@@ -4493,7 +4493,7 @@
                             next.bowlers = inn.bowlers.map(bw => {
                                 const bk = normPlayerLookupKey(bw.name);
                                 if (Number(bw.playerId) === playerIdNum || (oldKey && bk === oldKey) || (newKey && bk === newKey)) {
-                                    return { ...bw, playerId: playerIdNum, name: newName, bowlType: newBowlType || bw.bowlType || 'pace' };
+                                    return { ...bw, playerId: playerIdNum, name: newName, role: normalizePlayerRole(newBowlType), bowlType: roleToBowlTypeForMatch(newBowlType) };
                                 }
                                 return bw;
                             });
@@ -4524,7 +4524,7 @@
             }
 
             mount.innerHTML = list.map(p => {
-                const roleBadge = p.bowlType === 'spin' ? 'Spinner' : 'Faster';
+                const roleBadge = getPlayerRoleLabel(p.role || p.bowlType);
                 return `
                     <div class="pr-ground-card">
                         <div class="pr-ground-head">
@@ -4546,7 +4546,7 @@
                     editingPlayerDocId = prof.id;
                     document.getElementById('prIdInput').value = prof.playerId;
                     document.getElementById('prNameInput').value = prof.name || '';
-                    document.getElementById('prBowlTypeInput').value = prof.bowlType === 'spin' ? 'spin' : 'pace';
+                    document.getElementById('prBowlTypeInput').value = normalizePlayerRole(prof.role || prof.bowlType);
                     document.getElementById('prIdInput').disabled = true;
                 });
             });
@@ -4580,7 +4580,8 @@
             if (!isAdmin) return showToast("Please login first!");
             const pid = parseInt(document.getElementById('prIdInput').value, 10);
             const newName = document.getElementById('prNameInput').value.trim();
-            const newBowlType = document.getElementById('prBowlTypeInput').value === 'spin' ? 'spin' : 'pace';
+            const newRole = normalizePlayerRole(document.getElementById('prBowlTypeInput').value);
+            const newBowlType = roleToBowlTypeForMatch(newRole);
             if (!Number.isFinite(pid) || pid <= 0) return showToast("Enter a valid numeric Player ID");
             if (!newName) return showToast("Enter player name");
 
@@ -4597,6 +4598,7 @@
                     const aliases = Array.from(new Set([...(existingById.aliases || []), oldName, newName].filter(Boolean)));
                     await updateDoc(doc(db, "players", targetDocId), {
                         name: newName,
+                        role: newRole,
                         bowlType: newBowlType,
                         aliases,
                         updatedAt: serverTimestamp()
@@ -4611,7 +4613,7 @@
                     });
                     targetDocId = ref.id;
                 }
-                const updatedCount = await propagatePlayerProfileEverywhere(targetDocId, pid, newName, newBowlType, oldName);
+                const updatedCount = await propagatePlayerProfileEverywhere(targetDocId, pid, newName, newRole, oldName);
                 showToast(`ID #${pid} synced across ${updatedCount} match(es)`);
                 editingPlayerDocId = null;
                 document.getElementById('prIdInput').disabled = false;
@@ -4671,6 +4673,29 @@
                 }
             }
             return null;
+        }
+
+        function normalizePlayerRole(roleVal) {
+            const v = String(roleVal || '').trim().toLowerCase();
+            if (v === 'spin' || v === 'spinner') return 'spin';
+            if (v === 'batter' || v === 'bat') return 'batter';
+            if (v === 'spin_ar' || v === 'spin all-rounder' || v === 'spin all rounder') return 'spin_ar';
+            if (v === 'fast_ar' || v === 'fast all-rounder' || v === 'fast all rounder' || v === 'pace_ar') return 'fast_ar';
+            return 'pace';
+        }
+
+        function getPlayerRoleLabel(roleVal) {
+            const r = normalizePlayerRole(roleVal);
+            if (r === 'spin') return 'Spinner';
+            if (r === 'batter') return 'Batter';
+            if (r === 'spin_ar') return 'Spin All-Rounder';
+            if (r === 'fast_ar') return 'Fast All-Rounder';
+            return 'Faster';
+        }
+
+        function roleToBowlTypeForMatch(roleVal) {
+            const r = normalizePlayerRole(roleVal);
+            return (r === 'spin' || r === 'spin_ar') ? 'spin' : 'pace';
         }
 
         function attachYtSearchSuggest(inputEl, listEl, getTeamNameFn, roleKind, onSelectCallback = null) {
