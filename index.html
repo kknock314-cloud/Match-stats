@@ -3883,7 +3883,7 @@
         let createSessionDiffTool = () => ({ refresh: () => {} });
         let parseFallOfWicketsPhases = null;
         try {
-            const sdMod = await import("./session-diff-calculator.js?v=111");
+            const sdMod = await import("./session-diff-calculator.js?v=112");
             if (typeof sdMod.createSessionDiffTool === "function") {
                 createSessionDiffTool = sdMod.createSessionDiffTool;
             }
@@ -3896,7 +3896,7 @@
         let cricketOcrApi = null;
         let cricketOcrLoadErr = '';
         try {
-            cricketOcrApi = await import("./cricket-ocr-bundle.js?v=111");
+            cricketOcrApi = await import("./cricket-ocr-bundle.js?v=112");
         } catch (ocrModErr) {
             cricketOcrLoadErr = ocrModErr?.message || String(ocrModErr);
             console.error("Advanced Cricket OCR module load error:", ocrModErr);
@@ -4873,7 +4873,7 @@
                     <span>Econ: <strong class="c-bowl-econ">-</strong>${data._ocrMeta ? ` <span class="ocr-conf-pill ocr-conf-${data._ocrMeta.confidenceTier || 'medium'}" title="OCR Confidence: ${data._ocrMeta.confidenceScore ?? '-'}% (${data._ocrMeta.recoveredInPass || 'pass1'})">${(data._ocrMeta.confidenceTier || 'med').toUpperCase()} ${data._ocrMeta.confidenceScore ?? ''}%</span>` : ''}</span>
                     <span style="color:#64748b;font-size:9.5px;">Live calculated</span>
                 </div>
-                ${(data._ocrMeta && Array.isArray(data._ocrMeta.warnings) && data._ocrMeta.warnings.length > 0) ? `<div class="ocr-row-warn-bar">⚠️ ${data._ocrMeta.warnings.map(w => String(w).replace(/</g, '&lt;')).join(' • ')}</div>` : ''}
+                ${(() => { const ws = (data._ocrMeta?.warnings || []).filter(w => !/missing batting field/i.test(String(w))); return ws.length ? `<div class="ocr-row-warn-bar">⚠️ ${ws.map(w => String(w).replace(/</g, '&lt;')).join(' • ')}</div>` : ''; })()}
             `;
 
             const victims = [...initialVictims];
@@ -5281,7 +5281,14 @@
                     const bowlHost = document.getElementById(targetBowlHostId);
                     if (bowlHost && result.bowlers.length > 0) {
                         result.bowlers.forEach(item => {
-                            const rowEl = createBowlerRowEl(item, () => bowlTeam, targetBatHostId);
+                            const cleanItem = {
+                                ...item,
+                                _ocrMeta: item._ocrMeta ? {
+                                    ...item._ocrMeta,
+                                    warnings: (item._ocrMeta.warnings || []).filter(w => !/missing batting field/i.test(String(w)))
+                                } : undefined
+                            };
+                            const rowEl = createBowlerRowEl(cleanItem, () => bowlTeam, targetBatHostId);
                             bowlHost.appendChild(rowEl);
                             attachReorderControls(rowEl, targetBowlHostId);
                         });
