@@ -3512,7 +3512,11 @@
                         <span class="crex-block-title">🏏 1st Inn Batters</span>
                     </div>
                     <div class="crex-player-rows" id="inn1BattersRows"></div>
-                    <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;">
+                        <label style="display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#fde68a;">
+                            <span>Extras:</span>
+                            <input type="number" id="inn1ExtrasInput" min="0" placeholder="0" style="width:64px;padding:4px 7px;font-size:12px;text-align:center;border-radius:7px;">
+                        </label>
                         <button type="button" class="crex-add-row-btn" data-crex-add="inn1-bat">+ Add Batter</button>
                     </div>
                 </div>
@@ -3538,7 +3542,11 @@
                         <span class="crex-block-title">🏏 2nd Inn Batters</span>
                     </div>
                     <div class="crex-player-rows" id="inn2BattersRows"></div>
-                    <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;">
+                        <label style="display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#fde68a;">
+                            <span>Extras:</span>
+                            <input type="number" id="inn2ExtrasInput" min="0" placeholder="0" style="width:64px;padding:4px 7px;font-size:12px;text-align:center;border-radius:7px;">
+                        </label>
                         <button type="button" class="crex-add-row-btn" data-crex-add="inn2-bat">+ Add Batter</button>
                     </div>
                 </div>
@@ -3831,7 +3839,7 @@
         let cricketOcrApi = null;
         let cricketOcrLoadErr = '';
         try {
-            cricketOcrApi = await import("./cricket-ocr-bundle.js?v=104");
+            cricketOcrApi = await import("./cricket-ocr-bundle.js?v=105");
         } catch (ocrModErr) {
             cricketOcrLoadErr = ocrModErr?.message || String(ocrModErr);
             console.error("Advanced Cricket OCR module load error:", ocrModErr);
@@ -4845,6 +4853,8 @@
                 const bowlHost = document.getElementById(isInn2 ? 'inn2BowlersRows' : 'inn1BowlersRows');
                 if (batHost) batHost.innerHTML = '';
                 if (bowlHost) bowlHost.innerHTML = '';
+                const exClearEl = document.getElementById(isInn2 ? 'inn2ExtrasInput' : 'inn1ExtrasInput');
+                if (exClearEl) exClearEl.value = '';
                 if (ocrReportMount) { ocrReportMount.style.display = 'none'; ocrReportMount.innerHTML = ''; }
                 if (ocrStatusEl) ocrStatusEl.textContent = `Cleared ${isInn2 ? '2nd' : '1st'} innings rows — ready for fresh scan.`;
                 showToast('Innings rows cleared');
@@ -4908,6 +4918,10 @@
                     }
 
                     renderOcrCompletenessReport(result);
+                    if (result.completenessReport?.extras && Number.isFinite(result.completenessReport.extras.total)) {
+                        const exInp = document.getElementById(isInn2 ? 'inn2ExtrasInput' : 'inn1ExtrasInput');
+                        if (exInp) exInp.value = result.completenessReport.extras.total;
+                    }
 
                     const rep = result.completenessReport;
                     if (result.batters.length > 0 || result.bowlers.length > 0) {
@@ -5178,6 +5192,10 @@
             document.getElementById('pscBowl2Team').textContent = t1;
 
             hydrateCrexContainers(m);
+            const e1El = document.getElementById('inn1ExtrasInput');
+            const e2El = document.getElementById('inn2ExtrasInput');
+            if (e1El) e1El.value = (m.inn1?.extras !== undefined && m.inn1?.extras !== null) ? m.inn1.extras : '';
+            if (e2El) e2El.value = (m.inn2?.extras !== undefined && m.inn2?.extras !== null) ? m.inn2.extras : '';
             if (ocrReportMount) { ocrReportMount.style.display = 'none'; ocrReportMount.innerHTML = ''; }
             if (ocrStatusEl) ocrStatusEl.textContent = 'Advanced Cricket OCR • Full-image coordinate parser • Memory only';
             refreshOfflineOcrBadge();
@@ -5335,7 +5353,13 @@
             const activeInnKey = isInn1Active ? 'inn1' : 'inn2';
             const activeInnObj = isInn1Active ? nextInn1 : nextInn2;
 
-            const calcRuns = activeBat.reduce((s, p) => s + (Number(p.r) || 0), 0);
+            const extras1Val = Math.max(0, parseInt(document.getElementById('inn1ExtrasInput')?.value, 10) || 0);
+            const extras2Val = Math.max(0, parseInt(document.getElementById('inn2ExtrasInput')?.value, 10) || 0);
+            nextInn1.extras = extras1Val;
+            nextInn2.extras = extras2Val;
+
+            const activeExtras = isInn1Active ? extras1Val : extras2Val;
+            const calcRuns = activeBat.reduce((s, p) => s + (Number(p.r) || 0), 0) + activeExtras;
             const calcWkts = activeBat.filter(p => p.status !== 'not_out' && p.status !== 'retired_hurt').length;
             const calcOvers = sumOversCricket(activeBowl);
 

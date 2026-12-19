@@ -1017,7 +1017,7 @@ export function detectVisualTableStructure(sourceCanvas, metrics) {
                 sum += 0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2];
             }
             const avg = sum / Math.max(1, Math.ceil((xEnd - xStart) / 2));
-            if (avg < 98) darkRows.push(y);
+            if (avg < 138) darkRows.push(y);
         }
         if (darkRows.length > 0) {
             let s = darkRows[0], p = darkRows[0];
