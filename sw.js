@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitchstats-v105-flat-offline-ocr';
+const CACHE_NAME = 'pitchstats-v107-flat-offline-ocr';
 const CORE_PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const CORE_PRECACHE_ASSETS = [
   './ai-engine.js',
   './pitch-intelligence.js',
   './pitch-report-ui.js',
+  './session-diff-calculator.js',
   './cricket-ocr-bundle.js',
   './ocr-test-suite.html',
   './manifest.json',

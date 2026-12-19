@@ -3291,6 +3291,7 @@
                 <button type="button" class="stats-tab-btn" data-stat-tab="deep">📊 Edge</button>
                 <button type="button" class="stats-tab-btn" data-stat-tab="ai">🧠 AI</button>
                 <button type="button" class="stats-tab-btn" data-stat-tab="pitch">📋 Pitch Lab</button>
+                <button type="button" class="stats-tab-btn" data-stat-tab="sessdiff">📏 Sessions</button>
             </div>
         </div>
 
@@ -3441,6 +3442,9 @@
 
         <!-- TAB 4: Pitch Report Reader, Self-Learning & Ground Characteristics Lab -->
         <div class="tab-pane" id="tabPanePitch"></div>
+
+        <!-- TAB 5: Session-wise Run Difference Calculator -->
+        <div class="tab-pane" id="tabPaneSessDiff"></div>
 
         <section class="history-section">
             <h2>SAVED SCORECARDS <span id="liveStatus" class="live-dot">Live</span></h2>
@@ -3836,6 +3840,19 @@
         } catch (prModErr) {
             console.warn("Pitch Report UI module fallback:", prModErr);
         }
+        let createSessionDiffTool = () => ({ refresh: () => {} });
+        let parseFallOfWicketsPhases = null;
+        try {
+            const sdMod = await import("./session-diff-calculator.js?v=107");
+            if (typeof sdMod.createSessionDiffTool === "function") {
+                createSessionDiffTool = sdMod.createSessionDiffTool;
+            }
+            if (typeof sdMod.parseFallOfWicketsPhases === "function") {
+                parseFallOfWicketsPhases = sdMod.parseFallOfWicketsPhases;
+            }
+        } catch (sdErr) {
+            console.warn("Session Diff module fallback:", sdErr);
+        }
         let cricketOcrApi = null;
         let cricketOcrLoadErr = '';
         try {
@@ -3880,6 +3897,7 @@
         let recentFormLimit = 'all';
         let visibleMatchLimit = 25;
         const aiDashboard = createAIDashboard(document.getElementById('tabPaneAI'));
+        createSessionDiffTool(document.getElementById('tabPaneSessDiff'));
         const pitchReportTool = createPitchReportTool({
             containerEl: document.getElementById('tabPanePitch'),
             db,
@@ -4922,6 +4940,19 @@
                         const exInp = document.getElementById(isInn2 ? 'inn2ExtrasInput' : 'inn1ExtrasInput');
                         if (exInp) exInp.value = result.completenessReport.extras.total;
                     }
+                    if (parseFallOfWicketsPhases && Array.isArray(result.perImageResults)) {
+                        const fullRaw = result.perImageResults.map(r => r.rawOcrDebug || '').join('\n');
+                        const fowPhases = parseFallOfWicketsPhases(fullRaw);
+                        if (fowPhases.total > 0) {
+                            const prefix = isInn2 ? 'inn2' : 'inn1';
+                            const setW = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+                            setW(`${prefix}Ov6Wkt`, fowPhases.ov6Wkt);
+                            setW(`${prefix}Ov10Wkt`, fowPhases.ov10Wkt);
+                            setW(`${prefix}Ov15Wkt`, fowPhases.ov15Wkt);
+                            setW(`${prefix}Ov20Wkt`, fowPhases.ov20Wkt);
+                            showToast(`FoW Phases: ${fowPhases.ov6Wkt} / ${fowPhases.ov10Wkt} / ${fowPhases.ov15Wkt} / ${fowPhases.ov20Wkt} wkts`);
+                        }
+                    }
 
                     const rep = result.completenessReport;
                     if (result.batters.length > 0 || result.bowlers.length > 0) {
@@ -5693,6 +5724,7 @@
                 document.getElementById('tabPaneDeep').classList.toggle('active', target === 'deep');
                 document.getElementById('tabPaneAI').classList.toggle('active', target === 'ai');
                 document.getElementById('tabPanePitch').classList.toggle('active', target === 'pitch');
+                document.getElementById('tabPaneSessDiff')?.classList.toggle('active', target === 'sessdiff');
                 if (target === 'ai' || target === 'pitch') {
                     applyFiltersAndRender();
                 }
