@@ -2411,12 +2411,20 @@ export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLa
         }
     }
 
+    const joinedRaw = lines.map(l => l.text).join('\n');
+    const extrasFallback = extras || (() => {
+        const et = parseExtrasTotalFromText(joinedRaw);
+        return et !== null ? { total: et, raw: `Extras ${et}` } : null;
+    })();
+    const sessionPass = parseSessionPassTable(joinedRaw, inningsTotal?.runs, inningsTotal?.overs);
+
     return {
         tables,
         batters: validatedBatters,
         bowlers: validatedBowlers,
         inningsTotal,
-        extras,
+        extras: extrasFallback,
+        sessionPass,
         fowPhases,
         powerplayRuns,
         unmatchedVisualRows,
@@ -3058,6 +3066,7 @@ async function processSingleScreenshot(file, fileIdx, totalFiles, { worker, scan
             extras: parsed.extras,
             fowPhases: parsed.fowPhases || null,
             powerplayRuns: parsed.powerplayRuns ?? null,
+            sessionPass: parsed.sessionPass || null,
             detectedVisualDataRows: visualDataRows.length,
             unprocessedRegions: stillUnprocessed,
             notOutBarsDetected: visualLayout.notOutBars.length,
@@ -3311,6 +3320,7 @@ export async function scanCricketScreenshots(files, options = {}) {
 
         const mergedFowPhases = perImageResults.find(r => r.fowPhases && r.fowPhases.total > 0)?.fowPhases || null;
         const mergedPowerplayRuns = perImageResults.find(r => r.powerplayRuns !== null && r.powerplayRuns !== undefined)?.powerplayRuns ?? null;
+        const mergedSessionPass = perImageResults.find(r => r.sessionPass && (Object.keys(r.sessionPass.raw?.inn1 || {}).length || Object.keys(r.sessionPass.raw?.inn2 || {}).length))?.sessionPass || null;
 
         return {
             batters: mapped.batters,
@@ -3319,10 +3329,61 @@ export async function scanCricketScreenshots(files, options = {}) {
             rawBowlers: mergedBowlers,
             fowPhases: mergedFowPhases,
             powerplayRuns: mergedPowerplayRuns,
+            sessionPass: mergedSessionPass,
             completenessReport,
             perImageResults
         };
     } finally {
         activeScanLock = false;
     }
+}
+
+
+export function parseSessionPassTable(rawText, finalRuns = null, finalOvers = null) {
+    const text = String(rawText || '');
+    const out = { inn1: {}, inn2: {} };
+    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    let curInn = null;
+
+    for (const ln of lines) {
+        if (/(?:1st\s*inn|inn\s*1|gg\s*-\s*1st)/i.test(ln)) { curInn = 'inn1'; continue; }
+        if (/(?:2nd\s*inn|inn\s*2|dc\s*-\s*2nd)/i.test(ln)) { curInn = 'inn2'; continue; }
+        if (!curInn) continue;
+
+        const m = ln.match(/\b(6|10|15|20)\s*overs?\b.*?(\d{1,3})\s*$/i);
+        if (m) {
+            const ov = parseInt(m[1], 10);
+            const passVal = parseInt(m[2], 10);
+            if (ov === 6) out[curInn].pass6 = passVal;
+            else if (ov === 10) out[curInn].pass10 = passVal;
+            else if (ov === 15) out[curInn].pass15 = passVal;
+            else if (ov === 20) out[curInn].pass20 = passVal;
+        }
+    }
+
+    const computeSessions = (pObj, totRuns, totOv) => {
+        const r = Number(totRuns);
+        if (!Number.isFinite(r) || r <= 0) return null;
+        const p6 = Number.isFinite(pObj.pass6) ? pObj.pass6 : null;
+        const p10 = Number.isFinite(pObj.pass10) ? pObj.pass10 : null;
+        const p15 = Number.isFinite(pObj.pass15) ? pObj.pass15 : null;
+        if (p6 === null || p10 === null || p15 === null) return null;
+        const ov6 = p6;
+        const ov10 = p10 - p6;
+        const ov15 = p15 - p10;
+        const ov20 = r - p15;
+        if (ov10 < 0 || ov15 < 0 || ov20 < 0) return null;
+        return { ov6, ov10, ov15, ov20, pass6: p6, pass10: p10, pass15: p15, finalRuns: r, overs: totOv };
+    };
+
+    return {
+        raw: out,
+        computeSessions
+    };
+}
+
+export function parseExtrasTotalFromText(rawText) {
+    const text = String(rawText || '');
+    const m = text.match(/\bextras?[:\s-]*(\d{1,3})\b/i);
+    return m ? parseInt(m[1], 10) : null;
 }
