@@ -3829,9 +3829,11 @@
             console.warn("Pitch Report UI module fallback:", prModErr);
         }
         let cricketOcrApi = null;
+        let cricketOcrLoadErr = '';
         try {
-            cricketOcrApi = await import("./ocr/cricket-ocr-engine.js");
+            cricketOcrApi = await import("./cricket-ocr-bundle.js");
         } catch (ocrModErr) {
+            cricketOcrLoadErr = ocrModErr?.message || String(ocrModErr);
             console.error("Advanced Cricket OCR module load error:", ocrModErr);
         }
 
@@ -4748,7 +4750,8 @@
             if (!ocrOfflineBadge) return;
             if (!cricketOcrApi || typeof cricketOcrApi.checkOfflineAssets !== 'function') {
                 ocrOfflineBadge.className = 'ocr-offline-pill pending';
-                ocrOfflineBadge.textContent = '⚠️ OCR Module Unavailable';
+                ocrOfflineBadge.textContent = '🟠 Offline Bundle Pending (Tap Scan or see OFFLINE_SETUP.md)';
+                if (ocrFallbackWrap) ocrFallbackWrap.style.display = 'inline-flex';
                 return;
             }
             try {
@@ -4757,10 +4760,12 @@
                     ocrOfflineBadge.className = 'ocr-offline-pill ready';
                     ocrOfflineBadge.textContent = '🟢 100% Offline Ready';
                     if (ocrFallbackWrap) ocrFallbackWrap.style.display = 'none';
+                    if (ocrAllowOnlineChk) ocrAllowOnlineChk.checked = false;
                 } else {
                     ocrOfflineBadge.className = 'ocr-offline-pill pending';
-                    ocrOfflineBadge.textContent = '🟠 Offline Bundle Pending (See OFFLINE_SETUP.md)';
+                    ocrOfflineBadge.textContent = '🟠 Offline Files Pending (Online Fallback Ready)';
                     if (ocrFallbackWrap) ocrFallbackWrap.style.display = 'inline-flex';
+                    if (ocrAllowOnlineChk && navigator.onLine) ocrAllowOnlineChk.checked = true;
                 }
             } catch (e) {
                 ocrOfflineBadge.className = 'ocr-offline-pill pending';
@@ -4850,7 +4855,7 @@
                 const files = Array.from(e.target.files || []);
                 if (!files.length) return;
                 if (!cricketOcrApi || typeof cricketOcrApi.scanCricketScreenshots !== 'function') {
-                    showToast('OCR engine module failed to load');
+                    showToast('OCR module error: ' + (cricketOcrLoadErr || 'cricket-ocr-bundle.js missing'));
                     ocrMultiInput.value = '';
                     return;
                 }

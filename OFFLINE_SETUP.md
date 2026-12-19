@@ -1,25 +1,34 @@
-# PitchStats Pro — 100% Offline Cricket OCR Setup & Deployment Guide
+# PitchStats Pro — Flat-File 100% Offline OCR Guide
 
-## Why Local Assets Are Required
-Tesseract.js requires its JavaScript runtime, Web Worker, WASM binary, and English LSTM language model (`eng.traineddata.gz`). Caching only `index.html` does **not** make OCR work offline.
+All project files are flat at the root level (zero subfolders required).
 
-This project is pre-configured to load all OCR files strictly from `./vendor/tesseract/` and precache them in `sw.js` (`pitchstats-v100-offline-cricket-ocr`).
+## Quick Upload (Mobile GitHub / Netlify)
+Upload all files from `PitchStats-Pro-Flat.zip` directly into the root of your repository:
+- `index.html`
+- `cricket-ocr-bundle.js`
+- `sw.js`
+- `manifest.json`
+- `ai-engine.js`
+- `ai-dashboard.js`
+- `pitch-intelligence.js`
+- `pitch-report-ui.js`
+- `icon-192.png`
+- `icon-512.png`
+- `ocr-test-suite.html`
 
-## Option A — Mobile-Only Setup (No PC Needed, GitHub + Netlify)
-1. Extract `PitchStats-Pro-OCR-v2.zip` and replace the files in your GitHub repository (keeping `.github/workflows/bundle-offline-ocr.yml`, `ocr/`, `vendor/`, `scripts/`, `tests/`, `index.html`, `sw.js`, and all existing JS/icon files).
-2. Open your GitHub repository in Chrome on your phone.
-3. Tap **Actions** → **Bundle 100% Offline OCR Assets** → **Run workflow**.
-4. Wait ~15 seconds; GitHub automatically downloads the exact pinned Tesseract.js v5 WASM & English model files into `vendor/tesseract/` and commits them.
-5. Netlify automatically deploys the updated commit.
+## Making OCR Work 100% Offline (Airplane Mode)
+While online, the scanner works immediately using the built-in online fallback toggle.
+To make OCR run with **zero internet (Airplane Mode)**, place these 7 files directly at the same root folder (no subfolders needed):
+- `tesseract.min.js`
+- `worker.min.js`
+- `tesseract-core.wasm.js`
+- `tesseract-core-simd.wasm.js`
+- `tesseract-core-lstm.wasm.js`
+- `tesseract-core-simd-lstm.wasm.js`
+- `eng.traineddata.gz`
 
-## Option B — Terminal / Android Termux / Desktop Setup
-Run from the project root:
-- Linux / macOS / Android Termux: `bash scripts/download-offline-ocr-assets.sh`
-- Windows PowerShell: `powershell -ExecutionPolicy Bypass -File scripts/download-offline-ocr-assets.ps1`
-
-## Verifying 100% Offline Scanning
-1. Open your deployed PitchStats Pro PWA once while online and wait 5 seconds for Service Worker `pitchstats-v100-offline-cricket-ocr` to finish caching.
-2. Open any match's **🏏 Players** modal and verify the badge shows **`🟢 100% Offline Ready`**.
-3. Turn on **Airplane Mode** (disable Wi-Fi and Mobile Data completely).
-4. Re-open PitchStats Pro from your home screen, open **🏏 Players**, tap **📷 Scan SS (No Save)**, and scan a cricket scorecard screenshot.
-5. Inspect the **OCR Completeness & Validation Report** directly below the scan bar.
+You can download them automatically in Termux/Linux/macOS with:
+```bash
+bash download-offline-ocr-assets.sh
+```
+Once uploaded, open PitchStats Pro online once so `sw.js` (`pitchstats-v101-flat-offline-ocr`) caches them, confirm **`🟢 100% Offline Ready`**, and test in Airplane Mode.

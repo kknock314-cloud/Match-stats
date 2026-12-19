@@ -66,10 +66,21 @@
     </div>
 
     <script type="module">
-        import { checkOfflineAssets, scanCricketScreenshots } from '../ocr/cricket-ocr-engine.js';
-        import { decodeImageToCanvas, analyzeImageMetrics, detectVisualTableStructure, releaseCanvas } from '../ocr/image-preprocessor.js';
-        import { parseCricketOvers, cleanPlayerName, parseDismissal, validateBatterRecord, validateBowlerRecord, reconcileInningsTotals } from '../ocr/cricket-validator.js';
-        import { parseSpatialScorecard } from '../ocr/table-layout-engine.js';
+        import {
+            checkOfflineAssets,
+            scanCricketScreenshots,
+            decodeImageToCanvas,
+            analyzeImageMetrics,
+            detectVisualTableStructure,
+            releaseCanvas,
+            parseCricketOvers,
+            cleanPlayerName,
+            parseDismissal,
+            validateBatterRecord,
+            validateBowlerRecord,
+            reconcileInningsTotals,
+            parseSpatialScorecard
+        } from './cricket-ocr-bundle.js';
 
         const pill = document.getElementById('offlineStatusPill');
         async function refreshStatus() {

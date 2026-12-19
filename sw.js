@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitchstats-v100-offline-cricket-ocr';
+const CACHE_NAME = 'pitchstats-v101-flat-offline-ocr';
 const CORE_PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -6,25 +6,22 @@ const CORE_PRECACHE_ASSETS = [
   './ai-engine.js',
   './pitch-intelligence.js',
   './pitch-report-ui.js',
+  './cricket-ocr-bundle.js',
+  './ocr-test-suite.html',
   './manifest.json',
   './icon-192.png',
-  './icon-512.png',
-  './ocr/image-preprocessor.js',
-  './ocr/cricket-validator.js',
-  './ocr/table-layout-engine.js',
-  './ocr/cricket-ocr-engine.js',
-  './tests/ocr-test-suite.html'
+  './icon-512.png'
 ];
 
-// Heavy local offline OCR assets cached individually so install never fails before bundling
+// Flat root offline Tesseract WASM & English model files (cached individually if present)
 const OFFLINE_OCR_ASSETS = [
-  './vendor/tesseract/tesseract.min.js',
-  './vendor/tesseract/worker.min.js',
-  './vendor/tesseract/tesseract-core.wasm.js',
-  './vendor/tesseract/tesseract-core-simd.wasm.js',
-  './vendor/tesseract/tesseract-core-lstm.wasm.js',
-  './vendor/tesseract/tesseract-core-simd-lstm.wasm.js',
-  './vendor/tesseract/eng.traineddata.gz'
+  './tesseract.min.js',
+  './worker.min.js',
+  './tesseract-core.wasm.js',
+  './tesseract-core-simd.wasm.js',
+  './tesseract-core-lstm.wasm.js',
+  './tesseract-core-simd-lstm.wasm.js',
+  './eng.traineddata.gz'
 ];
 
 self.addEventListener('install', (event) => {
@@ -77,8 +74,15 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   const path = url.pathname;
 
-  // Cache-first for immutable offline OCR WASM, worker, and language model binaries
-  if (path.includes('/vendor/tesseract/')) {
+  // Cache-first for flat offline OCR binaries (tesseract/worker/wasm/traineddata)
+  const isOcrBinary =
+    path.endsWith('tesseract.min.js') ||
+    path.endsWith('worker.min.js') ||
+    path.includes('tesseract-core') ||
+    path.endsWith('.traineddata.gz') ||
+    path.endsWith('.wasm');
+
+  if (isOcrBinary) {
     event.respondWith(
       caches.match(event.request).then((cached) => {
         if (cached) return cached;
@@ -95,7 +99,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first with offline cache fallback for HTML & ES modules
+  // Network-first with offline cache fallback for HTML & JS modules
   const isCode = path.endsWith('.html') || path.endsWith('.js') || path === '/';
   if (isCode) {
     event.respondWith(
@@ -112,7 +116,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for icons, manifests, and static assets
+  // Stale-while-revalidate for icons and manifest
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const fetchPromise = fetch(event.request)
