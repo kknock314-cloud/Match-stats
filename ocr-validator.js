@@ -1,25 +1,13 @@
 /**
- * PitchStats Pro V97 — Cricket Rules Engine (R1, R2, R3, R4, R5)
- *
- * Enforces:
- * - R1: Strict non-player rejection & batter validity (4s*4 + 6s*6 <= R, SR ~= R/B*100, dismissal/table context).
- *       Impossible rows (e.g. R=5, B=1, 4s=5 -> 20 > 5) are DROPPED with a warning.
- * - R2: Header is the authoritative source of truth for innings total, wickets, and overs.
- *       Rows only VALIDATE against header — never overwrite header!
- * - R3: Bowler overs hard cap = Math.ceil(scheduledOvers / 5) (T20=4, T10=2, ODI=10) & ball digit <= 5.
- *       Cross-bowler constraint solver: if 1 bowler is invalid (e.g. Chris Green O=11, ECON=1.00 when
- *       innings=17.0=102 balls and others=96 balls), repairs O = 102 - 96 = 6 balls = 1.0 & recomputes ECON=11.00!
- *       Never lets an impossible O > cap survive; marks unresolvable fields `needs_review: true`.
- * - R4: Per-innings independent Session Table calculation with derived final brackets & merged-bracket detection.
- * - R5: Per-innings independent FOW over.ball bucketing with full stage logging & contiguity checks.
+ * PitchStats Pro V98 — Strict Mode-Isolated Cricket Validator, Alias Resolver & Per-Type Dedupe Engine
  */
 
-import { normalizePlayerKey, cleanPlayerName, isNonPlayerLine } from './ocr-layout.js';
+import { normalizePlayerKey, cleanPlayerName, isNonPlayerLine, SCAN_MODE_LABELS } from './ocr-layout.js';
 import { calculateInningsSessionPhases } from './ocr-session-engine.js';
-import { classifyWicketsByPhase, parseCricketOverBall } from './ocr-fow-engine.js';
+import { classifyWicketsByPhase, crossCheckFowWithBatters, parseCricketOverBall } from './ocr-fow-engine.js';
 
 export function oversToBalls(oVal) {
-    const parsed = parseCricketOverBall(oVal);
+    const parsed = parseCricketOverBall(oVal, { allowBallSix: false });
     if (parsed) return parsed.totalBalls;
     const n = Number(oVal);
     if (!Number.isFinite(n) || n < 0) return 0;
@@ -48,9 +36,23 @@ export function getMaxOversPerBowler(scheduledOvers = 20) {
     return Math.ceil(sched / 5);
 }
 
+/**
+ * Alias-aware canonical key for bowlers/batters:
+ *   "Sean Anthony Abbott" == "S A Abbott" == "Sean Abbott" -> "s_abbott"
+ *   "H Kerr" == "Hayden Kerr" -> "h_kerr"
+ */
+export function canonicalAliasKey(name) {
+    const clean = cleanPlayerName(name).toLowerCase().replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!clean) return '';
+    const parts = clean.split(' ').filter(Boolean);
+    if (parts.length === 1) return parts[0];
+    const firstInitial = parts[0][0];
+    const surname = parts[parts.length - 1];
+    return `${firstInitial}_${surname}`;
+}
+
 function isPlausibleDigitConfusion(a, b) {
-    const sa = String(Math.round(a));
-    const sb = String(Math.round(b));
+    const sa = String(Math.round(a)), sb = String(Math.round(b));
     if (sa === sb) return true;
     if (Math.abs(sa.length - sb.length) > 1) return false;
     if (sa.length === sb.length) {
@@ -61,13 +63,8 @@ function isPlausibleDigitConfusion(a, b) {
     return false;
 }
 
-/**
- * Rule R1 — Strict Batter Validation & Repair.
- * Returns { valid: true, batter } OR { valid: false, dropReason }.
- */
 export function validateAndRepairBatter(batter) {
-    const repairs = [];
-    const warnings = [];
+    const repairs = [], warnings = [];
     const out = { ...batter };
 
     if (!out.name || isNonPlayerLine(out.name)) {
@@ -78,18 +75,14 @@ export function validateAndRepairBatter(batter) {
     let b = Math.max(0, Number(out.b) || 0);
     let fours = Math.max(0, Number(out.fours) || 0);
     let sixes = Math.max(0, Number(out.sixes) || 0);
-    const sr = (out.ocrSr !== null && out.ocrSr !== undefined && Number.isFinite(Number(out.ocrSr)))
-        ? Number(out.ocrSr)
-        : null;
+    const sr = (out.ocrSr !== null && out.ocrSr !== undefined && Number.isFinite(Number(out.ocrSr))) ? Number(out.ocrSr) : null;
 
-    // Try SR math repair ONLY if a single-digit OCR error explains a mismatch cleanly
     if (sr !== null && b > 0 && sr >= 0 && sr <= 600) {
         const expectedSr = (r / b) * 100;
         if (Math.abs(expectedSr - sr) > 0.6) {
             const impliedR = Math.round((sr * b) / 100);
-            const impliedSrCheck = (impliedR / b) * 100;
             const minBound = fours * 4 + sixes * 6;
-            if (Math.abs(impliedSrCheck - sr) <= 0.6 && impliedR >= minBound && impliedR <= 350 && isPlausibleDigitConfusion(r, impliedR)) {
+            if (Math.abs(((impliedR / b) * 100) - sr) <= 0.6 && impliedR >= minBound && impliedR <= 350 && isPlausibleDigitConfusion(r, impliedR)) {
                 repairs.push(`Batter ${out.name}: R ${r} -> ${impliedR} (SR ${sr} & B=${b})`);
                 r = impliedR;
             } else if (sr > 0 && r > 0) {
@@ -102,93 +95,55 @@ export function validateAndRepairBatter(batter) {
         }
     }
 
-    // Rule R1 hard check 1: 4s*4 + 6s*6 <= R
     const boundaryRuns = fours * 4 + sixes * 6;
     if (boundaryRuns > r) {
-        return {
-            valid: false,
-            dropReason: `Dropped invalid batter "${out.name}": 4s*4 + 6s*6 (${boundaryRuns}) > R (${r})`
-        };
+        return { valid: false, dropReason: `Dropped invalid batter "${out.name}": 4s*4 + 6s*6 (${boundaryRuns}) > R (${r})` };
     }
-
-    // Rule R1 hard check 2: 4s + 6s <= B (when B > 0)
     if (b > 0 && (fours + sixes) > b) {
-        return {
-            valid: false,
-            dropReason: `Dropped invalid batter "${out.name}": boundaries (${fours + sixes}) > balls (${b})`
-        };
+        return { valid: false, dropReason: `Dropped invalid batter "${out.name}": boundaries (${fours + sixes}) > balls (${b})` };
     }
-
-    // Rule R1 hard check 3: SR ~= R/B*100 (+-0.5 tolerance for 1-decimal/2-decimal rounding)
     if (sr !== null && b > 0) {
         const calcSr = (r / b) * 100;
         if (Math.abs(calcSr - sr) > 1.0) {
             if (!out.hasDismissalText && !out.inConfirmedBatSection) {
-                return {
-                    valid: false,
-                    dropReason: `Dropped unverified batter "${out.name}": SR mismatch (calc ${calcSr.toFixed(2)} vs OCR ${sr})`
-                };
+                return { valid: false, dropReason: `Dropped unverified batter "${out.name}": SR mismatch (calc ${calcSr.toFixed(2)} vs OCR ${sr})` };
             }
             out.needs_review = true;
             warnings.push(`${out.name}: SR mismatch (calc ${calcSr.toFixed(2)} vs OCR ${sr})`);
         }
     }
-
-    // Rule R1 check 4: must have OUT/NOT OUT/dismissal text OR come from confirmed batting section
     if (!out.hasDismissalText && !out.inConfirmedBatSection) {
-        return {
-            valid: false,
-            dropReason: `Dropped "${out.name}": no dismissal/status line and outside confirmed batting table`
-        };
+        return { valid: false, dropReason: `Dropped "${out.name}": no dismissal/status text and outside confirmed batting table` };
     }
 
-    out.r = r;
-    out.b = b;
-    out.fours = fours;
-    out.sixes = sixes;
-    out.repairs = repairs;
-    out.warnings = warnings;
+    out.r = r; out.b = b; out.fours = fours; out.sixes = sixes;
+    out.repairs = repairs; out.warnings = warnings;
     return { valid: true, batter: out };
 }
 
-/**
- * Checks if a single bowler's overs value is valid under Rule R3.
- */
 function isBowlerOversValid(oVal, rawO, maxOversCap, provider = '') {
     if (oVal === null || oVal === undefined || !Number.isFinite(Number(oVal))) return false;
     const o = Number(oVal);
     if (o <= 0 || o > maxOversCap) return false;
-
     const whole = Math.floor(o);
     const ballDigit = Math.round((o - whole) * 10);
     if (ballDigit < 0 || ballDigit > 5) return false;
     if (whole === maxOversCap && ballDigit > 0) return false;
-
-    // On CREX, bowling O ALWAYS has a decimal point ("1.0", "2.0").
-    // If rawO was integer-looking with >=2 digits (e.g. "10", "11", "20", "30"), decimal was dropped!
-    if ((provider === 'crex-dark' || provider === 'crex-light') && rawO && /^\d{2,}$/.test(String(rawO))) {
-        return false;
-    }
+    if ((provider === 'crex-dark' || provider === 'crex-light') && rawO && /^\d{2,}$/.test(String(rawO))) return false;
     return true;
 }
 
-/**
- * Rule R3 — Bowling Unit Constraint Solver & Individual Repair.
- * Fixes Chris Green O="11", R=11, W=1, ECON=1.00 -> O=1.0, ECON=11.00 even though 11/11 == 1.00!
- */
 export function repairBowlingUnitWithConstraints(bowlers = [], options = {}) {
     const scheduledOvers = options.scheduledOvers || 20;
     const inningsOversStr = options.inningsOversStr || null;
     const provider = options.provider || '';
     const maxCap = getMaxOversPerBowler(scheduledOvers);
     const maxCapBalls = maxCap * 6;
-    const inningsParsed = inningsOversStr ? parseCricketOverBall(inningsOversStr) : null;
+    const inningsParsed = inningsOversStr ? parseCricketOverBall(inningsOversStr, { allowBallSix: false }) : null;
     const inningsBalls = inningsParsed ? inningsParsed.totalBalls : null;
 
-    const repairs = [];
-    const warnings = [];
+    const repairs = [], warnings = [];
 
-    // Step 1: Tag every bowler for R3 overs validity & sanitize basic fields
     const list = bowlers.map(raw => {
         const bw = { ...raw, repairs: [], warnings: [], needs_review: false };
         bw.m = Math.max(0, Math.round(Number(bw.m) || 0));
@@ -196,20 +151,12 @@ export function repairBowlingUnitWithConstraints(bowlers = [], options = {}) {
         bw.w = Math.min(10, Math.max(0, Math.round(Number(bw.w) || 0)));
 
         let o = Number(bw.o);
-        let er = (bw.ocrEr !== null && bw.ocrEr !== undefined && Number.isFinite(Number(bw.ocrEr)))
-            ? Number(bw.ocrEr)
-            : null;
+        let er = (bw.ocrEr !== null && bw.ocrEr !== undefined && Number.isFinite(Number(bw.ocrEr))) ? Number(bw.ocrEr) : null;
 
-        // Fix obviously dropped decimal in ER when O is already valid (e.g. 545 -> 5.5, 117 -> 11.7)
         if (isBowlerOversValid(o, bw.rawO, maxCap, provider) && er !== null && er > 40) {
             const calcEr = bw.r / Math.max(0.166, oversToDecimal(o));
-            if (Math.abs(er / 10 - calcEr) <= 0.35) {
-                bw.repairs.push(`Bowler ${bw.name}: ER ${er} -> ${er / 10}`);
-                er = er / 10;
-            } else if (Math.abs(er / 100 - calcEr) <= 0.35) {
-                bw.repairs.push(`Bowler ${bw.name}: ER ${er} -> ${er / 100}`);
-                er = er / 100;
-            }
+            if (Math.abs(er / 10 - calcEr) <= 0.35) { bw.repairs.push(`Bowler ${bw.name}: Eco ${er} -> ${er / 10}`); er = er / 10; }
+            else if (Math.abs(er / 100 - calcEr) <= 0.35) { bw.repairs.push(`Bowler ${bw.name}: Eco ${er} -> ${er / 100}`); er = er / 100; }
         }
 
         bw.o = Number.isFinite(o) ? o : null;
@@ -218,7 +165,6 @@ export function repairBowlingUnitWithConstraints(bowlers = [], options = {}) {
         return bw;
     });
 
-    // Step 2: Cross-bowler constraint repair (Rule R3 primary solver!)
     const invalidIndices = list.map((bw, idx) => (!bw._oValid ? idx : -1)).filter(idx => idx !== -1);
 
     if (invalidIndices.length === 1 && inningsBalls !== null && inningsBalls > 0) {
@@ -226,11 +172,10 @@ export function repairBowlingUnitWithConstraints(bowlers = [], options = {}) {
         const badBw = list[badIdx];
         const otherBalls = list.reduce((s, bw, idx) => (idx === badIdx ? s : s + oversToBalls(bw.o)), 0);
         const remBalls = inningsBalls - otherBalls;
-
         if (remBalls > 0 && remBalls <= maxCapBalls) {
             const repairedO = ballsToOversNotation(remBalls);
             const recomputedEcon = Number((badBw.r / (remBalls / 6)).toFixed(2));
-            const msg = `Bowler ${badBw.name}: O ${badBw.rawO || badBw.o} -> ${repairedO.toFixed(1)} via innings balls constraint (${inningsBalls} - ${otherBalls} = ${remBalls}b), recomputed ECON=${recomputedEcon.toFixed(2)}`;
+            const msg = `Bowler ${badBw.name}: O ${badBw.rawO || badBw.o} -> ${repairedO.toFixed(1)} via innings constraint (${inningsBalls}-${otherBalls}=${remBalls}b), Eco=${recomputedEcon.toFixed(2)}`;
             badBw.repairs.push(msg);
             repairs.push(msg);
             badBw.o = repairedO;
@@ -239,62 +184,43 @@ export function repairBowlingUnitWithConstraints(bowlers = [], options = {}) {
         }
     }
 
-    // Step 3: Secondary single-bowler repair for any remaining invalid bowler (lost decimal like "10"->"1.0", "11"->"1.0"/"1.1", or R/ER when ER is sane)
     for (const bw of list) {
         if (!bw._oValid) {
             const rawStr = String(bw.rawO || bw.o || '').replace(/[^0-9]/g, '');
             let repaired = false;
 
-            // Try restoring dropped decimal point on 2-digit integer (e.g. "20" -> 2.0, "34" -> 3.4)
             if (rawStr.length === 2) {
-                const candWhole = parseInt(rawStr[0], 10);
-                const candBall = parseInt(rawStr[1], 10);
-                if (candWhole > 0 && candWhole <= maxCap && candBall <= 5 && !(candWhole === maxCap && candBall > 0)) {
-                    const candO = Number(`${candWhole}.${candBall}`);
-                    const candDec = candWhole + candBall / 6;
-                    const calcEr = bw.r / candDec;
-                    // Confirm with ECON if ECON is reasonable (not the corrupted 1.00 from 11/11)
+                const cw = parseInt(rawStr[0], 10), cb = parseInt(rawStr[1], 10);
+                if (cw > 0 && cw <= maxCap && cb <= 5 && !(cw === maxCap && cb > 0)) {
+                    const candO = Number(`${cw}.${cb}`);
+                    const calcEr = bw.r / (cw + cb / 6);
                     if (bw.ocrEr !== null && Math.abs(calcEr - bw.ocrEr) <= 0.35) {
-                        const msg = `Bowler ${bw.name}: restored lost decimal O ${rawStr} -> ${candO.toFixed(1)} (ER ${bw.ocrEr})`;
-                        bw.repairs.push(msg);
-                        repairs.push(msg);
-                        bw.o = candO;
-                        bw._oValid = true;
-                        repaired = true;
+                        const msg = `Bowler ${bw.name}: restored decimal O ${rawStr} -> ${candO.toFixed(1)}`;
+                        bw.repairs.push(msg); repairs.push(msg);
+                        bw.o = candO; bw._oValid = true; repaired = true;
                     }
                 }
             }
-
-            // Try ER-implied overs ONLY if implied overs <= maxCap and ER > 2.5 (avoids 11/11=1.00 trap!)
             if (!repaired && bw.ocrEr !== null && bw.ocrEr > 2.5 && bw.r > 0) {
                 const impBalls = Math.round((bw.r / bw.ocrEr) * 6);
                 if (impBalls > 0 && impBalls <= maxCapBalls) {
                     const impO = ballsToOversNotation(impBalls);
                     if (Math.abs((bw.r / (impBalls / 6)) - bw.ocrEr) <= 0.3) {
-                        const msg = `Bowler ${bw.name}: O ${bw.o} -> ${impO.toFixed(1)} (R=${bw.r}, ER=${bw.ocrEr}, cap=${maxCap})`;
-                        bw.repairs.push(msg);
-                        repairs.push(msg);
-                        bw.o = impO;
-                        bw._oValid = true;
-                        repaired = true;
+                        const msg = `Bowler ${bw.name}: O ${bw.o} -> ${impO.toFixed(1)} (R=${bw.r}, Eco=${bw.ocrEr})`;
+                        bw.repairs.push(msg); repairs.push(msg);
+                        bw.o = impO; bw._oValid = true; repaired = true;
                     }
                 }
             }
-
-            // Rule R3 strict guarantee: NEVER keep an impossible O > cap!
             if (!repaired) {
-                const wMsg = `Bowler ${bw.name}: invalid overs "${bw.rawO || bw.o}" exceeds cap (${maxCap} ov) and could not be uniquely resolved — flagged needs_review`;
-                bw.warnings.push(wMsg);
-                warnings.push(wMsg);
-                bw.o = null;
-                bw.needs_review = true;
+                const wMsg = `Bowler ${bw.name}: invalid overs "${bw.rawO || bw.o}" exceeds cap (${maxCap} ov) — flagged needs_review`;
+                bw.warnings.push(wMsg); warnings.push(wMsg);
+                bw.o = null; bw.needs_review = true;
             }
         }
-
         if (bw.o !== null && bw.m > Math.floor(bw.o)) {
             const mMsg = `Bowler ${bw.name}: M ${bw.m} -> 0 (exceeds O=${bw.o})`;
-            bw.repairs.push(mMsg);
-            repairs.push(mMsg);
+            bw.repairs.push(mMsg); repairs.push(mMsg);
             bw.m = 0;
         }
         delete bw._oValid;
@@ -303,30 +229,49 @@ export function repairBowlingUnitWithConstraints(bowlers = [], options = {}) {
     return { bowlers: list, repairs, warnings };
 }
 
-export function validateAndRepairBowler(bowler, options = {}) {
-    const res = repairBowlingUnitWithConstraints([bowler], options);
-    return res.bowlers[0];
-}
-
+/**
+ * Maps abbreviated bowler names in batting dismissals ("H Kerr", "Dwarshuis", "Chohan", "D Sams")
+ * to full bowling card names by exact match, surname + first initial, or unique surname!
+ */
 export function linkDismissalsToBowlers(batters, bowlers) {
-    const bowlerMap = bowlers.map(bw => {
+    const bowlerList = bowlers.map(bw => {
         const clean = cleanPlayerName(bw.name);
         const low = clean.toLowerCase();
-        const tokens = low.split(/\s+/).filter(Boolean);
-        return { ref: bw, clean, low, key: normalizePlayerKey(clean), last: tokens[tokens.length - 1] || '' };
+        const parts = low.split(/\s+/).filter(Boolean);
+        return {
+            ref: bw,
+            clean,
+            low,
+            key: normalizePlayerKey(clean),
+            aliasKey: canonicalAliasKey(clean),
+            firstInit: parts[0]?.[0] || '',
+            last: parts[parts.length - 1] || ''
+        };
     });
 
     const matchBowler = (rawName) => {
         const c = cleanPlayerName(rawName);
         if (!c) return null;
         const cKey = normalizePlayerKey(c);
-        const exact = bowlerMap.find(b => b.key === cKey);
+        const exact = bowlerList.find(b => b.key === cKey);
         if (exact) return exact;
-        const cLow = c.toLowerCase();
-        const cParts = cLow.split(/\s+/).filter(Boolean);
+
+        const cAlias = canonicalAliasKey(c);
+        if (cAlias.includes('_')) {
+            const byAlias = bowlerList.find(b => b.aliasKey === cAlias);
+            if (byAlias) return byAlias;
+        }
+
+        const cParts = c.toLowerCase().split(/\s+/).filter(Boolean);
         const cLast = cParts[cParts.length - 1] || '';
         if (cLast.length >= 4) {
-            return bowlerMap.find(b => b.last === cLast || b.low.includes(cLast) || cLow.includes(b.last)) || null;
+            const surnameMatches = bowlerList.filter(b => b.last === cLast);
+            if (surnameMatches.length === 1) return surnameMatches[0];
+            if (surnameMatches.length > 1 && cParts.length >= 2) {
+                const init = cParts[0][0];
+                const byInit = surnameMatches.find(b => b.firstInit === init);
+                if (byInit) return byInit;
+            }
         }
         return null;
     };
@@ -343,9 +288,19 @@ export function linkDismissalsToBowlers(batters, bowlers) {
 }
 
 /**
- * Master merger & validator across 1 or more screenshots (Rule R1–R5).
+ * Mode-isolated merger & validator (Addendum v3 Section 1):
+ * - Deduplicates STRICTLY per record type with logged reasons (`dedupeLog`).
+ * - Single-section modes (`bat`, `bowl`, `session`, `fow`) return ONLY their own record type and ONLY their own checks!
+ * - Re-uploading the same image re-scans and merges by key instead of rejecting the image.
  */
 export function mergeAndValidateExtractions(frameResults = [], existingBatKeys = new Set(), existingBowlKeys = new Set(), options = {}) {
+    const scanMode = options.scanMode || 'auto';
+    const allowBat = scanMode === 'auto' || scanMode === 'bat';
+    const allowBowl = scanMode === 'auto' || scanMode === 'bowl';
+    const allowSession = scanMode === 'auto' || scanMode === 'session';
+    const allowFow = scanMode === 'auto' || scanMode === 'fow';
+    const allowHeaderWrite = scanMode === 'auto';
+
     const targetInnings = options.targetInnings === 2 ? 2 : 1;
     const format = options.format || 'T20';
 
@@ -361,11 +316,13 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
     const ppKeySet = new Set();
     const didNotBatSet = new Set();
     const pageTypes = new Set();
+    const dedupeLog = [];
 
     let extras = null;
     let totalMeta = null;
     let matchResult = null;
     let matchResultText = '';
+    let appBarMeta = null;
     let primaryProvider = 'crex-dark';
     const repairs = [];
     const warnings = [];
@@ -375,9 +332,11 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
         if (!frame) continue;
         if (frame.provider) primaryProvider = frame.provider;
         if (frame.pageType) pageTypes.add(frame.pageType);
+        if (frame.appBarMeta?.matchNumber && !appBarMeta) appBarMeta = frame.appBarMeta;
+        if (Array.isArray(frame.warnings)) warnings.push(...frame.warnings);
+
         if (frame.unsupported) {
             unsupportedMessages.push(frame.message || 'Unsupported page');
-            warnings.push(frame.message || 'Unsupported page');
             continue;
         }
 
@@ -389,6 +348,7 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
                 : { ...frame.matchResult };
         }
 
+        // Read header scores in ALL modes (for validation & innings routing!)
         for (const innNo of [1, 2]) {
             const h = frame.inningsScoreHeader?.[innNo];
             if (h) {
@@ -402,14 +362,14 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
             if (frame.sessionTeamLabels?.[innNo] && !inningsHeaderMeta[innNo].team) {
                 inningsHeaderMeta[innNo].team = frame.sessionTeamLabels[innNo];
             }
-            if (Array.isArray(frame.sessionTablesByInnings?.[innNo])) {
+            if (allowSession && Array.isArray(frame.sessionTablesByInnings?.[innNo])) {
                 sessionRowsByInnings[innNo].push(...frame.sessionTablesByInnings[innNo]);
             }
         }
 
         const frameInnNo = frame.activeInnings || targetInnings;
 
-        if (frame.extras && (!extras || frame.extras.total >= extras.total)) extras = frame.extras;
+        if (allowBat && frame.extras && (!extras || frame.extras.total >= extras.total)) extras = frame.extras;
         if (frame.totalMeta && (!totalMeta || (frame.totalMeta.runs > 0 && !totalMeta.runs))) {
             totalMeta = { ...(totalMeta || {}), ...frame.totalMeta };
         }
@@ -424,100 +384,119 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
 
         (frame.didNotBat || []).forEach(n => didNotBatSet.add(n));
 
-        // Rule R1: Validate & filter batters (drop invalid rows cleanly!)
-        for (const rawBat of (frame.batters || [])) {
-            const vRes = validateAndRepairBatter(rawBat);
-            if (!vRes.valid) {
-                warnings.push(vRes.dropReason);
-                continue;
-            }
-            const bat = vRes.batter;
-            repairs.push(...bat.repairs);
-            warnings.push(...bat.warnings);
-            const key = normalizePlayerKey(bat.name);
-            if (!key) continue;
+        // 1. Batters: dedupe key = (innings, normalized name)
+        if (allowBat) {
+            for (const rawBat of (frame.batters || [])) {
+                const vRes = validateAndRepairBatter(rawBat);
+                if (!vRes.valid) { warnings.push(vRes.dropReason); continue; }
+                const bat = vRes.batter;
+                repairs.push(...bat.repairs);
+                warnings.push(...bat.warnings);
+                const normName = normalizePlayerKey(bat.name);
+                if (!normName) continue;
+                const dedupeKey = `inn${frameInnNo}::bat:${normName}`;
 
-            if (batterIdxByKey.has(key)) {
-                const existing = batters[batterIdxByKey.get(key)];
-                if (!existing.dismissedBy && bat.dismissedBy) existing.dismissedBy = bat.dismissedBy;
-                if ((!existing.dismissalText || existing.dismissalText === '') && bat.dismissalText) {
-                    existing.dismissalText = bat.dismissalText;
-                    existing.dismissalMode = bat.dismissalMode;
-                    existing.status = bat.status;
-                    if (bat.runOut) existing.runOut = true;
-                    if (bat.retiredHurt) existing.retiredHurt = true;
+                if (batterIdxByKey.has(dedupeKey)) {
+                    const existing = batters[batterIdxByKey.get(dedupeKey)];
+                    let merged = false;
+                    if (!existing.dismissedBy && bat.dismissedBy) { existing.dismissedBy = bat.dismissedBy; merged = true; }
+                    if ((!existing.dismissalText || existing.dismissalText === '') && bat.dismissalText) {
+                        existing.dismissalText = bat.dismissalText;
+                        existing.dismissalMode = bat.dismissalMode;
+                        existing.status = bat.status;
+                        if (bat.runOut) existing.runOut = true;
+                        if (bat.retiredHurt) existing.retiredHurt = true;
+                        merged = true;
+                    }
+                    if (bat.isCaptain) existing.isCaptain = true;
+                    if (bat.isKeeper) existing.isKeeper = true;
+                    dedupeLog.push({ recordType: 'batter', key: dedupeKey, rule: 'batter_key=(innings,normalized_name)', action: merged ? 'merged_upgraded' : 'skipped_duplicate', item: bat.name });
+                } else {
+                    batterIdxByKey.set(dedupeKey, batters.length);
+                    batters.push(bat);
                 }
-            } else {
-                batterIdxByKey.set(key, batters.length);
-                batters.push(bat);
             }
         }
 
-        // Collect bowlers preserving exact vertical order before running unit-level R3 constraint solver
-        for (const rawBowl of (frame.bowlers || [])) {
-            if (isNonPlayerLine(rawBowl.name)) {
-                warnings.push(`Blocked non-player bowler text: "${rawBowl.name}"`);
-                continue;
-            }
-            const key = normalizePlayerKey(rawBowl.name);
-            if (!key) continue;
-            if (!bowlerIdxByKey.has(key)) {
-                bowlerIdxByKey.set(key, rawBowlers.length);
-                rawBowlers.push(rawBowl);
+        // 2. Bowlers: dedupe key = (innings, canonical alias key — merges Sean Anthony Abbott / S A Abbott / Sean Abbott)
+        if (allowBowl) {
+            for (const rawBowl of (frame.bowlers || [])) {
+                if (isNonPlayerLine(rawBowl.name)) {
+                    warnings.push(`Blocked non-player bowler text: "${rawBowl.name}"`);
+                    continue;
+                }
+                const aliasK = canonicalAliasKey(rawBowl.name) || normalizePlayerKey(rawBowl.name);
+                if (!aliasK) continue;
+                const dedupeKey = `inn${frameInnNo}::bowl:${aliasK}`;
+                if (bowlerIdxByKey.has(dedupeKey)) {
+                    const existing = rawBowlers[bowlerIdxByKey.get(dedupeKey)];
+                    const upgrade = (rawBowl.confidence || 0) > (existing.confidence || 0);
+                    dedupeLog.push({ recordType: 'bowler', key: dedupeKey, rule: 'bowler_key=(innings,alias_name)', action: upgrade ? 'merged_upgraded' : 'skipped_duplicate', item: rawBowl.name });
+                    if (upgrade) rawBowlers[bowlerIdxByKey.get(dedupeKey)] = { ...existing, ...rawBowl };
+                } else {
+                    bowlerIdxByKey.set(dedupeKey, rawBowlers.length);
+                    rawBowlers.push(rawBowl);
+                }
             }
         }
 
-        for (const f of (frame.fow || [])) {
-            fowByInnings[frameInnNo].push(f);
+        // 3. FOW: strictly gated by allowFow
+        if (allowFow) {
+            for (const f of (frame.fow || [])) fowByInnings[frameInnNo].push(f);
         }
+
         for (const pp of (frame.powerplay || [])) {
             const pk = `${pp.type.toLowerCase()}-${pp.oversRange}`;
             if (!ppKeySet.has(pk)) { ppKeySet.add(pk); powerplay.push(pp); }
         }
     }
 
-    // Rule R2: Header is authoritative source of truth for active innings total, wickets, overs
     const activeHdr = inningsHeaderMeta[targetInnings] || {};
     const effTotalRuns = activeHdr.totalRuns ?? totalMeta?.runs ?? null;
     const effTotalWkts = activeHdr.wickets ?? totalMeta?.wkts ?? null;
     const effTotalOversStr = activeHdr.overs ?? totalMeta?.oversStr ?? (totalMeta?.overs != null ? String(totalMeta.overs) : null);
     const effTotalOvers = effTotalOversStr !== null ? parseFloat(effTotalOversStr) : null;
-
-    // Determine scheduled overs for R3 bowler hard cap (T20=20->cap 4, T10=10->cap 2, ODI=50->cap 10)
     const scheduledOvers = matchResult?.reducedOvers || (format === 'ODI' ? 50 : (format === 'T10' ? 10 : 20));
 
-    // Rule R3: Run unit-level bowler over constraint solver!
-    const bowlSolved = repairBowlingUnitWithConstraints(rawBowlers, {
-        scheduledOvers,
-        inningsOversStr: effTotalOversStr,
-        provider: primaryProvider
-    });
-    const bowlers = bowlSolved.bowlers;
-    repairs.push(...bowlSolved.repairs);
-    warnings.push(...bowlSolved.warnings);
+    // Rule R3 constraint solver (ONLY runs when bowling is enabled!)
+    let bowlers = [];
+    if (allowBowl && rawBowlers.length > 0) {
+        const bowlSolved = repairBowlingUnitWithConstraints(rawBowlers, {
+            scheduledOvers,
+            inningsOversStr: effTotalOversStr,
+            provider: primaryProvider
+        });
+        bowlers = bowlSolved.bowlers;
+        repairs.push(...bowlSolved.repairs);
+        warnings.push(...bowlSolved.warnings);
+    }
 
-    linkDismissalsToBowlers(batters, bowlers);
+    if (allowBat && allowBowl && batters.length > 0 && bowlers.length > 0) {
+        linkDismissalsToBowlers(batters, bowlers);
+    }
 
-    // Run independent FOW (R5) & Session (R4) engines for BOTH innings!
+    // Run independent FOW & Session engines ONLY when enabled by scanMode!
     const inningsStructured = [];
     const inningsEngines = {};
 
     for (const innNo of [1, 2]) {
         const meta = inningsHeaderMeta[innNo] || {};
-        const fowCalc = classifyWicketsByPhase(fowByInnings[innNo], meta.overs, meta.wickets);
-        const sessCalc = calculateInningsSessionPhases(
-            sessionRowsByInnings[innNo],
-            {
-                totalRuns: meta.totalRuns,
-                wickets: meta.wickets,
-                overs: meta.overs,
-                allottedOvers: scheduledOvers
-            },
-            fowCalc.hasEvents ? fowCalc.phaseWickets : null
-        );
+        const fowCalc = allowFow
+            ? classifyWicketsByPhase(fowByInnings[innNo], meta.overs, meta.wickets, innNo)
+            : { hasEvents: false, wickets_by_phase: 'not_requested', isPartial: false, missingWickets: [], phaseWickets: null, pitchStatsPhaseWkts: null, cumulativeAtMilestones: null, totalEvents: 0, fallOfWickets: [], dedupeLog: [], warnings: [] };
 
-        warnings.push(...fowCalc.warnings, ...sessCalc.warnings);
-        if (sessCalc.errors.length) warnings.push(...sessCalc.errors);
+        const sessCalc = allowSession
+            ? calculateInningsSessionPhases(
+                sessionRowsByInnings[innNo],
+                { totalRuns: meta.totalRuns, wickets: meta.wickets, overs: meta.overs, allottedOvers: scheduledOvers },
+                fowCalc.hasEvents ? fowCalc.phaseWickets : null,
+                innNo
+            )
+            : { brackets: [], sessions: [], partialSessions: [], finalPartialPhase: null, pitchStatsPhaseRuns: null, rawSessionRows: [], dedupeLog: [], errors: [], warnings: [] };
+
+        dedupeLog.push(...(fowCalc.dedupeLog || []), ...(sessCalc.dedupeLog || []));
+        warnings.push(...(fowCalc.warnings || []), ...(sessCalc.warnings || []));
+        if (sessCalc.errors?.length) warnings.push(...sessCalc.errors);
 
         inningsEngines[innNo] = { meta, fowCalc, sessCalc };
 
@@ -530,12 +509,9 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
                 wickets: meta.wickets ?? null,
                 overs: meta.overs ?? null,
                 sessions: sessCalc.brackets.map(b => ({
-                    phase: b.phase,
-                    runs: b.runs,
-                    wickets: b.wickets,
-                    source: b.source,
-                    split_available: b.split_available,
-                    overs_played: b.overs_played
+                    phase: b.phase, runs: b.runs, wickets: b.wickets,
+                    ...(b.wicketsSplit ? { wicketsSplit: b.wicketsSplit } : {}),
+                    source: b.source, split_available: b.split_available, overs_played: b.overs_played
                 })),
                 wickets_by_phase: fowCalc.wickets_by_phase,
                 fowPartial: fowCalc.isPartial,
@@ -551,59 +527,115 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
     const activeFow = activeEngine.fowCalc;
     const activeSess = activeEngine.sessCalc;
 
-    // Rule R2 cross-validation checks (validate rows against header without overwriting header!)
+    // Mode-scoped checks ONLY (Section 1: report card shows mode used and ONLY that mode's checks!)
     const checks = [];
-    const batRunsSum = batters.reduce((s, b) => s + (Number(b.r) || 0), 0);
-    const extrasRuns = extras ? (Number(extras.total) || 0) : 0;
-    const computedTotalRuns = batRunsSum + extrasRuns;
 
-    if (effTotalRuns !== null && batters.length > 0) {
-        const diff = effTotalRuns - computedTotalRuns;
-        checks.push({
-            ok: diff === 0,
-            label: diff === 0
-                ? `Header runs verified: ${batRunsSum} + ${extrasRuns} extras = ${effTotalRuns}`
-                : `Validation delta ${diff > 0 ? '+' : ''}${diff}: Batters(${batRunsSum}) + Extras(${extrasRuns}) = ${computedTotalRuns} vs Header(${effTotalRuns})`
-        });
+    if (allowBat && batters.length > 0) {
+        const batRunsSum = batters.reduce((s, b) => s + (Number(b.r) || 0), 0);
+        const extrasRuns = extras ? (Number(extras.total) || 0) : 0;
+        const computedTotalRuns = batRunsSum + extrasRuns;
+        if (effTotalRuns !== null) {
+            const diff = effTotalRuns - computedTotalRuns;
+            checks.push({
+                ok: diff === 0,
+                label: diff === 0
+                    ? `Batting verified: ${batters.length} batters (${batRunsSum}) + ${extrasRuns} extras = ${effTotalRuns}`
+                    : `Batting delta ${diff > 0 ? '+' : ''}${diff}: Batters(${batRunsSum}) + Extras(${extrasRuns}) = ${computedTotalRuns} vs Header(${effTotalRuns})`
+            });
+        } else {
+            checks.push({ ok: true, label: `Batting extracted: ${batters.length} batters (${batRunsSum} runs)` });
+        }
     }
 
-    if (effTotalOversStr !== null && bowlers.length > 0) {
+    if (allowBowl && bowlers.length > 0) {
         const validBowlers = bowlers.filter(bw => bw.o !== null);
         const sumBalls = validBowlers.reduce((s, bw) => s + oversToBalls(bw.o), 0);
-        const targetBalls = oversToBalls(effTotalOversStr);
         const sumOversDisp = ballsToOversString(sumBalls);
-        checks.push({
-            ok: sumBalls === targetBalls && validBowlers.length === bowlers.length,
-            label: sumBalls === targetBalls
-                ? `Overs verified: ${sumOversDisp} ov (header ${effTotalOversStr})`
-                : `Overs sum ${sumOversDisp} vs Header ${effTotalOversStr}`
-        });
-
+        if (effTotalOversStr !== null) {
+            const targetBalls = oversToBalls(effTotalOversStr);
+            checks.push({
+                ok: sumBalls === targetBalls && validBowlers.length === bowlers.length,
+                label: sumBalls === targetBalls
+                    ? `Bowling overs verified: ${sumOversDisp} ov (Header ${effTotalOversStr})`
+                    : `Bowling overs ${sumOversDisp} vs Header ${effTotalOversStr}`
+            });
+        }
         const sumBowlWkts = bowlers.reduce((s, bw) => s + (Number(bw.w) || 0), 0);
-        const wktOk = effTotalWkts === null || sumBowlWkts <= effTotalWkts;
         checks.push({
-            ok: wktOk,
-            label: `Bowler wickets: ${sumBowlWkts}w (Header: ${effTotalWkts ?? '-'}w)`
+            ok: effTotalWkts === null || sumBowlWkts <= effTotalWkts,
+            label: `Bowling wickets: ${sumBowlWkts}w (Header: ${effTotalWkts ?? '-'}w)`
         });
     }
 
-    if (activeFow.hasEvents) {
+    if (allowFow && activeFow.hasEvents) {
         const pw = activeFow.phaseWickets;
+        const fowXCheck = (allowBat && batters.length > 0) ? crossCheckFowWithBatters(activeFow.fallOfWickets, batters) : null;
         checks.push({
             ok: !activeFow.isPartial,
-            label: `Inn ${targetInnings} FOW (${activeFow.totalEvents}w${activeFow.isPartial ? ` • missing #${activeFow.missingWickets.join(',')}` : ''}): 1-6:${pw['1-6'] ?? '-'} | 7-10:${pw['7-10'] ?? '-'} | 11-15:${pw['11-15'] ?? '-'} | 16-20:${pw['16-20'] ?? '-'}`
+            label: `Inn ${targetInnings} FOW (${activeFow.totalEvents}w${activeFow.isPartial ? ` • missing #${activeFow.missingWickets.join(',')}` : ''}): 1-6:${pw['1-6'] ?? '-'} | 7-10:${pw['7-10'] ?? '-'} | 11-15:${pw['11-15'] ?? '-'} | 16-20:${pw['16-20'] ?? '-'}${fowXCheck ? ` • Bat match ${fowXCheck.matched}/${activeFow.totalEvents}` : ''}`
         });
     }
 
-    for (const innNo of [1, 2]) {
-        const sc = inningsEngines[innNo].sessCalc;
-        if (sc.brackets.length > 0) {
-            const summaryStr = sc.brackets.map(b => `${b.phase}:${b.runs ?? '-'}${b.source === 'derived_from_total' ? '*' : ''}`).join(' | ');
-            checks.push({ ok: sc.errors.length === 0, label: `Inn ${innNo} Phases: ${summaryStr}` });
+    if (allowSession) {
+        for (const innNo of [1, 2]) {
+            const sc = inningsEngines[innNo].sessCalc;
+            if (sc.brackets.length > 0) {
+                const summaryStr = sc.brackets.map(b => `${b.phase}:${b.runs ?? '-'}${b.source === 'derived_from_total' ? '*' : ''}`).join(' | ');
+                checks.push({ ok: sc.errors.length === 0, label: `Inn ${innNo} Sessions: ${summaryStr}` });
+            }
+        }
+    }
+
+    // Separate newly added vs merged-with-existing-UI rows (NEVER reject re-upload — merge cleanly!)
+    const newBatters = [];
+    const updatedBatters = [];
+    for (const b of batters) {
+        const k = normalizePlayerKey(b.name);
+        if (existingBatKeys.has(k)) {
+            updatedBatters.push(b);
+            dedupeLog.push({ recordType: 'batter', key: `inn${targetInnings}::bat:${k}`, rule: 'ui_merge=(innings,normalized_name)', action: 'merged_into_existing_ui_row', item: b.name });
+        } else {
+            newBatters.push(b);
+        }
+    }
+
+    const newBowlers = [];
+    const updatedBowlers = [];
+    for (const bw of bowlers) {
+        const k = normalizePlayerKey(bw.name);
+        const ak = canonicalAliasKey(bw.name);
+        if (existingBowlKeys.has(k) || existingBowlKeys.has(ak)) {
+            updatedBowlers.push(bw);
+            dedupeLog.push({ recordType: 'bowler', key: `inn${targetInnings}::bowl:${ak}`, rule: 'ui_merge=(innings,alias_name)', action: 'merged_into_existing_ui_row', item: bw.name });
+        } else {
+            newBowlers.push(bw);
+        }
+    }
+
+    // Check single-section not found across ALL uploaded frames
+    const allUnsupported = frameResults.length > 0 && frameResults.every(f => f?.unsupported);
+    let sectionNotFound = false;
+    let sectionNotFoundMessage = null;
+    if (!allUnsupported) {
+        if (scanMode === 'bat' && batters.length === 0) {
+            sectionNotFound = true;
+            sectionNotFoundMessage = 'No batting section found in this screenshot';
+        } else if (scanMode === 'bowl' && bowlers.length === 0) {
+            sectionNotFound = true;
+            sectionNotFoundMessage = 'No bowling section found in this screenshot';
+        } else if (scanMode === 'session' && inningsEngines[1].sessCalc.rawSessionRows.length === 0 && inningsEngines[2].sessCalc.rawSessionRows.length === 0) {
+            sectionNotFound = true;
+            sectionNotFoundMessage = 'No session table found in this screenshot';
+        } else if (scanMode === 'fow' && !inningsEngines[1].fowCalc.hasEvents && !inningsEngines[2].fowCalc.hasEvents) {
+            sectionNotFound = true;
+            sectionNotFoundMessage = 'No FOW found in this screenshot';
         }
     }
 
     const structuredMatchOutput = {
+        scanMode,
+        scanModeLabel: SCAN_MODE_LABELS[scanMode] || scanMode,
+        appBarMeta,
         matchResult: {
             winner: matchResult?.winner ?? null,
             winnerCode: matchResult?.winnerCode ?? null,
@@ -615,21 +647,23 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
             reducedOvers: matchResult?.reducedOvers ?? null,
             trophyVerified: matchResult?.trophyVerified ?? null
         },
-        innings: inningsStructured
+        innings: inningsStructured,
+        dedupeLog
     };
 
-    const newBatters = batters.filter(b => !existingBatKeys.has(normalizePlayerKey(b.name)));
-    const newBowlers = bowlers.filter(bw => !existingBowlKeys.has(normalizePlayerKey(bw.name)));
-    const skippedDuplicates = (batters.length - newBatters.length) + (bowlers.length - newBowlers.length);
-
-    const allUnsupported = frameResults.length > 0 && frameResults.every(f => f?.unsupported);
-
     return {
+        scanMode,
+        scanModeLabel: SCAN_MODE_LABELS[scanMode] || scanMode,
+        allowHeaderWrite,
         unsupported: allUnsupported,
         unsupportedMessage: allUnsupported ? (unsupportedMessages[0] || 'Unsupported page') : null,
+        sectionNotFound,
+        sectionNotFoundMessage,
         pageTypes: [...pageTypes],
         batters: newBatters,
+        updatedBatters,
         bowlers: newBowlers,
+        updatedBowlers,
         allBatters: batters,
         allBowlers: bowlers,
         fow: activeFow.fallOfWickets,
@@ -637,10 +671,10 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
         fowStageLogs,
         sessionsByInnings: { 1: inningsEngines[1].sessCalc, 2: inningsEngines[2].sessCalc },
         inningsHeaderMeta,
+        appBarMeta,
         powerplay,
         didNotBat: [...didNotBatSet],
         extras,
-        // Rule R2: header totalMeta is ALWAYS preserved as source of truth!
         totalMeta: effTotalRuns !== null
             ? { runs: effTotalRuns, wkts: effTotalWkts, overs: effTotalOvers, oversStr: effTotalOversStr, team: activeHdr.team || null }
             : totalMeta,
@@ -649,9 +683,10 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
         phaseWkts: activeFow.hasEvents ? activeFow.pitchStatsPhaseWkts : null,
         phaseRuns: activeSess.brackets.length > 0 ? activeSess.pitchStatsPhaseRuns : null,
         structuredMatchOutput,
+        dedupeLog,
         checks,
         repairs,
         warnings,
-        skippedDuplicates
+        mergedExistingCount: updatedBatters.length + updatedBowlers.length
     };
 }

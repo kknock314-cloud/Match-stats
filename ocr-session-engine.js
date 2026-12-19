@@ -1,20 +1,25 @@
 /**
- * PitchStats Pro V97 — Independent CREX Session Table & Phase-Wise Run Calculation Engine (Rule R4)
+ * PitchStats Pro V98 — Independent CREX Session Table & Phase-Wise Run Engine (Addendum v3)
  *
- * Strictly enforces:
- * - Tolerant CREX innings heading match: /^([A-Z]{2,5})\s*[-–]\s*(1st|2nd|Ist|lst|lnd)\s*Inn/i
- * - Extracts all 5 columns (Session, Min, Max, Open, Pass); ONLY Pass is used as cumulative runs.
- * - Validates Min <= Open <= Max, strictly increasing Pass, last Pass <= innings total,
- *   Pass == total when N == innings overs, and green/red hue cross-check against Pass vs Open.
- * - Derived final bracket when innings ends before next checkpoint (DC 114/10 in 18.2 -> 16-18.2 = 17,
- *   Sixers 163/7 in 17.0 -> 16-17 = 21) with source: "derived_from_total" and overs_played.
- * - Merged bracket when middle checkpoint is missing (Thunder 163/6 in 17.0, Pass 55/80/163 -> 11-17 = 83,
- *   split_available: false). Never fabricates missing 15-over or 20-over rows!
- * - Maps derived 16-X final brackets cleanly to PitchStats `ov20` so the 4th card shows 21/0 (never 0/0),
- *   while leaving `ov15`/`ov20` null when merged 11-17 has `split_available: false`.
+ * Measured CREX column bands (reference 1080x2408):
+ *   Session < 0.31 | Min 0.31-0.49 (0.408) | Max 0.49-0.64 (0.563) |
+ *   Open 0.64-0.77 (0.719) | chevron 0.77-0.87 (0.82) | Pass 0.87-0.96 (0.922)
+ *
+ * Per-record-type dedupe key: (inningsNumber, overN) with explicit dedupeLog.
+ * Supports merged brackets (e.g. SYT 11-17 = 83 with split_available = false & wicketsSplit { '11-15': 2, '16-17': 1 })
+ * and derived final brackets (e.g. SYS 16-17 = 21, DC 16-18.2 = 17 with source = 'derived_from_total').
  */
 
 import { parseCricketOverBall } from './ocr-fow-engine.js';
+
+export const SESSION_BANDS = Object.freeze({
+    sessionMax: 0.31,
+    min: [0.31, 0.49, 0.408],
+    max: [0.49, 0.64, 0.563],
+    open: [0.64, 0.77, 0.719],
+    chevron: [0.77, 0.87, 0.820],
+    pass: [0.87, 0.965, 0.922]
+});
 
 export const PHASE_DEFINITIONS = [
     { key: '1-6',   field: 'ov6',  startOver: 1,  endOver: 6,  prevMilestone: 0  },
@@ -28,10 +33,9 @@ export function parseCrexSessionInningsHeading(text) {
     const m = raw.match(/\b([A-Za-z]{2,5})\s*[-–]\s*(1st|2nd|Ist|lst|1nd|lnd|2st)\s*Inn(?:ings?)?\b/i);
     if (!m) return null;
     const tag = m[2].toLowerCase();
-    const inningsNumber = (tag.startsWith('2')) ? 2 : 1;
     return {
         teamCode: m[1].toUpperCase(),
-        inningsNumber
+        inningsNumber: tag.startsWith('2') ? 2 : 1
     };
 }
 
@@ -43,7 +47,12 @@ export function parseCrexSessionRow(row, colCenters) {
     const sessionOver = parseInt(overM[1], 10);
     if (Number.isNaN(sessionOver) || sessionOver <= 0 || sessionOver > 50) return null;
 
-    const cols = colCenters || { min: 0.41, max: 0.56, open: 0.72, trend: 0.82, pass: 0.92 };
+    const cols = {
+        min: colCenters?.min ?? SESSION_BANDS.min[2],
+        max: colCenters?.max ?? SESSION_BANDS.max[2],
+        open: colCenters?.open ?? SESSION_BANDS.open[2],
+        pass: colCenters?.pass ?? SESSION_BANDS.pass[2]
+    };
     const words = Array.isArray(row?.words) ? row.words : [];
 
     let minVal = null, maxVal = null, openVal = null, passVal = null;
@@ -53,7 +62,7 @@ export function parseCrexSessionRow(row, colCenters) {
     if (words.length > 0) {
         const rightNums = [];
         for (const w of words) {
-            if (w.nxc < 0.30) continue;
+            if (w.nxc < SESSION_BANDS.sessionMax) continue;
             const raw = String(w.text || '').trim();
             if (raw === '<' || raw === '>' || raw === '‹' || raw === '›') {
                 trend = (raw === '<' || raw === '‹') ? '<' : '>';
@@ -64,15 +73,23 @@ export function parseCrexSessionRow(row, colCenters) {
             const num = parseInt(clean, 10);
             rightNums.push({ num, nxc: w.nxc, conf: w.conf ?? 85, colorTag: w.color?.tag || null });
 
-            const dists = [
-                ['min', Math.abs(w.nxc - cols.min)],
-                ['max', Math.abs(w.nxc - cols.max)],
-                ['open', Math.abs(w.nxc - cols.open)],
-                ['pass', Math.abs(w.nxc - cols.pass)]
-            ].sort((a, b) => a[1] - b[1]);
+            // Assign strictly by measured CREX band + nearest calibrated center
+            let slot = null;
+            if (w.nxc >= 0.31 && w.nxc < 0.49) slot = 'min';
+            else if (w.nxc >= 0.49 && w.nxc < 0.64) slot = 'max';
+            else if (w.nxc >= 0.64 && w.nxc < 0.77) slot = 'open';
+            else if (w.nxc >= 0.85 && w.nxc <= 0.97) slot = 'pass';
+            else {
+                const dists = [
+                    ['min', Math.abs(w.nxc - cols.min)],
+                    ['max', Math.abs(w.nxc - cols.max)],
+                    ['open', Math.abs(w.nxc - cols.open)],
+                    ['pass', Math.abs(w.nxc - cols.pass)]
+                ].sort((a, b) => a[1] - b[1]);
+                if (dists[0][1] <= 0.085) slot = dists[0][0];
+            }
 
-            if (dists[0][1] <= 0.088) {
-                const slot = dists[0][0];
+            if (slot) {
                 confs.push(w.conf ?? 85);
                 if (slot === 'min' && minVal === null) minVal = num;
                 else if (slot === 'max' && maxVal === null) maxVal = num;
@@ -84,7 +101,7 @@ export function parseCrexSessionRow(row, colCenters) {
                 }
             }
         }
-        // Spec fallback: take Pass as right-most numeric token in the row if Pass slot missed
+        // Fallback: right-most numeric token in the row >= 0.80 is Pass
         if (passVal === null && rightNums.length > 0) {
             rightNums.sort((a, b) => b.nxc - a.nxc);
             if (rightNums[0].nxc >= 0.80) {
@@ -115,9 +132,9 @@ export function parseCrexSessionRow(row, colCenters) {
     }
     if (openVal !== null && passColor) {
         if (passVal > openVal && passColor === 'red') {
-            rowWarnings.push(`${sessionOver}o colour cross-check: Pass(${passVal}) > Open(${openVal}) but sampled red`);
+            rowWarnings.push(`${sessionOver}o colour mismatch: Pass(${passVal}) > Open(${openVal}) but sampled red`);
         } else if (passVal < openVal && passColor === 'green') {
-            rowWarnings.push(`${sessionOver}o colour cross-check: Pass(${passVal}) < Open(${openVal}) but sampled green`);
+            rowWarnings.push(`${sessionOver}o colour mismatch: Pass(${passVal}) < Open(${openVal}) but sampled green`);
         }
     }
 
@@ -147,10 +164,11 @@ function formatPhaseEndOver(totalBalls) {
     return rem === 0 ? String(whole) : `${whole}.${rem}`;
 }
 
-export function calculateInningsSessionPhases(sessionRows = [], inningsMeta = {}, wicketPhases = null) {
+export function calculateInningsSessionPhases(sessionRows = [], inningsMeta = {}, wicketPhases = null, inningsNumber = 1) {
     const errors = [];
     const warnings = [];
     const rawExtractedRows = [];
+    const dedupeLog = [];
 
     const passByOver = new Map();
     for (const row of (sessionRows || [])) {
@@ -161,20 +179,33 @@ export function calculateInningsSessionPhases(sessionRows = [], inningsMeta = {}
 
         if (Array.isArray(row.warnings)) warnings.push(...row.warnings);
 
-        rawExtractedRows.push({
-            over: ov,
-            min: row.min ?? null,
-            max: row.max ?? null,
-            open: row.open ?? null,
-            pass: passVal,
-            trend: row.trend ?? null,
-            passColor: row.passColor ?? null,
-            confidence: row.confidence ?? 85
-        });
-
+        const dedupeKey = `inn${inningsNumber}::session_ov:${ov}`;
         const existing = passByOver.get(ov);
-        if (!existing || (row.confidence ?? 85) >= (existing.confidence ?? 85)) {
+        if (existing) {
+            const upgrade = (row.confidence ?? 85) > (existing.confidence ?? 85);
+            dedupeLog.push({
+                recordType: 'session',
+                key: dedupeKey,
+                rule: 'session_key=(innings,overN)',
+                action: upgrade ? 'merged_upgraded' : 'skipped_duplicate',
+                kept: `${ov}o=${existing.pass}`,
+                incoming: `${ov}o=${passVal}`
+            });
+            if (upgrade) {
+                passByOver.set(ov, { over: ov, pass: passVal, source: 'pass_table', confidence: row.confidence ?? 85 });
+            }
+        } else {
             passByOver.set(ov, { over: ov, pass: passVal, source: 'pass_table', confidence: row.confidence ?? 85 });
+            rawExtractedRows.push({
+                over: ov,
+                min: row.min ?? null,
+                max: row.max ?? null,
+                open: row.open ?? null,
+                pass: passVal,
+                trend: row.trend ?? null,
+                passColor: row.passColor ?? null,
+                confidence: row.confidence ?? 85
+            });
         }
     }
 
@@ -192,7 +223,6 @@ export function calculateInningsSessionPhases(sessionRows = [], inningsMeta = {}
     const oversPlayedStr = parsedEndOver ? parsedEndOver.over : null;
     const isShortened = actualBalls !== null && actualBalls < 120;
 
-    // Validate strictly increasing Pass values & last Pass <= total
     const sortedMilestones = [...passByOver.values()].sort((a, b) => a.over - b.over);
     for (let i = 1; i < sortedMilestones.length; i++) {
         if (sortedMilestones[i].pass < sortedMilestones[i - 1].pass) {
@@ -210,7 +240,6 @@ export function calculateInningsSessionPhases(sessionRows = [], inningsMeta = {}
         }
     }
 
-    // Build chronological brackets strictly from actual Pass checkpoints (Rule R4)
     const brackets = [];
     const pitchStatsPhaseRuns = { ov6: null, ov10: null, ov15: null, ov20: null };
     const standardFieldByEnd = { 6: 'ov6', 10: 'ov10', 15: 'ov15', 20: 'ov20' };
@@ -224,11 +253,11 @@ export function calculateInningsSessionPhases(sessionRows = [], inningsMeta = {}
         const phaseLabel = `${startOv}-${endOv}`;
         const runs = cp.pass - prevCum;
 
-        // Detect merged bracket when a standard intermediate checkpoint (e.g. 10 or 15) was skipped (like SYT 6, 10, 17)
         const skippedStandards = [6, 10, 15].filter(m => m > prevOver && m < endOv);
         const isMerged = skippedStandards.length > 0;
 
         let wktsInBracket = null;
+        let wicketsSplit = null;
         if (wicketPhases && typeof wicketPhases === 'object') {
             if (phaseLabel === '1-6') wktsInBracket = wicketPhases['1-6'] ?? null;
             else if (phaseLabel === '7-10') wktsInBracket = wicketPhases['7-10'] ?? null;
@@ -236,7 +265,10 @@ export function calculateInningsSessionPhases(sessionRows = [], inningsMeta = {}
             else if (phaseLabel === '16-20') wktsInBracket = wicketPhases['16-20'] ?? null;
             else if (startOv === 11 && endOv > 15) {
                 const w11 = wicketPhases['11-15'], w16 = wicketPhases['16-20'];
-                if (w11 !== null && w11 !== undefined && w16 !== null && w16 !== undefined) wktsInBracket = w11 + w16;
+                if (w11 !== null && w11 !== undefined && w16 !== null && w16 !== undefined) {
+                    wktsInBracket = w11 + w16;
+                    wicketsSplit = { '11-15': w11, [`16-${endOv}`]: w16 };
+                }
             }
         }
 
@@ -246,6 +278,7 @@ export function calculateInningsSessionPhases(sessionRows = [], inningsMeta = {}
             endOver: endOv,
             runs: runs >= 0 ? runs : null,
             wickets: wktsInBracket,
+            ...(wicketsSplit ? { wicketsSplit } : {}),
             cumulativeStart: prevCum,
             cumulativeEnd: cp.pass,
             source: prevOver === 0 ? 'pass_milestone' : 'pass_difference',
@@ -256,19 +289,15 @@ export function calculateInningsSessionPhases(sessionRows = [], inningsMeta = {}
         };
         brackets.push(entry);
 
-        // Only populate standard PitchStats phase slots when exact non-merged phase matches
         if (!isMerged && runs >= 0 && standardFieldByEnd[endOv]) {
             const expectedStarts = { 6: 1, 10: 7, 15: 11, 20: 16 };
-            if (startOv === expectedStarts[endOv]) {
-                pitchStatsPhaseRuns[standardFieldByEnd[endOv]] = runs;
-            }
+            if (startOv === expectedStarts[endOv]) pitchStatsPhaseRuns[standardFieldByEnd[endOv]] = runs;
         }
 
         prevOver = endOv;
         prevCum = cp.pass;
     }
 
-    // Rule R4: Derived final bracket if innings ended after last checkpoint (and last Pass != actual total)
     let finalPartialPhase = null;
     const lastPassEqualsTotal = sortedMilestones.length > 0 && actualRuns !== null && prevCum === actualRuns &&
         (actualBalls === null || actualBalls <= prevOver * 6);
@@ -310,19 +339,13 @@ export function calculateInningsSessionPhases(sessionRows = [], inningsMeta = {}
             };
             brackets.push(finalPartialPhase);
 
-            // Map derived 16-X (e.g. 16-17 = 21 or 16-18.2 = 17) into PitchStats `ov20` slot so UI shows 21/0!
-            if (startOv === 16 && !isMerged) {
-                pitchStatsPhaseRuns.ov20 = derivedRuns;
-            } else if (startOv === 11 && actualBalls === 90 && !isMerged) {
-                // Chase finished exactly at 15.0 without a 15-over Pass row -> exact 11-15!
-                pitchStatsPhaseRuns.ov15 = derivedRuns;
-            }
+            if (startOv === 16 && !isMerged) pitchStatsPhaseRuns.ov20 = derivedRuns;
+            else if (startOv === 11 && actualBalls === 90 && !isMerged) pitchStatsPhaseRuns.ov15 = derivedRuns;
         } else {
             errors.push(`Actual total (${actualRuns}) < last Pass (${prevOver}o=${prevCum})`);
         }
     }
 
-    // Also build fixed 4-phase standard view for backward-compatible diagnostics
     const sessions = PHASE_DEFINITIONS.map(def => {
         const exact = brackets.find(b => b.phase === def.key);
         if (exact) return exact;
@@ -355,6 +378,7 @@ export function calculateInningsSessionPhases(sessionRows = [], inningsMeta = {}
         overs_played: oversPlayedStr,
         isShortenedInnings: isShortened,
         reconciled,
+        dedupeLog,
         errors,
         warnings
     };

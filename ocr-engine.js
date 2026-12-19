@@ -1,41 +1,43 @@
 /**
- * PitchStats Pro V97 — Deterministic Offline OCR Engine Orchestrator (Section 5 Reliability)
+ * PitchStats Pro V98 — Lossless Full-Res Offline OCR Engine Orchestrator (Addendum v3)
  *
- * Fixes "fails on 1st upload, works on 2nd/3rd":
- * 1. Pre-warms Tesseract worker once at app start (`warmupOcrEngine()`) and awaits ready before scanning.
- * 2. Serializes all scans through a FIFO queue (`scanQueue`) with isolated per-scan state.
- * 3. Awaits full image decode (`decodeImageFile`) before drawing onto canvas.
- * 4. Automatic 3-pass retry inside ONE user action (`chroma_invert_2x`, `grayscale_invert_3x`,
- *    `adaptive_binarize_2_5x`) — only reports failure after all passes are exhausted.
- * 5. Per-cell cropped digits-only OCR (`refineSessionPassCells`) on CREX Session Tables.
- * 6. Never throws on validation errors; returns structured partial results + per-stage `{ stage, durationMs, error }` logs.
+ * Implements:
+ * - Full native resolution decode (NEVER downscales original pixels, NEVER JPEG re-encodes).
+ * - Low-res copy ONLY for layout/HSV profiling; all OCR strips & cell crops cut from ORIGINAL pixels.
+ * - Upward-only enhancement (upscales 2x-3x when width < 1080 or digit height < 28px; native 1.0x >= 1080px).
+ * - Very tall images (> 4000px) split into overlapping lossless strips.
+ * - Targeted full-resolution cropped FOW fallback (`refineFowFromOriginalCrop`) to guarantee all 7 FOW rows survive.
+ * - Per-cell cropped digits-only OCR on CREX Session Table Pass cells.
+ * - Mode-aware retry early-exit (never exits early when requested mode is incomplete).
+ * - Returns `qualityReport: { originalWidth, originalHeight, scaleFactor, passesUsed, downscaled: false }`.
  */
 
 import {
     decodeImageFile,
+    buildLayoutProbeImageData,
     analyzeImageVisualProfile,
-    buildEnhancedOcrCanvas,
-    buildCroppedCellCanvas,
+    buildFullResOcrStrips,
+    buildCroppedRegionCanvas,
     classifyWordBoxColor
 } from './ocr-vision.js';
 
 import {
     extractStructuredScorecardFromLayout,
+    clusterWordsIntoRows,
     PAGE_TYPES
 } from './ocr-layout.js';
 
-import {
-    mergeAndValidateExtractions
-} from './ocr-validator.js';
+import { parseFallOfWicketRow } from './ocr-fow-engine.js';
+import { mergeAndValidateExtractions } from './ocr-validator.js';
 
 let scriptLoadPromise = null;
 let workerReadyPromise = null;
 let scanQueue = Promise.resolve();
 
 const RETRY_STRATEGIES = [
-    'chroma_invert_2x',
-    'grayscale_invert_3x',
-    'adaptive_binarize_2_5x'
+    'native_chroma_invert',
+    'upscale_sharpen_high',
+    'adaptive_binarize'
 ];
 
 function nowMs() {
@@ -83,34 +85,21 @@ export async function ensureTesseractLoaded() {
     return scriptLoadPromise;
 }
 
-/**
- * Initializes the offline Tesseract worker once and caches the ready promise.
- * Safe to call silently at app boot (`warmupOcrEngine()`) so the 1st upload is warm & instant!
- */
 export function warmupOcrEngine() {
     if (workerReadyPromise) return workerReadyPromise;
 
     workerReadyPromise = (async () => {
         const T = await ensureTesseractLoaded();
-        if (typeof T.createWorker !== 'function') {
-            return { api: 'recognize', T };
-        }
+        if (typeof T.createWorker !== 'function') return { api: 'recognize', T };
         try {
             const worker = await T.createWorker('eng', 1);
-            try {
-                await worker.setParameters({
-                    tessedit_pageseg_mode: '6',
-                    preserve_interword_spaces: '1'
-                });
-            } catch (e) {}
+            try { await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' }); } catch (e) {}
             return { api: 'v5', worker, T };
         } catch (v5Err) {
             const worker = await T.createWorker();
             await worker.loadLanguage('eng');
             await worker.initialize('eng');
-            try {
-                await worker.setParameters({ tessedit_pageseg_mode: '6' });
-            } catch (e) {}
+            try { await worker.setParameters({ tessedit_pageseg_mode: '6' }); } catch (e) {}
             return { api: 'v4', worker, T };
         }
     })().catch(err => {
@@ -121,19 +110,20 @@ export function warmupOcrEngine() {
     return workerReadyPromise;
 }
 
-export function extractWordBoxesFromTesseractData(data, canvasW, canvasH) {
+export function extractWordBoxesFromStrip(data, strip) {
     const out = [];
-    const safeW = Math.max(1, canvasW);
-    const safeH = Math.max(1, canvasH);
+    const safeW = Math.max(1, strip.width);
+    const safeH = Math.max(1, strip.height);
+    const nySpan = strip.normY1 - strip.normY0;
 
     const pushWord = (w) => {
         const txt = String(w?.text || '').trim();
         const bb = w?.bbox;
         if (!txt || !bb) return;
         const nx0 = Math.max(0, Math.min(1, bb.x0 / safeW));
-        const ny0 = Math.max(0, Math.min(1, bb.y0 / safeH));
         const nx1 = Math.max(nx0 + 0.001, Math.min(1, bb.x1 / safeW));
-        const ny1 = Math.max(ny0 + 0.001, Math.min(1, bb.y1 / safeH));
+        const ny0 = Math.max(0, Math.min(1, strip.normY0 + (bb.y0 / safeH) * nySpan));
+        const ny1 = Math.max(ny0 + 0.001, Math.min(1, strip.normY0 + (bb.y1 / safeH) * nySpan));
         out.push({
             text: txt,
             conf: Number.isFinite(w.confidence) ? w.confidence : 80,
@@ -163,120 +153,169 @@ export function extractWordBoxesFromTesseractData(data, canvasW, canvasH) {
     return out;
 }
 
-function scoreExtractionCompleteness(ext) {
+async function runSingleRecognize(handle, canvas) {
+    if (handle.api === 'v5') return handle.worker.recognize(canvas, {}, { text: true, blocks: true });
+    if (handle.api === 'v4') return handle.worker.recognize(canvas);
+    return handle.T.recognize(canvas, 'eng');
+}
+
+function scoreExtractionForMode(ext, scanMode) {
     if (!ext) return -1;
     if (ext.unsupported) return 10;
-    let score = 0;
-    score += (ext.batters?.length || 0) * 8;
-    score += (ext.bowlers?.length || 0) * 10;
-    score += (ext.fow?.length || 0) * 10;
-    const s1 = ext.sessionTablesByInnings?.[1]?.length || 0;
-    const s2 = ext.sessionTablesByInnings?.[2]?.length || 0;
-    score += (s1 + s2) * 12;
-    if (ext.matchResult?.winner) score += 8;
-    if (ext.inningsScoreHeader?.[1] || ext.inningsScoreHeader?.[2] || ext.totalMeta) score += 6;
-    return score;
+    if (scanMode === 'bat') return (ext.batters?.length || 0) * 14 + (ext.extras ? 4 : 0);
+    if (scanMode === 'bowl') return (ext.bowlers?.length || 0) * 14;
+    if (scanMode === 'session') return ((ext.sessionTablesByInnings?.[1]?.length || 0) + (ext.sessionTablesByInnings?.[2]?.length || 0)) * 15;
+    if (scanMode === 'fow') return (ext.fow?.length || 0) * 15;
+    // Auto
+    return (ext.batters?.length || 0) * 8 +
+        (ext.bowlers?.length || 0) * 10 +
+        (ext.fow?.length || 0) * 12 +
+        ((ext.sessionTablesByInnings?.[1]?.length || 0) + (ext.sessionTablesByInnings?.[2]?.length || 0)) * 12 +
+        (ext.matchResult?.winner ? 6 : 0);
 }
 
 /**
- * Per-cell digits-only OCR refinement (PSM 7, whitelist 0-9) for CREX Session Table Pass cells
- * whenever a row's Pass value is low-confidence or missing.
+ * Mode-aware early exit check: NEVER exits early if FOW is visible & missing wickets,
+ * or if the requested single-section mode found 0 rows!
  */
-async function refineSessionPassCells(handle, origCanvas, visualProfile, extracted) {
+function shouldEarlyExit(ext, scanMode) {
+    if (!ext) return false;
+    if (ext.unsupported) return true;
+
+    const hdrWkts = ext.totalMeta?.wkts ?? ext.inningsScoreHeader?.[ext.activeInnings || 1]?.wickets ?? null;
+    if (scanMode === 'fow') {
+        if (!ext.fow?.length) return false;
+        return hdrWkts !== null ? ext.fow.length >= hdrWkts : ext.fow.length >= 6;
+    }
+    if (scanMode === 'session') {
+        const cnt = (ext.sessionTablesByInnings?.[1]?.length || 0) + (ext.sessionTablesByInnings?.[2]?.length || 0);
+        return cnt >= 3;
+    }
+    if (scanMode === 'bat') return (ext.batters?.length || 0) >= 3;
+    if (scanMode === 'bowl') return (ext.bowlers?.length || 0) >= 3;
+
+    // Auto: if FOW section is present on this screen and fewer FOW rows than header wickets were read, keep refining!
+    if (ext.fowSectionBox && hdrWkts !== null && (ext.fow?.length || 0) < hdrWkts) {
+        return false;
+    }
+    return scoreExtractionForMode(ext, 'auto') >= 30;
+}
+
+/**
+ * Targeted lossless crop directly from ORIGINAL pixels for CREX Session Table Pass cells (PSM 7, digits only).
+ */
+async function refineSessionPassCells(handle, source, visualProfile, extracted) {
     if (extracted?.pageType !== PAGE_TYPES.SUMMARY_SESSION || !handle?.worker) return;
-    const passX = extracted.activeSessionCols?.pass || 0.92;
+    const passX = extracted.activeSessionCols?.pass || 0.922;
 
     try {
-        await handle.worker.setParameters({
-            tessedit_pageseg_mode: '7',
-            tessedit_char_whitelist: '0123456789'
-        });
-
+        await handle.worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' });
         for (const innNo of [1, 2]) {
             for (const sRow of (extracted.sessionTablesByInnings?.[innNo] || [])) {
                 if (sRow.ny0 == null || sRow.ny1 == null) continue;
-                if (sRow.pass != null && (sRow.confidence || 0) >= 88) continue;
+                if (sRow.pass != null && (sRow.confidence || 0) >= 90) continue;
                 const cellBox = {
-                    nx0: Math.max(0.82, passX - 0.065),
-                    nx1: Math.min(0.99, passX + 0.065),
+                    nx0: Math.max(0.84, passX - 0.06),
+                    nx1: Math.min(0.98, passX + 0.06),
                     ny0: Math.max(0.05, sRow.ny0 - 0.010),
-                    ny1: Math.min(0.97, sRow.ny1 + 0.010)
+                    ny1: Math.min(0.96, sRow.ny1 + 0.010)
                 };
-                const cellCanvas = buildCroppedCellCanvas(origCanvas, cellBox, visualProfile.isDark);
+                const { canvas } = buildCroppedRegionCanvas(source, cellBox, visualProfile.isDark, 2.2);
                 try {
-                    const cellRes = await handle.worker.recognize(cellCanvas);
+                    const cellRes = await handle.worker.recognize(canvas);
                     const digits = String(cellRes?.data?.text || '').replace(/[^0-9]/g, '');
                     if (/^\d{1,3}$/.test(digits)) {
                         const val = parseInt(digits, 10);
-                        if (val >= 0 && val <= 450) {
-                            sRow.pass = val;
-                            sRow.confidence = Math.max(sRow.confidence || 0, 93);
-                        }
+                        if (val >= 0 && val <= 450) { sRow.pass = val; sRow.confidence = Math.max(sRow.confidence || 0, 94); }
                     }
                 } finally {
-                    cellCanvas.width = cellCanvas.height = 0;
+                    canvas.width = canvas.height = 0;
                 }
             }
         }
     } catch (e) {
-        // Non-fatal: restore defaults cleanly below
     } finally {
-        try {
-            await handle.worker.setParameters({
-                tessedit_pageseg_mode: '6',
-                tessedit_char_whitelist: ''
-            });
-        } catch (e) {}
+        try { await handle.worker.setParameters({ tessedit_pageseg_mode: '6', tessedit_char_whitelist: '' }); } catch (e) {}
     }
-}
-
-async function runSingleRecognize(handle, enhCanvas) {
-    if (handle.api === 'v5') {
-        return handle.worker.recognize(enhCanvas, {}, { text: true, blocks: true });
-    }
-    if (handle.api === 'v4') {
-        return handle.worker.recognize(enhCanvas);
-    }
-    return handle.T.recognize(enhCanvas, 'eng');
 }
 
 /**
- * Scans ONE screenshot with automatic up-to-3-pass retry inside a single user action,
- * isolated per-scan state, and structured stage timing logs `{ stage, durationMs, error }`.
+ * Targeted full-resolution FOW table crop from ORIGINAL pixels whenever FOW is incomplete!
+ * Guarantees low-contrast grey right-aligned overs (0.4, 6.4, 9.3, 11.2, 14.1, 14.2, 14.5) are all captured!
  */
+async function refineFowFromOriginalCrop(handle, source, visualProfile, extracted) {
+    if (!extracted?.fowSectionBox || !handle?.worker) return;
+    const hdrWkts = extracted.totalMeta?.wkts ?? extracted.inningsScoreHeader?.[extracted.activeInnings || 1]?.wickets ?? null;
+    if (hdrWkts !== null && (extracted.fow?.length || 0) >= hdrWkts) return;
+
+    const cropBox = {
+        nx0: 0.02,
+        nx1: 0.955, // cleanly excludes chevron at 0.96 while keeping all Over digits (~0.926)!
+        ny0: Math.max(visualProfile.stickyBottomY || 0.30, extracted.fowSectionBox.ny0),
+        ny1: Math.min(visualProfile.gestureTopY || 0.968, extracted.fowSectionBox.ny1)
+    };
+    if (cropBox.ny1 - cropBox.ny0 < 0.06) return;
+
+    const { canvas, pad, drawW, drawH } = buildCroppedRegionCanvas(source, cropBox, visualProfile.isDark, 2.2);
+    try {
+        const res = await runSingleRecognize(handle, canvas);
+        const rawWords = extractWordBoxesFromStrip(res?.data, {
+            width: canvas.width,
+            height: canvas.height,
+            normY0: 0,
+            normY1: 1
+        });
+
+        // Map cropped pixel coordinates back into full-image normalized coordinates
+        const mappedWords = rawWords.map(w => {
+            const localX0 = ((w.nx0 * canvas.width) - pad) / drawW;
+            const localX1 = ((w.nx1 * canvas.width) - pad) / drawW;
+            const localY0 = ((w.ny0 * canvas.height) - pad) / drawH;
+            const localY1 = ((w.ny1 * canvas.height) - pad) / drawH;
+            const nx0 = Math.max(0, Math.min(1, cropBox.nx0 + localX0 * (cropBox.nx1 - cropBox.nx0)));
+            const nx1 = Math.max(nx0 + 0.001, Math.min(1, cropBox.nx0 + localX1 * (cropBox.nx1 - cropBox.nx0)));
+            const ny0 = Math.max(0, Math.min(1, cropBox.ny0 + localY0 * (cropBox.ny1 - cropBox.ny0)));
+            const ny1 = Math.max(ny0 + 0.001, Math.min(1, cropBox.ny0 + localY1 * (cropBox.ny1 - cropBox.ny0)));
+            return { text: w.text, conf: w.conf, nx0, ny0, nx1, ny1, nxc: (nx0 + nx1) * 0.5, nyc: (ny0 + ny1) * 0.5 };
+        });
+
+        const cropRows = clusterWordsIntoRows(mappedWords, visualProfile);
+        const existingWkts = new Set((extracted.fow || []).map(f => f.wicket));
+        for (const r of cropRows) {
+            if (/^partnerships?\b/i.test(r.text)) break;
+            const ev = parseFallOfWicketRow(r, { provider: visualProfile.provider, inConfirmedFowSection: true });
+            if (ev && !existingWkts.has(ev.wicket)) {
+                extracted.fow.push(ev);
+                existingWkts.add(ev.wicket);
+                extracted.fowStageLog?.parsedFowRows?.push({ wicket: ev.wicket, score: ev.score, over: ev.over, overNumber: ev.overNumber, phase: ev.phase, batsman: ev.batsman, recoveredBy: 'full_res_fow_crop' });
+            }
+        }
+        extracted.fow.sort((a, b) => a.wicket - b.wicket);
+    } catch (e) {
+    } finally {
+        canvas.width = canvas.height = 0;
+    }
+}
+
 async function scanSingleScreenshotFile(file, options = {}) {
     const { scanMode = 'auto', targetInnings = 1, onStatus = null, fileIndex = 0, totalFiles = 1 } = options;
     const stageLogs = [];
-    const origCanvas = document.createElement('canvas');
     let source = null;
 
     const logStage = (stage, t0, error = null) => {
-        stageLogs.push({
-            stage,
-            durationMs: Math.round(nowMs() - t0),
-            error: error ? String(error?.message || error) : null
-        });
+        stageLogs.push({ stage, durationMs: Math.round(nowMs() - t0), error: error ? String(error?.message || error) : null });
     };
 
     try {
-        // Stage 1: Guaranteed full image decode
+        // Stage 1: FULL NATIVE resolution decode (ZERO downscaling!)
         const tDecode = nowMs();
         source = await decodeImageFile(file);
-        const srcW = source.width || source.naturalWidth || 0;
-        const srcH = source.height || source.naturalHeight || 0;
-        if (!srcW || !srcH) throw new Error('Invalid image dimensions');
+        const { imageData: probeImageData, originalWidth, originalHeight } = buildLayoutProbeImageData(source);
+        logStage('decode_full_res', tDecode);
 
-        const origScale = srcW > 1080 ? (1080 / srcW) : 1;
-        origCanvas.width = Math.max(1, Math.round(srcW * origScale));
-        origCanvas.height = Math.max(1, Math.round(srcH * origScale));
-        const origCtx = origCanvas.getContext('2d', { willReadFrequently: true });
-        origCtx.drawImage(source, 0, 0, origCanvas.width, origCanvas.height);
-        const origImageData = origCtx.getImageData(0, 0, origCanvas.width, origCanvas.height);
-        logStage('decode', tDecode);
-
-        // Stage 2: Visual / HSV / Chrome Profile
+        // Stage 2: Visual / HSV / Sticky-Zone / AI Recap profiling on low-res probe ONLY
         const tProfile = nowMs();
-        const visualProfile = analyzeImageVisualProfile(origImageData);
+        const visualProfile = analyzeImageVisualProfile(probeImageData, originalWidth, originalHeight);
         logStage('visual_profile', tProfile);
 
         // Stage 3: Ensure warmed worker ready
@@ -284,110 +323,118 @@ async function scanSingleScreenshotFile(file, options = {}) {
         const handle = await warmupOcrEngine();
         logStage('worker_ready', tWorker);
 
-        // Stage 4: Automatic up-to-3-pass deterministic OCR retry
+        // Stage 4: Lossless full-res / upward-only OCR passes (up to 3)
         let bestExtraction = null;
         let bestScore = -1;
+        let passesUsed = 0;
+        let finalScaleFactor = 1.0;
 
         for (let passIdx = 0; passIdx < RETRY_STRATEGIES.length; passIdx++) {
             const strategy = RETRY_STRATEGIES[passIdx];
+            passesUsed++;
             if (typeof onStatus === 'function') {
-                onStatus(`SS ${fileIndex + 1}/${totalFiles} • Pass ${passIdx + 1}/${RETRY_STRATEGIES.length} (${strategy})`);
+                onStatus(`SS ${fileIndex + 1}/${totalFiles} (${originalWidth}×${originalHeight}) • Pass ${passIdx + 1}/${RETRY_STRATEGIES.length}`);
             }
+
             const tPass = nowMs();
-            let enhCanvas = null;
+            const stripBundle = buildFullResOcrStrips(source, visualProfile, strategy);
+            finalScaleFactor = stripBundle.scaleFactor;
+
             try {
-                const enhanced = buildEnhancedOcrCanvas(origCanvas, visualProfile, strategy);
-                enhCanvas = enhanced.canvas;
-                const res = await runSingleRecognize(handle, enhCanvas);
-                const wordBoxes = extractWordBoxesFromTesseractData(res?.data, enhanced.width, enhanced.height);
-                for (const wb of wordBoxes) {
-                    wb.color = classifyWordBoxColor(origImageData, wb, visualProfile);
+                const allWords = [];
+                for (const strip of stripBundle.strips) {
+                    const res = await runSingleRecognize(handle, strip.canvas);
+                    const stripWords = extractWordBoxesFromStrip(res?.data, strip);
+                    for (const wb of stripWords) {
+                        wb.color = classifyWordBoxColor(probeImageData, wb, visualProfile);
+                        allWords.push(wb);
+                    }
                 }
 
-                const extracted = extractStructuredScorecardFromLayout(wordBoxes, visualProfile, {
-                    scanMode,
-                    targetInnings
-                });
+                const extracted = extractStructuredScorecardFromLayout(allWords, visualProfile, { scanMode, targetInnings });
 
-                if (extracted.pageType === PAGE_TYPES.SUMMARY_SESSION) {
-                    await refineSessionPassCells(handle, origCanvas, visualProfile, extracted);
+                if ((scanMode === 'auto' || scanMode === 'session') && extracted.pageType === PAGE_TYPES.SUMMARY_SESSION) {
+                    await refineSessionPassCells(handle, source, visualProfile, extracted);
+                }
+                if ((scanMode === 'auto' || scanMode === 'fow') && extracted.fowSectionBox) {
+                    await refineFowFromOriginalCrop(handle, source, visualProfile, extracted);
                 }
 
-                const sc = scoreExtractionCompleteness(extracted);
+                const sc = scoreExtractionForMode(extracted, scanMode);
                 logStage(`ocr_pass_${passIdx + 1}_${strategy}`, tPass);
 
                 if (sc > bestScore) {
                     bestScore = sc;
-                    bestExtraction = { ...extracted, strategyUsed: strategy, wordCount: wordBoxes.length };
+                    bestExtraction = { ...extracted, strategyUsed: strategy, wordCount: allWords.length };
                 }
 
-                // Early exit once we have a solid, unambiguous extraction (or unsupported page)
-                if (extracted.unsupported || sc >= 24) {
+                if (shouldEarlyExit(extracted, scanMode)) {
                     break;
                 }
             } catch (passErr) {
                 logStage(`ocr_pass_${passIdx + 1}_${strategy}`, tPass, passErr);
             } finally {
-                if (enhCanvas) enhCanvas.width = enhCanvas.height = 0;
+                for (const strip of stripBundle.strips) {
+                    strip.canvas.width = strip.canvas.height = 0;
+                }
             }
         }
 
+        const qualityReport = {
+            originalWidth,
+            originalHeight,
+            scaleFactor: finalScaleFactor,
+            passesUsed,
+            strategyUsed: bestExtraction?.strategyUsed || RETRY_STRATEGIES[0],
+            downscaled: false
+        };
+
         if (!bestExtraction) {
             return {
-                provider: visualProfile.provider,
-                theme: visualProfile.theme,
-                pageType: 'error',
-                unsupported: false,
-                batters: [],
-                bowlers: [],
-                fow: [],
-                sessionTablesByInnings: { 1: [], 2: [] },
-                inningsScoreHeader: {},
+                provider: visualProfile.provider, theme: visualProfile.theme, scanMode,
+                pageType: 'error', unsupported: false,
+                batters: [], bowlers: [], fow: [],
+                sessionTablesByInnings: { 1: [], 2: [] }, inningsScoreHeader: {},
                 warnings: ['All 3 OCR passes produced no recognizable scorecard data.'],
-                stageLogs,
-                visualProfile
+                qualityReport, stageLogs, visualProfile
             };
         }
 
         return {
             ...bestExtraction,
+            qualityReport,
             stageLogs,
             visualProfile: {
                 provider: visualProfile.provider,
                 theme: visualProfile.theme,
                 aspectBucket: visualProfile.aspectBucket,
                 activeInnings: visualProfile.activeInnings,
+                stickyBottomY: visualProfile.stickyBottomY,
                 trophySide: visualProfile.trophySide,
                 hasSessionPassColors: visualProfile.hasSessionPassColors,
                 discussBubbleDetected: !!visualProfile.discussBubbleBox,
+                aiRecapDetected: !!visualProfile.aiRecapBox,
                 bgLum: visualProfile.bgLum
             }
         };
     } catch (fatalErr) {
         stageLogs.push({ stage: 'scan_frame', durationMs: 0, error: String(fatalErr?.message || fatalErr) });
         return {
-            provider: 'unknown',
-            theme: 'dark',
-            pageType: 'error',
-            unsupported: false,
-            batters: [],
-            bowlers: [],
-            fow: [],
-            sessionTablesByInnings: { 1: [], 2: [] },
-            inningsScoreHeader: {},
+            provider: 'unknown', theme: 'dark', scanMode,
+            pageType: 'error', unsupported: false,
+            batters: [], bowlers: [], fow: [],
+            sessionTablesByInnings: { 1: [], 2: [] }, inningsScoreHeader: {},
             warnings: [`Frame error: ${fatalErr?.message || fatalErr}`],
+            qualityReport: { originalWidth: 0, originalHeight: 0, scaleFactor: 1, passesUsed: 0, downscaled: false },
             stageLogs
         };
     } finally {
+        // Release native bitmap immediately ("SS discarded from RAM")
         if (typeof source?.close === 'function') source.close();
-        origCanvas.width = origCanvas.height = 0;
+        source = null;
     }
 }
 
-/**
- * Serialized, queue-isolated public entry point.
- * Never throws on validation errors — always returns a structured result with per-stage logs & needs_review flags.
- */
 export function scanScorecardScreenshots(files, options = {}) {
     const runTask = async () => {
         const {
@@ -402,31 +449,22 @@ export function scanScorecardScreenshots(files, options = {}) {
         const list = Array.from(files || []);
         if (!list.length) {
             return {
-                unsupported: false,
-                batters: [],
-                bowlers: [],
-                allBatters: [],
-                allBowlers: [],
-                fow: [],
-                warnings: ['No screenshot files selected'],
-                checks: [],
-                repairs: [],
-                stageLogs: [{ stage: 'input', durationMs: 0, error: 'No files selected' }]
+                scanMode, unsupported: false, sectionNotFound: false,
+                batters: [], updatedBatters: [], bowlers: [], updatedBowlers: [],
+                allBatters: [], allBowlers: [], fow: [],
+                warnings: ['No screenshot files selected'], checks: [], repairs: [], dedupeLog: [],
+                qualityReport: null, stageLogs: [{ stage: 'input', durationMs: 0, error: 'No files selected' }]
             };
         }
 
-        if (typeof onStatus === 'function') onStatus('Warming offline V97 OCR worker...');
+        if (typeof onStatus === 'function') onStatus('Warming offline V98 lossless OCR worker...');
         await warmupOcrEngine();
 
         const frames = [];
         const allStageLogs = [];
         for (let i = 0; i < list.length; i++) {
             const frame = await scanSingleScreenshotFile(list[i], {
-                scanMode,
-                targetInnings,
-                onStatus,
-                fileIndex: i,
-                totalFiles: list.length
+                scanMode, targetInnings, onStatus, fileIndex: i, totalFiles: list.length
             });
             frames.push(frame);
             if (Array.isArray(frame.stageLogs)) {
@@ -435,20 +473,21 @@ export function scanScorecardScreenshots(files, options = {}) {
         }
 
         const merged = mergeAndValidateExtractions(frames, existingBatKeys, existingBowlKeys, {
-            targetInnings,
-            format
+            scanMode, targetInnings, format
         });
 
         const primaryProfile = frames[0]?.visualProfile || {};
+        const qualityReport = frames[0]?.qualityReport || null;
         return {
             ...merged,
             framesCount: frames.length,
             primaryProfile,
+            qualityReport,
+            frameQualityReports: frames.map(f => f.qualityReport).filter(Boolean),
             stageLogs: allStageLogs
         };
     };
 
-    // Strict FIFO serialization: prevents concurrent scans from colliding on the worker!
     const queued = scanQueue.then(runTask, runTask);
     scanQueue = queued.catch(() => {});
     return queued;

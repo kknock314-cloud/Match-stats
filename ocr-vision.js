@@ -1,12 +1,20 @@
 /**
- * PitchStats Pro V97 — Deterministic Offline Computer Vision & RGB/HSV Pipeline
- * Fixes:
- * - Awaits full image decode (img.decode() / createImageBitmap) to prevent 1st-upload blank canvas reads.
- * - Detects CREX dark/light & Cricbuzz dark/light themes, active tab red underline, gold trophy side,
- *   active blue innings pill (1st vs 2nd), amber result banner, and floating bottom-right Discuss bubble.
- * - Always masks Android status bar, bottom home bar, and Discuss bubble so their digits never leak.
- * - Provides 3 deterministic preprocessing profiles for automatic single-click retries (2.2x, 3.0x, binarized)
- *   plus per-cell cropping for CREX Session Table digits-only OCR.
+ * PitchStats Pro V98 — Lossless Full-Resolution Offline CV & RGB/HSV Pipeline (Addendum v3)
+ *
+ * Image Quality Guarantees (Section 2):
+ * 1. Decodes original File at FULL NATIVE resolution (`createImageBitmap(file)` with NO resize option).
+ *    NEVER downscales original pixels and NEVER re-encodes as JPEG before OCR.
+ * 2. Low-resolution copy (max 540px wide) is used ONLY for layout & colour probing.
+ *    All OCR strips and cell crops are cut directly from the ORIGINAL full-resolution source!
+ * 3. Upward-only enhancement:
+ *    - If image width < 1080 OR estimated digit height < 28px -> upscale 2x–3x (bicubic / imageSmoothingQuality='high').
+ *    - If image width >= 1080 -> Pass 1 runs at 1.0x native lossless (or 1.5x on Pass 2/3 when confidence is low).
+ *    - Never scales downward (< 1.0) and never distorts aspect ratio.
+ * 4. Very tall images (height > 4000px): split into overlapping lossless vertical strips (<= 2400px tall)
+ *    instead of downscaling the whole image.
+ * 5. Dynamic sticky-zone detection: finds the exact bottom edge of the deep-blue innings selector pills
+ *    (`stickyBottomY`) while distinguishing them from the narrower right-side "Watch Recap" button inside AI Recap.
+ * 6. Right-edge chevron mask starts at x >= 0.954 (safely past FOW Over ~0.926, Batting SR ~0.933, Bowling Eco ~0.930).
  */
 
 export function rgbToHsv(r, g, b) {
@@ -37,8 +45,7 @@ function medianOfSorted(arr) {
 }
 
 /**
- * Fully decodes an image File before canvas drawing.
- * Eliminates the classic mobile 1st-upload race where onload fires before pixels are decoded.
+ * Decodes original file at FULL NATIVE resolution (no resize option, lossless).
  */
 export async function decodeImageFile(file) {
     if (typeof createImageBitmap === 'function') {
@@ -53,16 +60,13 @@ export async function decodeImageFile(file) {
         img.decoding = 'sync';
         img.onload = async () => {
             try {
-                if (typeof img.decode === 'function') {
-                    await img.decode();
-                }
+                if (typeof img.decode === 'function') await img.decode();
             } catch (e) {}
             URL.revokeObjectURL(url);
-            if ((img.naturalWidth || img.width) > 0 && (img.naturalHeight || img.height) > 0) {
-                resolve(img);
-            } else {
-                reject(new Error('Decoded image has zero dimensions'));
-            }
+            const w = img.naturalWidth || img.width;
+            const h = img.naturalHeight || img.height;
+            if (w > 0 && h > 0) resolve(img);
+            else reject(new Error('Decoded image has zero dimensions'));
         };
         img.onerror = () => {
             URL.revokeObjectURL(url);
@@ -72,23 +76,41 @@ export async function decodeImageFile(file) {
     });
 }
 
-export function analyzeImageVisualProfile(imageData) {
-    const { width: w, height: h, data } = imageData;
-    const bodyLums = [];
-    const bodyR = [];
-    const bodyG = [];
-    const bodyB = [];
+/**
+ * Builds a fast low-res copy ONLY for layout/HSV visual profiling.
+ * NEVER fed to Tesseract OCR!
+ */
+export function buildLayoutProbeImageData(source) {
+    const origW = source.width || source.naturalWidth || 0;
+    const origH = source.height || source.naturalHeight || 0;
+    const probeScale = origW > 540 ? (540 / origW) : 1;
+    const pw = Math.max(1, Math.round(origW * probeScale));
+    const ph = Math.max(1, Math.round(origH * probeScale));
 
+    const c = document.createElement('canvas');
+    c.width = pw;
+    c.height = ph;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(source, 0, 0, origW, origH, 0, 0, pw, ph);
+    const imgData = ctx.getImageData(0, 0, pw, ph);
+    c.width = c.height = 0;
+    return { imageData: imgData, originalWidth: origW, originalHeight: origH };
+}
+
+export function analyzeImageVisualProfile(imageData, originalWidth = null, originalHeight = null) {
+    const { width: w, height: h, data } = imageData;
+    const origW = originalWidth || w;
+    const origH = originalHeight || h;
+
+    const bodyLums = [], bodyR = [], bodyG = [], bodyB = [];
     const yBodyStart = Math.floor(h * 0.16);
     const yBodyEnd = Math.floor(h * 0.90);
     const xBodyStart = Math.floor(w * 0.04);
     const xBodyEnd = Math.floor(w * 0.96);
-    const step = Math.max(2, Math.floor(Math.min(w, h) / 180));
+    const step = Math.max(1, Math.floor(Math.min(w, h) / 180));
 
     let greenHdrCount = 0, greenHdrTotal = 0;
     let blueLeftCount = 0, amberLeftCount = 0, leftTotal = 0;
-    let pillLeftBlue = 0, pillLeftTotal = 0;
-    let pillRightBlue = 0, pillRightTotal = 0;
     let yellowResHits = 0, yellowResTotal = 0;
     let greenPassHits = 0, redPassHits = 0, passColTotal = 0;
 
@@ -99,37 +121,22 @@ export function analyzeImageVisualProfile(imageData) {
             const nx = x / w;
             const idx = (ro + x) << 2;
             const r = data[idx], g = data[idx + 1], b = data[idx + 2];
-            const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-            bodyLums.push(lum);
-            bodyR.push(r);
-            bodyG.push(g);
-            bodyB.push(b);
+            bodyLums.push(0.299 * r + 0.587 * g + 0.114 * b);
+            bodyR.push(r); bodyG.push(g); bodyB.push(b);
 
             const hsv = rgbToHsv(r, g, b);
             if (ny < 0.30) {
                 greenHdrTotal++;
                 if (hsv.h >= 138 && hsv.h <= 188 && hsv.s >= 42 && hsv.v >= 35) greenHdrCount++;
             }
-            // Amber/gold match result banner works across collapsed (0.19..0.245) & uncollapsed (0.24..0.295) headers
             if (ny >= 0.19 && ny <= 0.295 && nx >= 0.08 && nx <= 0.92) {
                 yellowResTotal++;
                 if (hsv.h >= 30 && hsv.h <= 64 && hsv.s >= 28 && hsv.v >= 45) yellowResHits++;
             }
-            // Active innings pill button (y = 0.25..0.39)
-            if (ny >= 0.25 && ny <= 0.39) {
-                if (nx >= 0.04 && nx <= 0.48) {
-                    pillLeftTotal++;
-                    if (hsv.h >= 190 && hsv.h <= 236 && hsv.s >= 45 && hsv.v >= 28) pillLeftBlue++;
-                } else if (nx >= 0.52 && nx <= 0.96) {
-                    pillRightTotal++;
-                    if (hsv.h >= 190 && hsv.h <= 236 && hsv.s >= 45 && hsv.v >= 28) pillRightBlue++;
-                }
-            }
-            // Session Pass green (80-150 deg) and red (340-15 deg) column on right
-            if (ny >= 0.35 && ny <= 0.87 && nx >= 0.85 && nx <= 0.97) {
+            if (ny >= 0.35 && ny <= 0.88 && nx >= 0.86 && nx <= 0.96) {
                 passColTotal++;
-                if (hsv.h >= 80 && hsv.h <= 150 && hsv.s >= 28 && hsv.v >= 35) greenPassHits++;
-                else if ((hsv.h <= 15 || hsv.h >= 340) && hsv.s >= 28 && hsv.v >= 38) redPassHits++;
+                if (hsv.h >= 80 && hsv.h <= 150 && hsv.s >= 26 && hsv.v >= 34) greenPassHits++;
+                else if ((hsv.h <= 15 || hsv.h >= 340) && hsv.s >= 26 && hsv.v >= 36) redPassHits++;
             }
             if (ny >= 0.20 && ny <= 0.90 && nx <= 0.48) {
                 leftTotal++;
@@ -139,33 +146,72 @@ export function analyzeImageVisualProfile(imageData) {
         }
     }
 
-    bodyLums.sort((a, b) => a - b);
-    bodyR.sort((a, b) => a - b);
-    bodyG.sort((a, b) => a - b);
-    bodyB.sort((a, b) => a - b);
-
+    bodyLums.sort((a, b) => a - b); bodyR.sort((a, b) => a - b); bodyG.sort((a, b) => a - b); bodyB.sort((a, b) => a - b);
     const bgLum = medianOfSorted(bodyLums);
     const bgRgb = { r: medianOfSorted(bodyR), g: medianOfSorted(bodyG), b: medianOfSorted(bodyB) };
     const isDark = bgLum < 128;
 
+    // Detect deep-blue CREX selected innings pill (must span >= 32% of screen width inside left 0.04..0.48 OR right 0.50..0.96!)
+    // This cleanly rejects the narrower "Watch Recap" button (width ~25% at x=0.67..0.94) inside AI Recap!
+    let leftPillRows = [], rightPillRows = [];
+    let watchRecapRows = [];
+    for (let y = Math.floor(h * 0.22); y < Math.floor(h * 0.40); y++) {
+        const ro = y * w;
+        let lHits = 0, rHits = 0, rWatchHits = 0;
+        for (let x = Math.floor(w * 0.04); x < Math.floor(w * 0.48); x++) {
+            const idx = (ro + x) << 2;
+            const hsv = rgbToHsv(data[idx], data[idx + 1], data[idx + 2]);
+            if (hsv.h >= 190 && hsv.h <= 236 && hsv.s >= 45 && hsv.v >= 26) lHits++;
+        }
+        for (let x = Math.floor(w * 0.50); x < Math.floor(w * 0.96); x++) {
+            const idx = (ro + x) << 2;
+            const hsv = rgbToHsv(data[idx], data[idx + 1], data[idx + 2]);
+            if (hsv.h >= 190 && hsv.h <= 236 && hsv.s >= 45 && hsv.v >= 26) {
+                rHits++;
+                if (x >= w * 0.66) rWatchHits++;
+            }
+        }
+        const halfW = w * 0.44;
+        if (lHits >= halfW * 0.72) leftPillRows.push(y);
+        if (rHits >= halfW * 0.72) rightPillRows.push(y);
+        else if (rWatchHits >= w * 0.16 && rHits < halfW * 0.70) watchRecapRows.push(y);
+    }
+
+    let activeInnings = null;
+    let inningsPillBox = null;
+    let stickyBottomY = null;
+    const minPillHeight = Math.max(8, Math.floor(h * 0.025));
+
+    if (leftPillRows.length >= minPillHeight && leftPillRows.length >= rightPillRows.length) {
+        activeInnings = 1;
+        inningsPillBox = { ny0: leftPillRows[0] / h, ny1: leftPillRows[leftPillRows.length - 1] / h, side: 'left' };
+        stickyBottomY = Number((inningsPillBox.ny1 + 0.008).toFixed(4));
+    } else if (rightPillRows.length >= minPillHeight) {
+        activeInnings = 2;
+        inningsPillBox = { ny0: rightPillRows[0] / h, ny1: rightPillRows[rightPillRows.length - 1] / h, side: 'right' };
+        stickyBottomY = Number((inningsPillBox.ny1 + 0.008).toFixed(4));
+    }
+
+    // Detect "AI Recap" card box (y = 0.22..0.32 when Watch Recap blue pill detected and NO innings pills)
+    let aiRecapBox = null;
+    if (!inningsPillBox && watchRecapRows.length >= Math.max(6, Math.floor(h * 0.015))) {
+        const y0 = Math.max(0.215, (watchRecapRows[0] / h) - 0.020);
+        const y1 = Math.min(0.340, (watchRecapRows[watchRecapRows.length - 1] / h) + 0.032);
+        aiRecapBox = { nx0: 0.02, ny0: Number(y0.toFixed(4)), nx1: 0.98, ny1: Number(y1.toFixed(4)) };
+    }
+
     const greenRatio = greenHdrTotal > 0 ? greenHdrCount / greenHdrTotal : 0;
     const blueLeftRatio = leftTotal > 0 ? blueLeftCount / leftTotal : 0;
     const amberLeftRatio = leftTotal > 0 ? amberLeftCount / leftTotal : 0;
-    const pillLeftRatio = pillLeftTotal > 0 ? pillLeftBlue / pillLeftTotal : 0;
-    const pillRightRatio = pillRightTotal > 0 ? pillRightBlue / pillRightTotal : 0;
     const yellowResRatio = yellowResTotal > 0 ? yellowResHits / yellowResTotal : 0;
     const greenPassRatio = passColTotal > 0 ? greenPassHits / passColTotal : 0;
     const redPassRatio = passColTotal > 0 ? redPassHits / passColTotal : 0;
 
-    const hasCrexInningsPill = Math.max(pillLeftRatio, pillRightRatio) >= 0.16;
-    const hasSessionPassColors = (greenPassRatio + redPassRatio) >= 0.0020;
-
-    let activeInnings = null;
-    if (pillLeftRatio >= 0.16 && pillLeftRatio > pillRightRatio + 0.05) activeInnings = 1;
-    else if (pillRightRatio >= 0.16 && pillRightRatio > pillLeftRatio + 0.05) activeInnings = 2;
+    const hasCrexInningsPill = !!inningsPillBox;
+    const hasSessionPassColors = (greenPassRatio + redPassRatio) >= 0.0018;
 
     let provider = isDark ? 'generic-dark' : 'generic-light';
-    if (isDark && bgLum <= 28 && (hasCrexInningsPill || hasSessionPassColors || yellowResRatio >= 0.010)) {
+    if (isDark && bgLum <= 28 && (hasCrexInningsPill || hasSessionPassColors || yellowResRatio >= 0.009 || !!aiRecapBox)) {
         provider = 'crex-dark';
     } else if (isDark && blueLeftRatio > 0.002) {
         provider = 'cricbuzz-dark';
@@ -175,10 +221,9 @@ export function analyzeImageVisualProfile(imageData) {
         provider = 'crex-light';
     }
 
-    // Detect gold trophy icon next to winner's code (y in 0.105..0.210, left x=0.15..0.42 vs right x=0.58..0.85)
+    // Gold trophy icon next to winner's code
     let trophyLeft = 0, trophyRight = 0;
-    const ty0 = Math.floor(h * 0.105), ty1 = Math.floor(h * 0.210);
-    for (let y = ty0; y < ty1; y += 2) {
+    for (let y = Math.floor(h * 0.105); y < Math.floor(h * 0.210); y += 2) {
         const ro = y * w;
         for (let x = Math.floor(w * 0.15); x < Math.floor(w * 0.85); x += 2) {
             if (x > w * 0.42 && x < w * 0.58) continue;
@@ -190,17 +235,17 @@ export function analyzeImageVisualProfile(imageData) {
             }
         }
     }
-    const trophySide = trophyLeft > trophyRight + 6 ? 'left' : (trophyRight > trophyLeft + 6 ? 'right' : null);
+    const trophySide = trophyLeft > trophyRight + 5 ? 'left' : (trophyRight > trophyLeft + 5 ? 'right' : null);
 
-    // Detect active red tab underline in top nav bar (y in 0.072..0.155)
+    // Active tab coral underline (#F26D6D) in top nav bar
     let redLineY = null, redMinX = w, redMaxX = 0, redLineHits = 0;
-    for (let y = Math.floor(h * 0.072); y < Math.floor(h * 0.155); y++) {
+    for (let y = Math.floor(h * 0.070); y < Math.floor(h * 0.155); y++) {
         const ro = y * w;
         let rowHits = 0, rowMin = w, rowMax = 0;
         for (let x = Math.floor(w * 0.15); x < Math.floor(w * 0.85); x++) {
             const idx = (ro + x) << 2;
             const hsv = rgbToHsv(data[idx], data[idx + 1], data[idx + 2]);
-            if ((hsv.h <= 14 || hsv.h >= 346) && hsv.s >= 48 && hsv.v >= 45) {
+            if ((hsv.h <= 15 || hsv.h >= 345) && hsv.s >= 45 && hsv.v >= 45) {
                 rowHits++;
                 if (x < rowMin) rowMin = x;
                 if (x > rowMax) rowMax = x;
@@ -217,24 +262,22 @@ export function analyzeImageVisualProfile(imageData) {
         ? { ny: Number(redLineY.toFixed(3)), nx0: Number((redMinX / w).toFixed(3)), nx1: Number((redMaxX / w).toFixed(3)), nxc: Number(((redMinX + redMaxX) / (2 * w)).toFixed(3)) }
         : null;
 
-    // Detect floating bottom-right Discuss/chat bubble (saturated red-blue gradient circle/pill at x=0.66..0.98, y=0.865..0.968)
+    // Floating bottom-right Discuss/chat bubble (x: 0.66..0.99, y: 0.865..0.975)
     let discSatHits = 0, discTotal = 0;
-    const dy0 = Math.floor(h * 0.868), dy1 = Math.floor(h * 0.965);
-    const dx0 = Math.floor(w * 0.66), dx1 = Math.floor(w * 0.975);
-    for (let y = dy0; y < dy1; y += 2) {
+    for (let y = Math.floor(h * 0.868); y < Math.floor(h * 0.965); y += 2) {
         const ro = y * w;
-        for (let x = dx0; x < dx1; x += 2) {
+        for (let x = Math.floor(w * 0.66); x < Math.floor(w * 0.975); x += 2) {
             const idx = (ro + x) << 2;
             const hsv = rgbToHsv(data[idx], data[idx + 1], data[idx + 2]);
             discTotal++;
             if (hsv.s >= 32 && hsv.v >= 35) discSatHits++;
         }
     }
-    const discussBubbleBox = (discTotal > 0 && discSatHits / discTotal >= 0.07)
+    const discussBubbleBox = (discTotal > 0 && discSatHits / discTotal >= 0.065)
         ? { nx0: 0.66, ny0: 0.865, nx1: 0.99, ny1: 0.975 }
         : null;
 
-    // Detect Cricbuzz floating "Move to top" dark pill
+    // Cricbuzz floating "Move to top" dark pill
     let floatingPillBox = null;
     if (provider === 'cricbuzz-dark' || provider === 'cricbuzz-light') {
         let pillDark = 0, pillTotal = 0;
@@ -252,7 +295,7 @@ export function analyzeImageVisualProfile(imageData) {
         }
     }
 
-    // Detect CREX Light left-margin orange not-out vertical bars
+    // CREX Light left-margin orange not-out vertical bars
     const crexNotOutBars = [];
     if (provider === 'crex-light' || (!isDark && amberLeftRatio > 0.001)) {
         const mx0 = Math.max(0, Math.floor(w * 0.012));
@@ -281,23 +324,29 @@ export function analyzeImageVisualProfile(imageData) {
         }
     }
 
-    const aspectRatio = h / Math.max(1, w);
+    const aspectRatio = origH / Math.max(1, origW);
     const aspectBucket = aspectRatio >= 2.1 ? 'tall_20_9' : (aspectRatio >= 1.85 ? 'std_19_9' : 'compact');
 
     return {
-        width: w,
-        height: h,
+        width: origW,
+        height: origH,
+        probeWidth: w,
+        probeHeight: h,
         aspectRatio: Math.round(aspectRatio * 100) / 100,
         aspectBucket,
         isDark,
         theme: isDark ? 'dark' : 'light',
         provider,
         activeInnings,
+        inningsPillBox,
+        stickyBottomY,
+        gestureTopY: 0.968,
+        aiRecapBox,
         trophySide,
         activeTabUnderline,
         hasCrexInningsPill,
         hasSessionPassColors,
-        hasYellowResultBanner: yellowResRatio >= 0.010,
+        hasYellowResultBanner: yellowResRatio >= 0.009,
         discussBubbleBox,
         floatingPillBox,
         crexNotOutBars,
@@ -307,34 +356,79 @@ export function analyzeImageVisualProfile(imageData) {
 }
 
 /**
- * Deterministic 3-strategy preprocessor for dark/light CREX & Cricbuzz screenshots.
- * Modes:
- *   - 'chroma_invert_2x'       (Pass 1: 2.2x-2.6x chroma-boosted dark-on-white + unsharp mask)
- *   - 'grayscale_invert_3x'    (Pass 2: 3.0x crisp grayscale invert for tiny decimals like "0.4" & "1.0")
- *   - 'adaptive_binarize_2_5x' (Pass 3: 2.5x clean binary threshold for low-res / noisy images)
+ * Computes upward-only scale factor (Section 2):
+ * - NEVER < 1.0 (never downscales original image!)
+ * - Width < 1080 or estimated digit height < 28px -> upscale 2.0x–3.0x!
+ * - Width >= 1080 -> 1.0x native lossless on Pass 1, 1.5x upward on Pass 2/3 when confidence is low.
  */
-export function buildEnhancedOcrCanvas(sourceCanvas, visualProfile, strategy = 'chroma_invert_2x') {
-    const srcW = sourceCanvas.width;
-    const srcH = sourceCanvas.height;
+export function computeUpwardScaleFactor(origW, strategy = 'native_chroma_invert') {
+    const estDigitPx = origW * (30 / 1080); // CREX grey text ~30px at 1080w
+    const needsUpscale = origW < 1080 || estDigitPx < 28;
 
-    let baseScale = srcW <= 600 ? 2.5 : (srcW <= 1100 ? 2.0 : 1.5);
-    if (strategy === 'grayscale_invert_3x') baseScale = srcW <= 600 ? 3.0 : (srcW <= 1100 ? 2.5 : 1.8);
-    else if (strategy === 'adaptive_binarize_2_5x') baseScale = srcW <= 600 ? 2.6 : (srcW <= 1100 ? 2.2 : 1.6);
+    if (needsUpscale) {
+        const targetW = strategy === 'upscale_sharpen_high' ? 2160 : (strategy === 'adaptive_binarize' ? 1800 : 1620);
+        const factor = Math.max(2.0, Math.min(3.0, targetW / Math.max(1, origW)));
+        return Number(factor.toFixed(2));
+    }
 
-    const outW = Math.min(2800, Math.max(1, Math.round(srcW * baseScale)));
-    const outH = Math.min(4400, Math.max(1, Math.round(srcH * baseScale)));
+    // Native >= 1080px: NEVER downscale! 1.0x lossless on Pass 1, mild 1.5x upward on retry passes.
+    if (strategy === 'upscale_sharpen_high') return 1.5;
+    if (strategy === 'adaptive_binarize') return 1.35;
+    return 1.0;
+}
 
-    const outCanvas = document.createElement('canvas');
-    outCanvas.width = outW;
-    outCanvas.height = outH;
-    const ctx = outCanvas.getContext('2d', { willReadFrequently: true });
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(sourceCanvas, 0, 0, srcW, srcH, 0, 0, outW, outH);
+/**
+ * Builds 1 or more lossless full-resolution (or upward-scaled) OCR strip canvases directly from ORIGINAL source pixels.
+ * Very tall images (origH > 4000px) are split into overlapping horizontal strips instead of downscaling!
+ */
+export function buildFullResOcrStrips(source, visualProfile, strategy = 'native_chroma_invert') {
+    const origW = source.width || source.naturalWidth || 0;
+    const origH = source.height || source.naturalHeight || 0;
+    const scaleFactor = computeUpwardScaleFactor(origW, strategy);
 
+    const maxStripSrcH = origH > 4000 ? 2200 : origH;
+    const overlapSrcH = origH > 4000 ? 160 : 0;
+
+    const strips = [];
+    let sy = 0;
+    while (sy < origH) {
+        const sh = Math.min(maxStripSrcH, origH - sy);
+        const outW = Math.max(1, Math.round(origW * scaleFactor));
+        const outH = Math.max(1, Math.round(sh * scaleFactor));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = outW;
+        canvas.height = outH;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(source, 0, sy, origW, sh, 0, 0, outW, outH);
+
+        enhanceCanvasInPlace(ctx, outW, outH, sy / origH, (sy + sh) / origH, visualProfile, strategy);
+
+        strips.push({
+            canvas,
+            srcY0: sy,
+            srcY1: sy + sh,
+            normY0: sy / origH,
+            normY1: (sy + sh) / origH,
+            width: outW,
+            height: outH,
+            scaleFactor
+        });
+
+        if (sy + sh >= origH) break;
+        sy += (maxStripSrcH - overlapSrcH);
+    }
+
+    return { strips, scaleFactor, originalWidth: origW, originalHeight: origH, downscaled: false };
+}
+
+function enhanceCanvasInPlace(ctx, outW, outH, stripNormY0, stripNormY1, visualProfile, strategy) {
     const imgData = ctx.getImageData(0, 0, outW, outH);
     const d = imgData.data;
-    const { floatingPillBox, discussBubbleBox, provider, hasSessionPassColors } = visualProfile;
+    const { floatingPillBox, discussBubbleBox, aiRecapBox, provider, hasSessionPassColors } = visualProfile;
+    const stripNormSpan = Math.max(1e-6, stripNormY1 - stripNormY0);
 
     // Row-by-row background RGB estimation
     const rowBgR = new Float32Array(outH);
@@ -354,42 +448,41 @@ export function buildEnhancedOcrCanvas(sourceCanvas, visualProfile, strategy = '
         rowBgR[y] = rs[m]; rowBgG[y] = gs[m]; rowBgB[y] = bs[m];
     }
 
-    // Strict UI Chrome Masks: Android status bar (y < 0.044), bottom home bar (y > 0.972),
-    // floating Discuss bubble, Cricbuzz "Move to top" pill, right-edge chevrons
-    const topBarY = Math.floor(outH * 0.044);
-    const bottomBarY = Math.floor(outH * 0.972);
+    // Chevron mask moved to 0.954 so right-aligned FOW Over (~0.926), SR (~0.933), Eco (~0.930) are NEVER clipped!
     const chevronMaskX = (!hasSessionPassColors && (provider === 'cricbuzz-dark' || provider === 'cricbuzz-light' || provider === 'crex-dark'))
-        ? Math.floor(outW * 0.946)
+        ? Math.floor(outW * 0.954)
         : outW;
-    const pillPx = floatingPillBox ? {
-        x0: Math.floor(floatingPillBox.nx0 * outW), y0: Math.floor(floatingPillBox.ny0 * outH),
-        x1: Math.ceil(floatingPillBox.nx1 * outW), y1: Math.ceil(floatingPillBox.ny1 * outH)
-    } : null;
-    const discPx = discussBubbleBox ? {
-        x0: Math.floor(discussBubbleBox.nx0 * outW), y0: Math.floor(discussBubbleBox.ny0 * outH),
-        x1: Math.ceil(discussBubbleBox.nx1 * outW), y1: Math.ceil(discussBubbleBox.ny1 * outH)
-    } : null;
 
     const lumBuf = new Uint8ClampedArray(outW * outH);
     for (let y = 0; y < outH; y++) {
         const ro = y * outW;
-        if (y < topBarY || y > bottomBarY) {
+        const globalNy = stripNormY0 + (y / outH) * stripNormSpan;
+
+        // Always mask Android status bar (< 0.044) & bottom gesture bar (> 0.968)
+        if (globalNy < 0.044 || globalNy > 0.968) {
             lumBuf.fill(255, ro, ro + outW);
             continue;
         }
+        // Mask AI Recap card cleanly when present on Summary page
+        if (aiRecapBox && globalNy >= aiRecapBox.ny0 && globalNy <= aiRecapBox.ny1) {
+            lumBuf.fill(255, ro, ro + outW);
+            continue;
+        }
+
         const bR = rowBgR[y], bG = rowBgG[y], bB = rowBgB[y];
         const bLum = 0.299 * bR + 0.587 * bG + 0.114 * bB;
 
         for (let x = 0; x < outW; x++) {
-            if (pillPx && x >= pillPx.x0 && x <= pillPx.x1 && y >= pillPx.y0 && y <= pillPx.y1) {
+            const nx = x / outW;
+            if (floatingPillBox && nx >= floatingPillBox.nx0 && nx <= floatingPillBox.nx1 && globalNy >= floatingPillBox.ny0 && globalNy <= floatingPillBox.ny1) {
                 lumBuf[ro + x] = 255;
                 continue;
             }
-            if (discPx && x >= discPx.x0 && x <= discPx.x1 && y >= discPx.y0 && y <= discPx.y1) {
+            if (discussBubbleBox && nx >= discussBubbleBox.nx0 && nx <= discussBubbleBox.nx1 && globalNy >= discussBubbleBox.ny0 && globalNy <= discussBubbleBox.ny1) {
                 lumBuf[ro + x] = 255;
                 continue;
             }
-            if (x >= chevronMaskX && y > outH * 0.25 && y < outH * 0.94) {
+            if (x >= chevronMaskX && globalNy > 0.25 && globalNy < 0.95) {
                 const idxC = (ro + x) << 2;
                 const cLum = 0.299 * d[idxC] + 0.587 * d[idxC + 1] + 0.114 * d[idxC + 2];
                 if (Math.abs(cLum - bLum) < 135) {
@@ -403,19 +496,19 @@ export function buildEnhancedOcrCanvas(sourceCanvas, visualProfile, strategy = '
             const dr = r - bR, dg = g - bG, db = b - bB;
             const grayDist = Math.abs((0.299 * r + 0.587 * g + 0.114 * b) - bLum);
 
-            if (strategy === 'grayscale_invert_3x') {
-                const eff = Math.max(grayDist * 1.35, Math.sqrt(dr * dr + dg * dg + db * db) * 1.15);
-                lumBuf[ro + x] = eff <= 16 ? 255 : (eff >= 88 ? 0 : Math.round(255 * (1 - (eff - 16) / 72)));
-            } else if (strategy === 'adaptive_binarize_2_5x') {
-                const eff = Math.max(grayDist * 1.25, Math.sqrt(dr * dr * 1.25 + dg * dg * 1.2 + db * db * 1.7));
-                lumBuf[ro + x] = eff >= 42 ? 0 : 255;
+            if (strategy === 'upscale_sharpen_high') {
+                const eff = Math.max(grayDist * 1.35, Math.sqrt(dr * dr + dg * dg + db * db) * 1.18);
+                lumBuf[ro + x] = eff <= 15 ? 255 : (eff >= 86 ? 0 : Math.round(255 * (1 - (eff - 15) / 71)));
+            } else if (strategy === 'adaptive_binarize') {
+                const eff = Math.max(grayDist * 1.28, Math.sqrt(dr * dr * 1.25 + dg * dg * 1.2 + db * db * 1.7));
+                lumBuf[ro + x] = eff >= 40 ? 0 : 255;
             } else {
                 const chromaDist = Math.sqrt((dr * dr * 1.30) + (dg * dg * 1.25) + (db * db * 1.80));
-                const effSignal = Math.max(grayDist * 1.15, chromaDist * 1.15);
+                const effSignal = Math.max(grayDist * 1.18, chromaDist * 1.18);
                 if (effSignal <= 14) lumBuf[ro + x] = 255;
-                else if (effSignal >= 95) lumBuf[ro + x] = 0;
+                else if (effSignal >= 92) lumBuf[ro + x] = 0;
                 else {
-                    const t = (effSignal - 14) / 81;
+                    const t = (effSignal - 14) / 78;
                     const s = t * t * (3 - 2 * t);
                     lumBuf[ro + x] = Math.round(255 * (1 - s));
                 }
@@ -423,15 +516,15 @@ export function buildEnhancedOcrCanvas(sourceCanvas, visualProfile, strategy = '
         }
     }
 
-    // Light 3x3 unsharp mask for non-binarized strategies
-    if (strategy !== 'adaptive_binarize_2_5x') {
+    // Mild 3x3 unsharp mask for non-binarized passes
+    if (strategy !== 'adaptive_binarize') {
         for (let y = 1; y < outH - 1; y++) {
             const ro = y * outW;
             for (let x = 1; x < outW - 1; x++) {
                 const p = ro + x;
                 const center = lumBuf[p];
                 const blur = (lumBuf[p - outW] + lumBuf[p + outW] + lumBuf[p - 1] + lumBuf[p + 1] + center * 2) / 6;
-                const sharp = Math.max(0, Math.min(255, Math.round(center + (center - blur) * 0.65)));
+                const sharp = Math.max(0, Math.min(255, Math.round(center + (center - blur) * 0.55)));
                 const idx = p << 2;
                 d[idx] = d[idx + 1] = d[idx + 2] = sharp;
                 d[idx + 3] = 255;
@@ -444,54 +537,51 @@ export function buildEnhancedOcrCanvas(sourceCanvas, visualProfile, strategy = '
             d[idx + 3] = 255;
         }
     }
-
     ctx.putImageData(imgData, 0, 0);
-    return { canvas: outCanvas, scaleX: outW / srcW, scaleY: outH / srcH, width: outW, height: outH, strategy };
 }
 
 /**
- * Crops a single cell (normalized box), upscales 2.8x, grayscales, inverts (for dark theme),
- * and returns a clean padded canvas for single-line digits-only Tesseract OCR (PSM 7).
+ * Cuts a lossless crop directly from ORIGINAL full-resolution source pixels (never downscaled!).
+ * Upscales upward if digit height < 28px or source width < 1080, converts to grayscale, inverts dark theme.
  */
-export function buildCroppedCellCanvas(sourceCanvas, normBox, isDark = true) {
-    const sw = sourceCanvas.width;
-    const sh = sourceCanvas.height;
+export function buildCroppedRegionCanvas(source, normBox, isDark = true, minScale = 1.0) {
+    const sw = source.width || source.naturalWidth || 0;
+    const sh = source.height || source.naturalHeight || 0;
     const sx = Math.max(0, Math.floor(normBox.nx0 * sw));
     const sy = Math.max(0, Math.floor(normBox.ny0 * sh));
     const cw = Math.max(4, Math.min(sw - sx, Math.ceil((normBox.nx1 - normBox.nx0) * sw)));
     const ch = Math.max(4, Math.min(sh - sy, Math.ceil((normBox.ny1 - normBox.ny0) * sh)));
 
-    const scale = 2.8;
-    const pad = 12;
-    const outW = Math.round(cw * scale) + pad * 2;
-    const outH = Math.round(ch * scale) + pad * 2;
+    const scale = Math.max(minScale, sw < 1080 ? Math.min(3.0, 2160 / sw) : 1.5);
+    const pad = 14;
+    const drawW = Math.round(cw * scale);
+    const drawH = Math.round(ch * scale);
 
     const canvas = document.createElement('canvas');
-    canvas.width = outW;
-    canvas.height = outH;
+    canvas.width = drawW + pad * 2;
+    canvas.height = drawH + pad * 2;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, outW, outH);
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(sourceCanvas, sx, sy, cw, ch, pad, pad, Math.round(cw * scale), Math.round(ch * scale));
+    ctx.drawImage(source, sx, sy, cw, ch, pad, pad, drawW, drawH);
 
-    const imgData = ctx.getImageData(pad, pad, Math.round(cw * scale), Math.round(ch * scale));
+    const imgData = ctx.getImageData(pad, pad, drawW, drawH);
     const d = imgData.data;
     for (let i = 0; i < d.length; i += 4) {
         const r = d[i], g = d[i + 1], b = d[i + 2];
-        // Boost green/red/white text equally via max channel on dark theme
         let v = isDark ? (255 - Math.max(r, g, b)) : (0.299 * r + 0.587 * g + 0.114 * b);
-        v = v < 120 ? 0 : (v > 205 ? 255 : Math.round(((v - 120) / 85) * 255));
+        v = v < 115 ? 0 : (v > 205 ? 255 : Math.round(((v - 115) / 90) * 255));
         d[i] = d[i + 1] = d[i + 2] = v;
         d[i + 3] = 255;
     }
     ctx.putImageData(imgData, pad, pad);
-    return canvas;
+    return { canvas, pad, drawW, drawH, scale };
 }
 
-export function classifyWordBoxColor(origImageData, normBox, visualProfile) {
-    const { width: w, height: h, data } = origImageData;
+export function classifyWordBoxColor(probeImageData, normBox, visualProfile) {
+    const { width: w, height: h, data } = probeImageData;
     const x0 = Math.max(0, Math.min(w - 1, Math.floor(normBox.nx0 * w)));
     const y0 = Math.max(0, Math.min(h - 1, Math.floor(normBox.ny0 * h)));
     const x1 = Math.max(x0 + 1, Math.min(w, Math.ceil(normBox.nx1 * w)));
@@ -549,23 +639,15 @@ export function classifyWordBoxColor(origImageData, normBox, visualProfile) {
         : (bgHsv.s > 35 || localBgLum < visualProfile.bgLum - 22));
 
     let tag = 'neutral_text';
-    if (isBluePillBg) {
-        tag = 'innings_pill_active';
-    } else if (isHeaderBg) {
-        tag = 'header_banner';
-    } else if (hueDeg >= 80 && hueDeg <= 150 && satPct >= 26 && normBox.nxc > 0.78) {
-        tag = 'pass_green';
-    } else if ((hueDeg <= 15 || hueDeg >= 340) && satPct >= 26 && normBox.nxc > 0.78) {
-        tag = 'pass_red';
-    } else if (hueDeg >= 28 && hueDeg <= 64 && satPct >= 26 && normBox.nyc >= 0.17 && normBox.nyc <= 0.31) {
-        tag = 'result_gold';
-    } else if (hueDeg >= 140 && hueDeg <= 185 && satPct >= 30 && boxW < 0.045) {
-        tag = 'arrow_accent';
-    } else if (hueDeg >= 184 && hueDeg <= 240 && satPct >= 18) {
-        tag = 'player_link_blue';
-    } else if (hueDeg >= 20 && hueDeg <= 56 && satPct >= 18) {
-        tag = 'dismissal_amber';
-    } else if (satPct < 16) {
+    if (isBluePillBg) tag = 'innings_pill_active';
+    else if (isHeaderBg) tag = 'header_banner';
+    else if (hueDeg >= 80 && hueDeg <= 150 && satPct >= 26 && normBox.nxc > 0.78) tag = 'pass_green';
+    else if ((hueDeg <= 15 || hueDeg >= 340) && satPct >= 26 && normBox.nxc > 0.78) tag = 'pass_red';
+    else if (hueDeg >= 28 && hueDeg <= 64 && satPct >= 26 && normBox.nyc >= 0.17 && normBox.nyc <= 0.31) tag = 'result_gold';
+    else if (hueDeg >= 140 && hueDeg <= 185 && satPct >= 30 && boxW < 0.045) tag = 'arrow_accent';
+    else if (hueDeg >= 184 && hueDeg <= 240 && satPct >= 18) tag = 'player_link_blue';
+    else if (hueDeg >= 20 && hueDeg <= 56 && satPct >= 18) tag = 'dismissal_amber';
+    else if (satPct < 16) {
         if (medDist >= 90) tag = 'stat_primary';
         else if (medDist >= 55) tag = 'stat_secondary';
         else tag = 'dismissal_muted';
