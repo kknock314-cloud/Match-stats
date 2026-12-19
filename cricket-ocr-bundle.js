@@ -747,6 +747,7 @@ export async function decodeImageToCanvas(fileOrSource) {
         return { canvas: fileOrSource, width: fileOrSource.width, height: fileOrSource.height };
     }
 
+    // 1. Try createImageBitmap (with orientation normalization)
     if (typeof createImageBitmap === 'function' && (fileOrSource instanceof Blob || fileOrSource instanceof File)) {
         try {
             source = await createImageBitmap(fileOrSource, { imageOrientation: 'from-image' });
@@ -761,23 +762,43 @@ export async function decodeImageToCanvas(fileOrSource) {
         }
     }
 
+    // 2. Fallback: ObjectURL + Image
     if (!source) {
+        try {
+            source = await new Promise((resolve, reject) => {
+                if (fileOrSource instanceof HTMLImageElement && fileOrSource.complete) {
+                    resolve(fileOrSource);
+                    return;
+                }
+                const url = URL.createObjectURL(fileOrSource);
+                const img = new Image();
+                img.onload = () => {
+                    URL.revokeObjectURL(url);
+                    resolve(img);
+                };
+                img.onerror = () => {
+                    URL.revokeObjectURL(url);
+                    reject(new Error('ObjectURL decode failed'));
+                };
+                img.src = url;
+            });
+        } catch (e) {
+            source = null;
+        }
+    }
+
+    // 3. Fallback: FileReader DataURL + Image (most reliable on Android Chrome / Realme WebView)
+    if (!source && (fileOrSource instanceof Blob || fileOrSource instanceof File)) {
         source = await new Promise((resolve, reject) => {
-            if (fileOrSource instanceof HTMLImageElement && fileOrSource.complete) {
-                resolve(fileOrSource);
-                return;
-            }
-            const url = URL.createObjectURL(fileOrSource);
-            const img = new Image();
-            img.onload = () => {
-                URL.revokeObjectURL(url);
-                resolve(img);
+            const reader = new FileReader();
+            reader.onload = () => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.onerror = () => reject(new Error('Failed to decode screenshot image'));
+                img.src = reader.result;
             };
-            img.onerror = () => {
-                URL.revokeObjectURL(url);
-                reject(new Error('Failed to decode screenshot image'));
-            };
-            img.src = url;
+            reader.onerror = () => reject(new Error('Failed to read screenshot file'));
+            reader.readAsDataURL(fileOrSource);
         });
     }
 
