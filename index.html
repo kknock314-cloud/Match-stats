@@ -3883,7 +3883,7 @@
         let createSessionDiffTool = () => ({ refresh: () => {} });
         let parseFallOfWicketsPhases = null;
         try {
-            const sdMod = await import("./session-diff-calculator.js?v=115");
+            const sdMod = await import("./session-diff-calculator.js?v=117");
             if (typeof sdMod.createSessionDiffTool === "function") {
                 createSessionDiffTool = sdMod.createSessionDiffTool;
             }
@@ -3896,7 +3896,7 @@
         let cricketOcrApi = null;
         let cricketOcrLoadErr = '';
         try {
-            cricketOcrApi = await import("./cricket-ocr-bundle.js?v=115");
+            cricketOcrApi = await import("./cricket-ocr-bundle.js?v=117");
         } catch (ocrModErr) {
             cricketOcrLoadErr = ocrModErr?.message || String(ocrModErr);
             console.error("Advanced Cricket OCR module load error:", ocrModErr);
@@ -4927,6 +4927,21 @@
                 applyBowlRole(card.dataset.bowlType === 'spin' ? 'pace' : 'spin');
             });
             card.querySelectorAll('.c-bowl-r, .c-bowl-ov').forEach(inp => inp.addEventListener('input', refreshEcon));
+            const rInputLearn = card.querySelector('.c-bowl-r');
+            const origBowlR = String(data.r ?? '').trim();
+            if (rInputLearn) {
+                rInputLearn.addEventListener('change', () => {
+                    const newR = rInputLearn.value.trim();
+                    if (origBowlR && newR && newR !== origBowlR && cricketOcrApi?.recordOcrCorrection) {
+                        cricketOcrApi.recordOcrCorrection({
+                            field: 'bowl_r',
+                            rawOcr: origBowlR,
+                            correctedVal: newR,
+                            playerName: card.querySelector('.c-bowl-name')?.value || ''
+                        });
+                    }
+                });
+            }
             card.querySelector('.crex-remove-btn').addEventListener('click', () => card.remove());
             attachYtSearchSuggest(
                 card.querySelector('.c-bowl-name'),
@@ -5310,9 +5325,18 @@
                         renumberCrexOrder(targetBatHostId);
                     }
 
+                    let finalBowlers = result.bowlers;
+                    if (cricketOcrApi && typeof cricketOcrApi.applySelfLearningAndMathRepair === 'function' && finalBowlers.length > 0) {
+                        const learnOut = cricketOcrApi.applySelfLearningAndMathRepair(finalBowlers);
+                        finalBowlers = learnOut.bowlers;
+                        if (learnOut.repairedCount > 0) {
+                            showToast(`Self-Learning auto-fixed ${learnOut.repairedCount} bowler stat(s)`);
+                        }
+                    }
+
                     const bowlHost = document.getElementById(targetBowlHostId);
-                    if (bowlHost && result.bowlers.length > 0) {
-                        result.bowlers.forEach(item => {
+                    if (bowlHost && finalBowlers.length > 0) {
+                        finalBowlers.forEach(item => {
                             const cleanItem = {
                                 ...item,
                                 _ocrMeta: item._ocrMeta ? {

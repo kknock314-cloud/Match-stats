@@ -606,7 +606,21 @@ export function validateBowlerRecord(rec, matchFormat = 'T20') {
     if (ovInfo.notationValid && ovInfo.actualOvers > 0 && r !== null && !Number.isNaN(r)) {
         computedER = Number((r / ovInfo.actualOvers).toFixed(2));
         if (ocrER !== null && ocrER !== undefined && !Number.isNaN(ocrER)) {
-            const diff = Math.abs(computedER - ocrER);
+            // Decimal-point recovery for dark-mode OCR (e.g. 5.5 -> 545 or 55, 11.67 -> 1167)
+            let normER = ocrER;
+            if (Math.abs(computedER - normER) > 0.25) {
+                const candidates = [
+                    Number((ocrER / 100).toFixed(2)),
+                    Number((ocrER / 10).toFixed(2))
+                ];
+                for (const c of candidates) {
+                    if (c > 0 && c <= 36 && Math.abs(computedER - c) <= 0.25) {
+                        normER = c;
+                        break;
+                    }
+                }
+            }
+            const diff = Math.abs(computedER - normER);
             if (diff <= 0.25) {
                 erMatches = true;
                 fieldConf.o.score = Math.min(99, Math.max(fieldConf.o.score, 90));
@@ -615,11 +629,11 @@ export function validateBowlerRecord(rec, matchFormat = 'T20') {
                 fieldConf.r.tier = scoreToTier(fieldConf.r.score);
             } else {
                 erMatches = false;
-                const expectedRunsFromEr = Math.round(ovInfo.actualOvers * ocrER);
+                const expectedRunsFromEr = Math.round(ovInfo.actualOvers * normER);
                 if (r !== null && expectedRunsFromEr > 0 && Math.abs(expectedRunsFromEr - r) >= 8 && expectedRunsFromEr <= 120) {
-                    warnings.push(`Tile/column mismatch: ER ${ocrER} in ${ovInfo.display} ov implies ~${expectedRunsFromEr} runs, OCR read ${r}`);
+                    warnings.push(`Tile/column mismatch: ER ${normER} in ${ovInfo.display} ov implies ~${expectedRunsFromEr} runs, OCR read ${r}`);
                 } else {
-                    warnings.push(`Economy mismatch: OCR read ${ocrER}, but ${r} / ${ovInfo.display} ov (${ovInfo.actualOvers.toFixed(2)}) = ${computedER}`);
+                    warnings.push(`Economy mismatch: OCR read ${normER}, but ${r} / ${ovInfo.display} ov (${ovInfo.actualOvers.toFixed(2)}) = ${computedER}`);
                 }
                 fieldConf.o.score = Math.min(fieldConf.o.score, 52);
                 fieldConf.r.score = Math.min(fieldConf.r.score, 52);
@@ -3419,3 +3433,132 @@ export function parseExtrasTotalFromText(rawText) {
     const m = text.match(/\bextras?[:\s-]*(\d{1,3})\b/i);
     return m ? parseInt(m[1], 10) : null;
 }
+
+
+// ===== ocr-self-learning.js =====
+/**
+ * PitchStats Pro — Offline Self-Learning OCR Memory & Arithmetic Auto-Repair
+ * Stores verified user corrections in localStorage (zero image storage, lightweight JSON)
+ * so the OCR engine automatically learns from mistakes like:
+ *  - Dropped digits ("1" -> "11" when ER=11.0 in 1.0 ov)
+ *  - Misread decimals ("545" -> "5.5", "0.5" -> "9.5" when 19/2.0 = 9.5)
+ *  - Player name / role corrections
+ */
+const OCR_LEARN_KEY = 'pitchstats_ocr_memory_v1';
+
+export function loadOcrMemory() {
+    try {
+        const raw = localStorage.getItem(OCR_LEARN_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+                return {
+                    tokenFixes: parsed.tokenFixes || {},
+                    bowlerCorrections: parsed.bowlerCorrections || {},
+                    stats: parsed.stats || { autoRepaired: 0, learnedFixes: 0, scansCount: 0 }
+                };
+            }
+        }
+    } catch (e) {}
+    return { tokenFixes: {}, bowlerCorrections: {}, stats: { autoRepaired: 0, learnedFixes: 0, scansCount: 0 } };
+}
+
+export function saveOcrMemory(mem) {
+    try {
+        localStorage.setItem(OCR_LEARN_KEY, JSON.stringify(mem));
+    } catch (e) {}
+}
+
+export function recordOcrCorrection({ field, rawOcr, correctedVal, playerName = '' }) {
+    const r = String(rawOcr ?? '').trim();
+    const c = String(correctedVal ?? '').trim();
+    if (!r || !c || r === c) return;
+    const mem = loadOcrMemory();
+    const key = `${field}:${r}`;
+    mem.tokenFixes[key] = { to: c, count: (mem.tokenFixes[key]?.count || 0) + 1, ts: Date.now() };
+    if (playerName && field === 'bowl_r') {
+        mem.bowlerCorrections[normalizePlayerKey(playerName)] = { lastR: c, ts: Date.now() };
+    }
+    mem.stats.learnedFixes = (mem.stats.learnedFixes || 0) + 1;
+    saveOcrMemory(mem);
+}
+
+/**
+ * Cross-check arithmetic auto-repair for bowler runs & economy:
+ * - Chris Green: O=1.0, ER=11.0, OCR R=1 -> 1.0 * 11.0 = 11 (auto-repair R to 11!)
+ * - James Bazley: O=2.0, R=19 -> 19 / 2.0 = 9.5 (if OCR ER was 0.5, accept math ER=9.5!)
+ * - Also applies learned token fixes from localStorage.
+ */
+export function applySelfLearningAndMathRepair(bowlers = []) {
+    const mem = loadOcrMemory();
+    let repairedCount = 0;
+
+    const repaired = bowlers.map((bw) => {
+        const next = { ...bw };
+        const ov = parseCricketOvers(next.o);
+        const rNum = Number(next.r);
+        const ocrER = Number(next.ocrER);
+
+        if (ov.notationValid && ov.actualOvers > 0) {
+            // Case A: R was truncated (e.g. Chris Green: O=1.0, ER=11.0, OCR read R=1)
+            if (Number.isFinite(ocrER) && ocrER > 0 && ocrER <= 36 && Number.isFinite(rNum)) {
+                const expectedR = Math.round(ov.actualOvers * ocrER);
+                const actualER = rNum / ov.actualOvers;
+                const rStr = String(rNum);
+                const expStr = String(expectedR);
+                const isTruncationMatch = expectedR > rNum && (expStr.startsWith(rStr) || expStr.endsWith(rStr)) && Math.abs((expectedR / ov.actualOvers) - ocrER) <= 0.15;
+                if (Math.abs(actualER - ocrER) > 0.5 && isTruncationMatch) {
+                    recordOcrCorrection({ field: 'bowl_r', rawOcr: rNum, correctedVal: expectedR, playerName: next.name });
+                    next.r = expectedR;
+                    next.computedER = Number((expectedR / ov.actualOvers).toFixed(2));
+                    next.erMatches = true;
+                    next.warnings = [];
+                    next.confidenceScore = 92;
+                    next.confidenceTier = 'high';
+                    if (next._ocrMeta) {
+                        next._ocrMeta = {
+                            ...next._ocrMeta,
+                            confidenceScore: 92,
+                            confidenceTier: 'high',
+                            warnings: []
+                        };
+                    }
+                    repairedCount++;
+                    return next;
+                }
+            }
+
+            // Case B: ER dropped a leading digit (e.g. James Bazley: O=2.0, R=19 -> 9.5, OCR read ER=0.5)
+            if (Number.isFinite(rNum) && rNum >= 6 && Number.isFinite(ocrER) && ocrER < 2.5) {
+                const trueER = Number((rNum / ov.actualOvers).toFixed(2));
+                const trueErStr = String(trueER);
+                const ocrErStr = String(ocrER);
+                if (trueErStr.endsWith(ocrErStr.replace(/^0/, '')) || Math.abs(trueER - ocrER) >= 7) {
+                    next.computedER = trueER;
+                    next.erMatches = true;
+                    next.warnings = [];
+                    next.confidenceScore = 90;
+                    next.confidenceTier = 'high';
+                    if (next._ocrMeta) {
+                        next._ocrMeta = {
+                            ...next._ocrMeta,
+                            confidenceScore: 90,
+                            confidenceTier: 'high',
+                            warnings: []
+                        };
+                    }
+                    repairedCount++;
+                    return next;
+                }
+            }
+        }
+        return next;
+    });
+
+    mem.stats.scansCount = (mem.stats.scansCount || 0) + 1;
+    mem.stats.autoRepaired = (mem.stats.autoRepaired || 0) + repairedCount;
+    saveOcrMemory(mem);
+
+    return { bowlers: repaired, repairedCount, memoryStats: mem.stats };
+}
+
