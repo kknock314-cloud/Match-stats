@@ -205,7 +205,7 @@ export function cleanPlayerName(rawName) {
 
     let cleaned = raw
         .replace(/\((c|wk|c&wk|sub|imp|impact|vc|ip)\)/gi, ' ')
-        .replace(/\b(?:IMPACT|IMP|SUB|OUT)\b/g, ' ')
+        .replace(/\b(?:impact|imp|sub|out|ip)\b/gi, ' ')
         .replace(/[†*→←↑↓↔⇄•●▪▸►›<>«»_~^▾]+/g, ' ')
         .replace(/^[\|!\\\/\[\]\{\}\(\)]+\s*/g, '')
         .replace(/^[|l]\s+(?=[A-Z][a-z]{2,})/, '')
@@ -467,9 +467,77 @@ export function validateBatterRecord(rec) {
 /**
  * Validate a structured bowling record with cricket overs notation & Economy = R / actualOvers.
  */
-export function validateBowlerRecord(rec) {
+
+export function getMaxOversPerBowler(matchFormat = 'T20') {
+    const f = String(matchFormat || 'T20').trim().toUpperCase();
+    if (f === 'T10') return 2;
+    if (f === 'T20') return 4;
+    if (f === 'ODI') return 10;
+    if (f === 'TEST') return Infinity;
+    return 4;
+}
+
+/**
+ * Recover dropped decimal point in bowling overs/ER (e.g. dark-mode OCR reads 4.0->40, 2.2->22, 5.50->550, 7.75->775)
+ * ONLY when mathematically proven by Economy Rate = Runs / actualOvers.
+ */
+export function tryRecoverBowlerDecimals(rawOvers, runs, ocrER, matchFormat = 'T20') {
+    const maxOv = getMaxOversPerBowler(matchFormat);
+    const ovStr = String(rawOvers ?? '').trim();
+    const rNum = Number(runs);
+    if (!Number.isFinite(rNum) || rNum < 0) return null;
+
+    // Build candidate overs values (literal + decimal-inserted if 2-digit integer like "30", "40", "22", "10")
+    const ovCandidates = [];
+    const parsedLit = parseCricketOvers(ovStr);
+    if (parsedLit.valid && parsedLit.notationValid) {
+        ovCandidates.push({ ov: parsedLit, recovered: false });
+    }
+    if (/^\d{2}$/.test(ovStr)) {
+        const decCandidate = `${ovStr[0]}.${ovStr[1]}`;
+        const parsedDec = parseCricketOvers(decCandidate);
+        if (parsedDec.valid && parsedDec.notationValid && parsedDec.actualOvers <= maxOv) {
+            ovCandidates.push({ ov: parsedDec, recovered: true });
+        }
+    }
+
+    // Build candidate ER values (literal + /100 if OCR dropped decimal like 550->5.50, 775->7.75)
+    const erCandidates = [];
+    const erNum = Number(ocrER);
+    if (Number.isFinite(erNum) && erNum >= 0) {
+        erCandidates.push({ er: erNum, recovered: false });
+        if (erNum >= 100 && erNum <= 3600) {
+            erCandidates.push({ er: Number((erNum / 100).toFixed(2)), recovered: true });
+        } else if (erNum >= 25 && erNum < 100) {
+            erCandidates.push({ er: Number((erNum / 10).toFixed(2)), recovered: true });
+        }
+    }
+
+    // Find a valid (overs, ER) pair that matches ER = R / actualOvers and respects format bowling limit
+    for (const oc of ovCandidates) {
+        if (!oc.ov.notationValid || oc.ov.actualOvers <= 0) continue;
+        if (Number.isFinite(maxOv) && oc.ov.actualOvers > maxOv) continue;
+        const computedER = rNum / oc.ov.actualOvers;
+        for (const ec of erCandidates) {
+            if (Math.abs(computedER - ec.er) <= 0.25) {
+                return {
+                    ov: oc.ov,
+                    er: ec.er,
+                    computedER: Number(computedER.toFixed(2)),
+                    oversRecovered: oc.recovered,
+                    erRecovered: ec.recovered
+                };
+            }
+        }
+    }
+    return null;
+}
+
+export function validateBowlerRecord(rec, matchFormat = 'T20') {
     const warnings = [];
     const fieldConf = {};
+    const fmt = rec.matchFormat || matchFormat || 'T20';
+    const maxOv = getMaxOversPerBowler(fmt);
 
     const nameCheck = cleanPlayerName(rec.name);
     let nameConf = Number(rec.fieldConfidence?.name ?? rec.ocrConfidence ?? 70);
@@ -480,18 +548,33 @@ export function validateBowlerRecord(rec) {
     }
     fieldConf.name = { score: Math.round(nameConf), tier: scoreToTier(nameConf) };
 
-    const ovInfo = parseCricketOvers(rec.rawOvers !== undefined ? rec.rawOvers : rec.o);
+    const m = rec.m;
+    const r = rec.r;
+    const w = rec.w;
+    let ocrER = rec.ocrER;
+    const rawOvInput = rec.rawOvers !== undefined ? rec.rawOvers : rec.o;
+    let ovInfo = parseCricketOvers(rawOvInput);
+
+    // If overs exceed format limit (e.g. 4.0 read as 40, 3.0 as 30, 2.2 as 22) try math-proven decimal recovery
     let oConf = Number(rec.fieldConfidence?.o ?? rec.ocrConfidence ?? 70);
+    const exceedsFormatLimit = Number.isFinite(maxOv) && ovInfo.valid && ovInfo.actualOvers !== null && ovInfo.actualOvers > maxOv;
+    if (exceedsFormatLimit || !ovInfo.notationValid) {
+        const recov = tryRecoverBowlerDecimals(rawOvInput, r, ocrER, fmt);
+        if (recov && recov.oversRecovered) {
+            ovInfo = recov.ov;
+            ocrER = recov.er;
+            oConf = Math.max(oConf, 86);
+        } else if (exceedsFormatLimit) {
+            oConf = Math.min(oConf, 38);
+            warnings.push(`Exceeds ${fmt} max bowling limit (${maxOv}.0 ov): read "${rawOvInput}"`);
+        }
+    }
+
     if (!ovInfo.valid || !ovInfo.notationValid) {
         oConf = Math.min(oConf, 42);
         if (ovInfo.warning) warnings.push(ovInfo.warning);
     }
     fieldConf.o = { score: Math.round(oConf), tier: scoreToTier(oConf) };
-
-    const m = rec.m;
-    const r = rec.r;
-    const w = rec.w;
-    const ocrER = rec.ocrER;
 
     const setIntField = (key, val, baseScore, minV, maxV, optional = false) => {
         if (optional && (val === null || val === undefined)) return;
@@ -1950,7 +2033,7 @@ export function mapLineToTableColumns(line, tableSpec) {
     };
 }
 
-export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLayout, scanMode = 'auto' }) {
+export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLayout, scanMode = 'auto', matchFormat = 'T20' }) {
     const dedupWords = deduplicateTileWords(words);
     const lines = groupWordsIntoLines(dedupWords);
 
@@ -2238,7 +2321,7 @@ export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLa
         if (bKey && dismissalByBowlerKey.has(bKey)) {
             bw.dismissals = [...new Set(dismissalByBowlerKey.get(bKey))];
         }
-        return validateBowlerRecord(bw);
+        return validateBowlerRecord(bw, matchFormat);
     });
 
     const allExtractedBoxes = [
@@ -2730,7 +2813,7 @@ async function attemptRowCropRecovery({
 /**
  * Process a single screenshot through all 11 stages.
  */
-async function processSingleScreenshot(file, fileIdx, totalFiles, { worker, scanMode, onStatus }) {
+async function processSingleScreenshot(file, fileIdx, totalFiles, { worker, scanMode, matchFormat = 'T20', onStatus }) {
     onStatus?.(`SS ${fileIdx + 1}/${totalFiles} • Stage 1: Analyzing image & layout...`);
     const decoded = await decodeImageToCanvas(file);
     const sourceCanvas = decoded.canvas;
@@ -2757,7 +2840,8 @@ async function processSingleScreenshot(file, fileIdx, totalFiles, { worker, scan
             imageWidth: metrics.width,
             imageHeight: metrics.height,
             visualLayout,
-            scanMode
+            scanMode,
+            matchFormat
         });
 
         const passesExecuted = ['pass1_color_isolated_crisp'];
@@ -2985,6 +3069,7 @@ export function mapToPitchStatsRecords(batters, bowlers, lookupBowlerTypeFn = nu
  * multi-screenshot overlap reconciliation, duplicate-execution guard, and Completeness Report.
  */
 export async function scanCricketScreenshots(files, options = {}) {
+    const optMatchFormat = options.matchFormat || 'T20';
     if (activeScanLock) {
         throw new Error('A scan is already running — please wait for it to finish.');
     }
@@ -3029,6 +3114,7 @@ export async function scanCricketScreenshots(files, options = {}) {
             const imgRes = await processSingleScreenshot(fileList[i], i, fileList.length, {
                 worker,
                 scanMode,
+                matchFormat: optMatchFormat,
                 onStatus
             });
             perImageResults.push(imgRes);

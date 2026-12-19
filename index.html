@@ -3831,7 +3831,7 @@
         let cricketOcrApi = null;
         let cricketOcrLoadErr = '';
         try {
-            cricketOcrApi = await import("./cricket-ocr-bundle.js?v=102");
+            cricketOcrApi = await import("./cricket-ocr-bundle.js?v=103");
         } catch (ocrModErr) {
             cricketOcrLoadErr = ocrModErr?.message || String(ocrModErr);
             console.error("Advanced Cricket OCR module load error:", ocrModErr);
@@ -4877,6 +4877,7 @@
                 try {
                     const result = await cricketOcrApi.scanCricketScreenshots(files, {
                         scanMode,
+                        matchFormat: m?.format || 'T20',
                         existingBatterKeys: getExistingKeysInHost(targetBatHostId),
                         existingBowlerKeys: getExistingKeysInHost(targetBowlHostId),
                         lookupBowlerTypeFn: findBowlerRecordedType,
@@ -5254,7 +5255,8 @@
                     const oNum = Number(bw.o);
                     if (Number.isFinite(oNum)) {
                         const ballPart = Math.round((oNum - Math.floor(oNum)) * 10);
-                        if (ballPart > 5 || oNum > 60) {
+                        const fmtLim = (m?.format === 'T10') ? 2 : (m?.format === 'ODI' ? 10 : (m?.format === 'Test' ? 999 : 4));
+                        if (ballPart > 5 || oNum > fmtLim) {
                             preSaveIssues.push(`${innLbl} Bowler #${idx + 1} (${bw.name}): invalid overs "${bw.o}"`);
                         }
                     }
