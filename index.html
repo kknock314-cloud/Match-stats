@@ -3883,7 +3883,7 @@
         let createSessionDiffTool = () => ({ refresh: () => {} });
         let parseFallOfWicketsPhases = null;
         try {
-            const sdMod = await import("./session-diff-calculator.js?v=110");
+            const sdMod = await import("./session-diff-calculator.js?v=111");
             if (typeof sdMod.createSessionDiffTool === "function") {
                 createSessionDiffTool = sdMod.createSessionDiffTool;
             }
@@ -3896,7 +3896,7 @@
         let cricketOcrApi = null;
         let cricketOcrLoadErr = '';
         try {
-            cricketOcrApi = await import("./cricket-ocr-bundle.js?v=110");
+            cricketOcrApi = await import("./cricket-ocr-bundle.js?v=111");
         } catch (ocrModErr) {
             cricketOcrLoadErr = ocrModErr?.message || String(ocrModErr);
             console.error("Advanced Cricket OCR module load error:", ocrModErr);
@@ -4804,7 +4804,7 @@
                     <span>SR: <strong class="c-bat-sr">-</strong>${data._ocrMeta ? ` <span class="ocr-conf-pill ocr-conf-${data._ocrMeta.confidenceTier || 'medium'}" title="OCR Confidence: ${data._ocrMeta.confidenceScore ?? '-'}% (${data._ocrMeta.recoveredInPass || 'pass1'})">${(data._ocrMeta.confidenceTier || 'med').toUpperCase()} ${data._ocrMeta.confidenceScore ?? ''}%</span>` : ''}</span>
                     <span class="c-bat-mode-lbl" style="color:${initMeta.subColor};font-size:9.5px;font-weight:700;">${autoOutLabel.replace(/</g, '&lt;')}</span>
                 </div>
-                ${(data._ocrMeta && Array.isArray(data._ocrMeta.warnings) && data._ocrMeta.warnings.length > 0) ? `<div class="ocr-row-warn-bar">⚠️ ${data._ocrMeta.warnings.map(w => String(w).replace(/</g, '&lt;')).join(' • ')}</div>` : ''}
+                ${(() => { const ws = (data._ocrMeta?.warnings || []).filter(w => !/missing batting field/i.test(String(w))); return ws.length ? `<div class="ocr-row-warn-bar">⚠️ ${ws.map(w => String(w).replace(/</g, '&lt;')).join(' • ')}</div>` : ''; })()}
             `;
 
             const refreshSR = () => {

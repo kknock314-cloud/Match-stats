@@ -615,7 +615,12 @@ export function validateBowlerRecord(rec, matchFormat = 'T20') {
                 fieldConf.r.tier = scoreToTier(fieldConf.r.score);
             } else {
                 erMatches = false;
-                warnings.push(`Economy mismatch: OCR read ${ocrER}, but ${r} / ${ovInfo.display} ov (${ovInfo.actualOvers.toFixed(2)}) = ${computedER}`);
+                const expectedRunsFromEr = Math.round(ovInfo.actualOvers * ocrER);
+                if (r !== null && expectedRunsFromEr > 0 && Math.abs(expectedRunsFromEr - r) >= 8 && expectedRunsFromEr <= 120) {
+                    warnings.push(`Tile/column mismatch: ER ${ocrER} in ${ovInfo.display} ov implies ~${expectedRunsFromEr} runs, OCR read ${r}`);
+                } else {
+                    warnings.push(`Economy mismatch: OCR read ${ocrER}, but ${r} / ${ovInfo.display} ov (${ovInfo.actualOvers.toFixed(2)}) = ${computedER}`);
+                }
                 fieldConf.o.score = Math.min(fieldConf.o.score, 52);
                 fieldConf.r.score = Math.min(fieldConf.r.score, 52);
                 fieldConf.o.tier = scoreToTier(fieldConf.o.score);
@@ -3219,7 +3224,10 @@ export async function scanCricketScreenshots(files, options = {}) {
                 if (seenBowlMap.has(key)) {
                     duplicateRecordsSkipped++;
                     const prevIdx = seenBowlMap.get(key);
-                    if (recordQualityScore(bw) > recordQualityScore(mergedBowlers[prevIdx])) {
+                    const prevBw = mergedBowlers[prevIdx];
+                    const bwBetter = (bw.erMatches === true && prevBw.erMatches !== true) ||
+                        (recordQualityScore(bw) > recordQualityScore(prevBw));
+                    if (bwBetter) {
                         mergedBowlers[prevIdx] = bw;
                     }
                     continue;
