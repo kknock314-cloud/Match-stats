@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pitchstats-v96-crex-engine';
-const OCR_ASSET_CACHE = 'pitchstats-v96-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v97-crex-verified';
+const OCR_ASSET_CACHE = 'pitchstats-v97-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

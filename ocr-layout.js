@@ -1,40 +1,18 @@
 /**
- * PitchStats Pro V96 — Screenshot Classification, Semantic Separation,
- * Coordinate Column Mapping & Persistent Layout Memory
- *
- * Implements all 8 dedicated screenshot classification profiles:
- *   1. MATCH_SUMMARY
- *   2. SESSION_TABLE
- *   3. BATTING_SCORECARD
- *   4. BOWLING_SCORECARD
- *   5. FALL_OF_WICKETS
- *   6. BALL_BY_BALL_COMMENTARY
- *   7. MATCH_RESULT
- *   8. INNINGS_STATISTICS
- *
- * Strictly prevents cross-category contamination (Match Results, Innings Scores,
- * Session Table rows, and Wicket Events can NEVER pollute Batting/Bowling player rows).
+ * PitchStats Pro V97 — Page Classifier, Common Header + Trophy Parser,
+ * Strict R1 Anti-Contamination, Coordinate Mapping & Stage Logging
  */
 
-import { parseCrexSessionRow } from './ocr-session-engine.js';
+import { parseCrexSessionRow, parseCrexSessionInningsHeading } from './ocr-session-engine.js';
 import { parseFallOfWicketRow, extractWicketsFromCommentary, parseCricketOverBall } from './ocr-fow-engine.js';
 
-const LAYOUT_MEM_KEY = 'pitchstats_ocr_layout_memory_v96';
-const IDB_NAME = 'PitchStatsOcrLayoutDB';
-const IDB_STORE = 'layouts';
-
-export const SCREENSHOT_PROFILES = Object.freeze({
-    MATCH_SUMMARY: 'MATCH_SUMMARY',
-    SESSION_TABLE: 'SESSION_TABLE',
-    BATTING_SCORECARD: 'BATTING_SCORECARD',
-    BOWLING_SCORECARD: 'BOWLING_SCORECARD',
-    FALL_OF_WICKETS: 'FALL_OF_WICKETS',
-    BALL_BY_BALL_COMMENTARY: 'BALL_BY_BALL_COMMENTARY',
-    MATCH_RESULT: 'MATCH_RESULT',
-    INNINGS_STATISTICS: 'INNINGS_STATISTICS'
+export const PAGE_TYPES = Object.freeze({
+    SUMMARY_SESSION: 'summary_session',
+    SCORECARD: 'scorecard',
+    UNSUPPORTED: 'unsupported_page'
 });
 
-// Empirically calibrated normalized column X-centers (0..1 of image width)
+// Fractional column fallbacks (reference width 1080px); header-row anchors always take precedence!
 export const CANONICAL_LAYOUT_PRIORS = {
     'crex-dark': {
         nameMaxX: 0.455,
@@ -42,7 +20,7 @@ export const CANONICAL_LAYOUT_PRIORS = {
         batCols: { r: 0.510, b: 0.603, fours: 0.700, sixes: 0.790, sr: 0.895 },
         bowlCols: { o: 0.501, m: 0.592, r: 0.683, w: 0.775, er: 0.895 },
         fowCols: { score: 0.702, over: 0.900 },
-        sessionCols: { min: 0.409, max: 0.561, open: 0.714, trend: 0.818, pass: 0.920 }
+        sessionCols: { min: 0.410, max: 0.560, open: 0.720, trend: 0.820, pass: 0.920 }
     },
     'crex-light': {
         nameMaxX: 0.445,
@@ -50,7 +28,7 @@ export const CANONICAL_LAYOUT_PRIORS = {
         batCols: { r: 0.482, b: 0.580, fours: 0.676, sixes: 0.773, sr: 0.889 },
         bowlCols: { o: 0.482, m: 0.579, r: 0.675, w: 0.775, er: 0.885 },
         fowCols: { score: 0.656, over: 0.867 },
-        sessionCols: { min: 0.409, max: 0.561, open: 0.714, trend: 0.818, pass: 0.920 }
+        sessionCols: { min: 0.410, max: 0.560, open: 0.720, trend: 0.820, pass: 0.920 }
     },
     'cricbuzz-dark': {
         nameMaxX: 0.465,
@@ -58,7 +36,7 @@ export const CANONICAL_LAYOUT_PRIORS = {
         batCols: { r: 0.518, b: 0.618, fours: 0.700, sixes: 0.776, sr: 0.900 },
         bowlCols: { o: 0.515, m: 0.617, r: 0.714, w: 0.803, er: 0.900 },
         fowCols: { score: 0.710, over: 0.900 },
-        sessionCols: { min: 0.409, max: 0.561, open: 0.714, trend: 0.818, pass: 0.920 }
+        sessionCols: { min: 0.410, max: 0.560, open: 0.720, trend: 0.820, pass: 0.920 }
     },
     'cricbuzz-light': {
         nameMaxX: 0.465,
@@ -66,7 +44,7 @@ export const CANONICAL_LAYOUT_PRIORS = {
         batCols: { r: 0.515, b: 0.618, fours: 0.700, sixes: 0.776, sr: 0.900 },
         bowlCols: { o: 0.515, m: 0.617, r: 0.714, w: 0.803, er: 0.900 },
         fowCols: { score: 0.710, over: 0.900 },
-        sessionCols: { min: 0.409, max: 0.561, open: 0.714, trend: 0.818, pass: 0.920 }
+        sessionCols: { min: 0.410, max: 0.560, open: 0.720, trend: 0.820, pass: 0.920 }
     },
     'generic-dark': {
         nameMaxX: 0.460,
@@ -74,7 +52,7 @@ export const CANONICAL_LAYOUT_PRIORS = {
         batCols: { r: 0.512, b: 0.610, fours: 0.700, sixes: 0.782, sr: 0.896 },
         bowlCols: { o: 0.508, m: 0.605, r: 0.700, w: 0.790, er: 0.896 },
         fowCols: { score: 0.704, over: 0.898 },
-        sessionCols: { min: 0.409, max: 0.561, open: 0.714, trend: 0.818, pass: 0.920 }
+        sessionCols: { min: 0.410, max: 0.560, open: 0.720, trend: 0.820, pass: 0.920 }
     },
     'generic-light': {
         nameMaxX: 0.460,
@@ -82,115 +60,9 @@ export const CANONICAL_LAYOUT_PRIORS = {
         batCols: { r: 0.510, b: 0.610, fours: 0.695, sixes: 0.776, sr: 0.895 },
         bowlCols: { o: 0.510, m: 0.610, r: 0.708, w: 0.800, er: 0.895 },
         fowCols: { score: 0.700, over: 0.890 },
-        sessionCols: { min: 0.409, max: 0.561, open: 0.714, trend: 0.818, pass: 0.920 }
+        sessionCols: { min: 0.410, max: 0.560, open: 0.720, trend: 0.820, pass: 0.920 }
     }
 };
-
-export class LayoutMemoryStore {
-    constructor() {
-        this.memCache = {};
-        this._loadLocalStorage();
-    }
-
-    _loadLocalStorage() {
-        try {
-            if (typeof localStorage === 'undefined') return;
-            const raw = localStorage.getItem(LAYOUT_MEM_KEY);
-            if (raw) {
-                const parsed = JSON.parse(raw);
-                if (parsed && typeof parsed === 'object') this.memCache = parsed;
-            }
-        } catch (e) {}
-    }
-
-    _saveLocalStorage() {
-        try {
-            if (typeof localStorage === 'undefined') return;
-            localStorage.setItem(LAYOUT_MEM_KEY, JSON.stringify(this.memCache));
-        } catch (e) {}
-    }
-
-    async _mirrorToIndexedDB(key, value) {
-        try {
-            if (typeof indexedDB === 'undefined') return;
-            await new Promise((resolve) => {
-                const req = indexedDB.open(IDB_NAME, 1);
-                req.onupgradeneeded = () => {
-                    const db = req.result;
-                    if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
-                };
-                req.onsuccess = () => {
-                    try {
-                        const db = req.result;
-                        const tx = db.transaction(IDB_STORE, 'readwrite');
-                        tx.objectStore(IDB_STORE).put(value, key);
-                        tx.oncomplete = () => { db.close(); resolve(); };
-                        tx.onerror = () => { db.close(); resolve(); };
-                    } catch (e) { resolve(); }
-                };
-                req.onerror = () => resolve();
-            });
-        } catch (e) {}
-    }
-
-    getLayoutKey(provider, aspectBucket = 'tall_20_9') {
-        return `${provider || 'generic-dark'}::${aspectBucket || 'tall_20_9'}`;
-    }
-
-    getLayout(provider, aspectBucket = 'tall_20_9') {
-        const key = this.getLayoutKey(provider, aspectBucket);
-        const prior = CANONICAL_LAYOUT_PRIORS[provider] || CANONICAL_LAYOUT_PRIORS['generic-dark'];
-        const saved = this.memCache[key];
-        if (!saved) {
-            return {
-                nameMaxX: prior.nameMaxX,
-                chevronMinX: prior.chevronMinX,
-                batCols: { ...prior.batCols },
-                bowlCols: { ...prior.bowlCols },
-                fowCols: { ...prior.fowCols },
-                sessionCols: { ...prior.sessionCols },
-                calibrated: false,
-                samples: 0
-            };
-        }
-        return {
-            nameMaxX: saved.nameMaxX ?? prior.nameMaxX,
-            chevronMinX: saved.chevronMinX ?? prior.chevronMinX,
-            batCols: { ...prior.batCols, ...(saved.batCols || {}) },
-            bowlCols: { ...prior.bowlCols, ...(saved.bowlCols || {}) },
-            fowCols: { ...prior.fowCols, ...(saved.fowCols || {}) },
-            sessionCols: { ...prior.sessionCols, ...(saved.sessionCols || {}) },
-            calibrated: true,
-            samples: saved.samples || 1
-        };
-    }
-
-    updateCalibration(provider, aspectBucket, tableKind, detectedCols) {
-        if (!detectedCols || typeof detectedCols !== 'object') return;
-        const key = this.getLayoutKey(provider, aspectBucket);
-        const current = this.getLayout(provider, aspectBucket);
-        const alpha = current.samples > 0 ? 0.35 : 0.70;
-        const fieldMap = { bat: 'batCols', bowl: 'bowlCols', fow: 'fowCols', session: 'sessionCols' };
-        const targetField = fieldMap[tableKind];
-        if (!targetField) return;
-
-        const merged = { ...current[targetField] };
-        for (const [colKey, val] of Object.entries(detectedCols)) {
-            if (typeof val === 'number' && val > 0.30 && val < 0.98) {
-                merged[colKey] = Number(((1 - alpha) * (merged[colKey] ?? val) + alpha * val).toFixed(4));
-            }
-        }
-        const nextEntry = {
-            ...current,
-            [targetField]: merged,
-            samples: (current.samples || 0) + 1,
-            updatedAt: Date.now()
-        };
-        this.memCache[key] = nextEntry;
-        this._saveLocalStorage();
-        this._mirrorToIndexedDB(key, nextEntry);
-    }
-}
 
 export function cleanNumericToken(raw) {
     return String(raw || '')
@@ -214,69 +86,69 @@ export function cleanPlayerName(raw) {
 }
 
 export function normalizePlayerKey(name) {
-    return cleanPlayerName(name)
-        .toLowerCase()
-        .replace(/[^a-z]/g, '')
-        .trim();
+    return cleanPlayerName(name).toLowerCase().replace(/[^a-z]/g, '').trim();
 }
 
 /**
- * Strict anti-contamination guard: detects Match Result text (including OCR-corrupted forms
- * like "Svdney Thunderwaon" or "won by 5 runs (DLS METHOD)") so it NEVER enters player arrays!
+ * Rule R1 — Strict non-player text guard.
+ * Any line containing result/meta/section keywords or garbled result tokens NEVER becomes a batter/bowler row.
  */
-export function isMatchResultOrBannerLine(text) {
+export function isNonPlayerLine(text) {
     const raw = String(text || '').trim();
     if (!raw) return false;
     const low = raw.toLowerCase();
-    if (/\b(won\s+by|w[ao0]{1,2}n\b|dls\s*method|duckworth|match\s+tied|no\s+result|abandoned|match\s+drawn|super\s+over|opt\s+to\s+(bat|bowl)|elected\s+to|target\s+\d+|revised\s+target|overs?\s+game\s+due\s+to\s+rain|catch\s+drops?|poll\s+results|total\s+votes|discuss)\b/i.test(low)) {
+    if (/\b(won\s+by|w[ao0]{1,2}n\b|tied|no\s+result|abandoned|dls|d\/l|duckworth|target|need|required|super\s+over|extras|total|did\s+not\s+bat|yet\s+to\s+bat|fall\s+of\s+wickets|partnerships?|poll\s+results|total\s+votes|discuss|catch\s+drops?|session\s+table|powerplay|match\s+drawn|opt\s+to\s+(bat|bowl)|elected\s+to|overs?\s+game\s+due\s+to\s+rain)\b/i.test(low)) {
         return true;
     }
-    // Catch OCR-merged "Thunderwaon" / "Giantswon" / "Sixerswon"
-    if (/[a-z]{4,}(?:waon|won)\b/i.test(low)) {
-        return true;
-    }
+    // Catch OCR-merged banner glitches like "Svdney Thunderwaon" / "Sydney Thunderwon"
+    if (/[a-z]{4,}(?:waon|won)\b/i.test(low)) return true;
+    // Catch poll percentage lines like "SYT : 34%"
+    if (/\b[A-Z]{2,5}\s*:\s*\d{1,3}%/.test(raw)) return true;
     return false;
 }
 
+export const isMatchResultOrBannerLine = isNonPlayerLine;
+
 /**
- * Independent Match Result parser. Extracts winner, margin, resultType, method (DLS),
- * revisedTarget / target, and reducedOvers into a dedicated MATCH_RESULT structure.
+ * Parses amber/gold result banner strictly according to Section 3 spec:
+ *   <team> won by N runs|wickets [(DLS METHOD)|(D/L)], tied, no result, abandoned.
+ * Returns { winner, winnerCode, margin, margin_type, method, target, revisedTarget, reducedOvers, trophyVerified }
  */
-export function parseMatchResult(text) {
+export function parseMatchResult(text, headerTeams = null, trophySide = null) {
     const raw = String(text || '').replace(/\s+/g, ' ').trim();
     if (!raw) return null;
 
     let winner = null;
     let margin = null;
-    let resultType = null;
+    let margin_type = null;
     let method = null;
     let target = null;
     let revisedTarget = null;
     let reducedOvers = null;
 
-    if (/\b(dls|d\/l|duckworth)/i.test(raw)) {
-        method = 'DLS';
-    } else if (/\bsuper\s*over\b/i.test(raw)) {
-        method = 'SUPER_OVER';
-    }
+    if (/\b(dls|d\/l|duckworth)/i.test(raw)) method = 'DLS';
+    else if (/\bsuper\s*over\b/i.test(raw)) method = 'SUPER_OVER';
 
     const wonRuns = raw.match(/([A-Za-z][A-Za-z .'-]{1,36}?)\s+w[ao0]{1,2}n\s+by\s+(\d{1,3})\s+runs?/i);
     const wonWkts = raw.match(/([A-Za-z][A-Za-z .'-]{1,36}?)\s+w[ao0]{1,2}n\s+by\s+(\d{1,2})\s+wickets?/i);
-    const tiedM = raw.match(/\bmatch\s+tied\b/i);
-    const noResM = raw.match(/\b(no\s+result|abandoned)\b/i);
+    const tiedM = raw.match(/\b(match\s+tied|tied)\b/i);
+    const noResM = raw.match(/\bno\s+result\b/i);
+    const abandM = raw.match(/\babandoned\b/i);
 
     if (wonRuns) {
         winner = cleanPlayerName(wonRuns[1]);
         margin = parseInt(wonRuns[2], 10);
-        resultType = 'runs';
+        margin_type = 'runs';
     } else if (wonWkts) {
         winner = cleanPlayerName(wonWkts[1]);
         margin = parseInt(wonWkts[2], 10);
-        resultType = 'wickets';
+        margin_type = 'wickets';
     } else if (tiedM) {
-        resultType = 'tied';
+        margin_type = 'tied';
     } else if (noResM) {
-        resultType = 'no_result';
+        margin_type = 'no_result';
+    } else if (abandM) {
+        margin_type = 'abandoned';
     }
 
     const revTargetM = raw.match(/\brevised\s+target\s*[:=]?\s*(\d{2,3})\b/i);
@@ -290,21 +162,62 @@ export function parseMatchResult(text) {
     }
 
     const redOvM = raw.match(/\b(\d{1,2})\s*overs?\s*(?:game|match|innings|per\s+side)/i);
-    if (redOvM) {
-        reducedOvers = parseInt(redOvM[1], 10);
-    }
+    if (redOvM) reducedOvers = parseInt(redOvM[1], 10);
 
-    if (!winner && !resultType && !method && !target) return null;
+    if (!winner && !margin_type && !method && !target) return null;
+
+    // Resolve winnerCode from header team codes & cross-check against gold trophy icon!
+    let winnerCode = null;
+    let trophyVerified = null;
+    const matchCode = (teamName, code) => {
+        if (!teamName || !code) return false;
+        const tn = teamName.toLowerCase();
+        const cd = code.toLowerCase();
+        if (tn === cd) return true;
+        const words = tn.split(/\s+/).filter(Boolean);
+        const initials = words.map(w => w[0]).join('');
+        if (initials === cd) return true;
+        // Handle 3-letter codes like "SYT" for "Sydney Thunder" (Sy + T) or "SYS" for "Sydney Sixers" (Sy + S)
+        if (words.length >= 2 && cd.length === 3 && words[0].startsWith(cd.slice(0, 2)) && words[1].startsWith(cd[2])) {
+            return true;
+        }
+        return false;
+    };
+
+    if (headerTeams && winner) {
+        const leftCode = headerTeams.left?.code || null;
+        const rightCode = headerTeams.right?.code || null;
+        if (matchCode(winner, leftCode)) {
+            winnerCode = leftCode;
+            if (trophySide) trophyVerified = (trophySide === 'left');
+        } else if (matchCode(winner, rightCode)) {
+            winnerCode = rightCode;
+            if (trophySide) trophyVerified = (trophySide === 'right');
+        }
+    }
+    if (!winnerCode && winner) {
+        const knownMap = {
+            'sydney thunder': 'SYT',
+            'sydney sixers': 'SYS',
+            'gulf giants': 'GG',
+            'dubai capitals': 'DC'
+        };
+        winnerCode = knownMap[winner.toLowerCase()] || null;
+    }
 
     return {
         type: 'MATCH_RESULT',
         winner,
+        winnerCode,
         margin,
-        resultType,
+        margin_type,
+        resultType: margin_type,
         method,
         target,
         revisedTarget,
         reducedOvers,
+        trophySide,
+        trophyVerified,
         rawText: raw
     };
 }
@@ -312,12 +225,11 @@ export function parseMatchResult(text) {
 export function isValidPlayerName(name) {
     const s = cleanPlayerName(name);
     if (s.length < 2 || s.length > 36) return false;
-    if (isMatchResultOrBannerLine(s)) return false;
-    if (/^(batter|batters|batting|bowler|bowlers|bowling|extras|total|did not bat|yet to bat|scorecard|summary|commentary|powerplay|partnerships?|fall of wickets|fow|info|live|squads|overs|highlights|mandatory|cricbuzz fan poll|who will win|move to top|not out|retired hurt|run out|runout|view all|session|session table|poll results|graphs|points|points table|batter 1|batter 2|catch drops|discuss)$/i.test(s)) {
+    if (isNonPlayerLine(s)) return false;
+    if (/^(batter|batters|batting|bowler|bowlers|bowling|scorecard|summary|commentary|info|live|squads|overs|highlights|mandatory|cricbuzz fan poll|who will win|move to top|not out|retired hurt|run out|runout|view all|session|graphs|points|points table|batter 1|batter 2)$/i.test(s)) {
         return false;
     }
-    // Reject team-innings pills like "SYT 163-6" or short all-caps team codes alone
-    if (/^[A-Z]{2,4}$/.test(s)) return false;
+    if (/^[A-Z]{2,5}$/.test(s)) return false;
     return /^[A-Za-z][A-Za-z .'-]{1,35}$/.test(s);
 }
 
@@ -325,12 +237,13 @@ export function clusterWordsIntoRows(words = [], visualProfile = {}) {
     if (!Array.isArray(words) || words.length === 0) return [];
 
     const pill = visualProfile?.floatingPillBox || null;
+    const discuss = visualProfile?.discussBubbleBox || null;
     const filtered = words.filter(w => {
         if (!w || !String(w.text || '').trim()) return false;
-        if (w.nyc < 0.042 || w.nyc > 0.985) return false;
-        if (pill && w.nxc >= pill.nx0 && w.nxc <= pill.nx1 && w.nyc >= pill.ny0 && w.nyc <= pill.ny1) {
-            return false;
-        }
+        // Always ignore Android status bar (y < 0.044) & bottom home gesture bar (y > 0.972)
+        if (w.nyc < 0.044 || w.nyc > 0.972) return false;
+        if (pill && w.nxc >= pill.nx0 && w.nxc <= pill.nx1 && w.nyc >= pill.ny0 && w.nyc <= pill.ny1) return false;
+        if (discuss && w.nxc >= discuss.nx0 && w.nxc <= discuss.nx1 && w.nyc >= discuss.ny0 && w.nyc <= discuss.ny1) return false;
         if (w.color?.tag === 'arrow_accent') return false;
         if (w.nxc > 0.942 && /^[vVyY<>^~\\\/\-_•*]{1,2}$/.test(String(w.text).trim())) return false;
         return true;
@@ -362,12 +275,7 @@ export function clusterWordsIntoRows(words = [], visualProfile = {}) {
             bestRow.ny0 = Math.min(bestRow.ny0, word.ny0);
             bestRow.ny1 = Math.max(bestRow.ny1, word.ny1);
         } else {
-            rows.push({
-                nyc: word.nyc,
-                ny0: word.ny0,
-                ny1: word.ny1,
-                words: [word]
-            });
+            rows.push({ nyc: word.nyc, ny0: word.ny0, ny1: word.ny1, words: [word] });
         }
     }
 
@@ -380,56 +288,153 @@ export function clusterWordsIntoRows(words = [], visualProfile = {}) {
 }
 
 /**
- * Classifies a screenshot into one or more of the 8 dedicated screenshot profiles.
+ * Section 2 — Strict page classification by text anchors (and active red-underlined tab):
+ *   - summary_session: "Summary" tab active AND "Session Table" heading exists
+ *   - scorecard:       "Scorecard" tab active OR has batting/bowling rows, "FALL OF WICKETS", or "PARTNERSHIPS"
+ *   - unsupported_page: Commentary, Graphs, Points, or unrecognized non-scorecard screen
  */
-export function classifyScreenshotProfile(rows = [], visualProfile = {}) {
+export function classifyPageType(rows = [], visualProfile = {}) {
     const fullText = rows.map(r => r.text).join('\n');
     const low = fullText.toLowerCase();
-    const detectedProfiles = new Set();
 
-    const hasSessionHdr = /\bsession\s+table\b/i.test(low) || (/\bsession\b/i.test(low) && /\bmin\b/i.test(low) && /\bmax\b/i.test(low) && /\bpass\b/i.test(low));
+    // Detect which top nav tab aligns with the red underline (when visible)
+    let activeTab = null;
+    const redU = visualProfile?.activeTabUnderline || null;
+    const navRows = rows.filter(r => r.nyc >= 0.05 && r.nyc <= 0.16);
+    if (redU && navRows.length > 0) {
+        let bestDist = Infinity;
+        for (const nr of navRows) {
+            for (const w of nr.words) {
+                const wt = w.text.toLowerCase().replace(/[^a-z]/g, '');
+                if (/^(summary|scorecard|commentary|graphs|points|live|info|squads|overs)$/.test(wt)) {
+                    const d = Math.abs(w.nxc - redU.nxc);
+                    if (d < bestDist && d <= 0.14) {
+                        bestDist = d;
+                        activeTab = wt;
+                    }
+                }
+            }
+        }
+    }
+
+    const hasSessionTableHeading = /\bsession\s+table\b/i.test(low) || (/\bsession\b/i.test(low) && /\bmin\b/i.test(low) && /\bmax\b/i.test(low) && /\bpass\b/i.test(low));
     const hasSessionRows = rows.some(r => /^\d{1,2}\s*overs?\b/i.test(r.text));
-    if (hasSessionHdr || (hasSessionRows && visualProfile?.hasSessionPassColors)) {
-        detectedProfiles.add(SCREENSHOT_PROFILES.SESSION_TABLE);
-        detectedProfiles.add(SCREENSHOT_PROFILES.MATCH_SUMMARY);
+    const hasScorecardAnchors =
+        (/\bbatter\b/i.test(low) && (/\br\b/i.test(low) || /\bsr\b/i.test(low))) ||
+        (/\bbowler\b/i.test(low) && (/\bo\b|\b0\b/i.test(low) || /\beco\b|\ber\b|\becon\b/i.test(low))) ||
+        /\bfall\s+of\s+wickets\b/i.test(low) ||
+        /\bpartnerships?\b/i.test(low) ||
+        rows.some(r => parseFallOfWicketRow(r, { provider: visualProfile?.provider }));
+
+    if (hasSessionTableHeading || (activeTab === 'summary' && hasSessionRows)) {
+        return { pageType: PAGE_TYPES.SUMMARY_SESSION, activeTab: activeTab || 'summary', unsupported: false };
+    }
+    if (hasScorecardAnchors || activeTab === 'scorecard') {
+        return { pageType: PAGE_TYPES.SCORECARD, activeTab: activeTab || 'scorecard', unsupported: false };
+    }
+    if (activeTab && ['commentary', 'graphs', 'points', 'squads', 'info', 'overs'].includes(activeTab)) {
+        return {
+            pageType: PAGE_TYPES.UNSUPPORTED,
+            activeTab,
+            unsupported: true,
+            message: `Unsupported CREX page ("${activeTab}") — upload Summary (Session Table) or Scorecard screenshots.`
+        };
+    }
+    // Check text-only unsupported pages (e.g. Graphs/Points/Commentary without red underline detected)
+    if (/\b(points\s+table|worm\s+graph|manhattan|run\s+rate\s+graph|ball\s+by\s+ball)\b/i.test(low) && !hasScorecardAnchors && !hasSessionTableHeading) {
+        return {
+            pageType: PAGE_TYPES.UNSUPPORTED,
+            activeTab: activeTab || 'other',
+            unsupported: true,
+            message: 'Unsupported page — upload CREX Summary (Session Table) or Scorecard screenshots.'
+        };
     }
 
-    if (/\bbatter\b/i.test(low) && (/\br\b/i.test(low) && /\bsr\b/i.test(low))) {
-        detectedProfiles.add(SCREENSHOT_PROFILES.BATTING_SCORECARD);
-    }
-    if (/\bbowler\b/i.test(low) && (/\bo\b|\b0\b/i.test(low)) && (/\beco\b|\ber\b|\becon\b/i.test(low))) {
-        detectedProfiles.add(SCREENSHOT_PROFILES.BOWLING_SCORECARD);
-    }
-    if (/\bfall\s+of\s+wickets\b/i.test(low) || rows.some(r => parseFallOfWicketRow(r, { provider: visualProfile?.provider }))) {
-        detectedProfiles.add(SCREENSHOT_PROFILES.FALL_OF_WICKETS);
-    }
-    if (/\bcommentary\b/i.test(low) && rows.filter(r => /^\d{1,2}\.[0-6]\b/.test(r.text)).length >= 2) {
-        detectedProfiles.add(SCREENSHOT_PROFILES.BALL_BY_BALL_COMMENTARY);
-    }
-    if (parseMatchResult(fullText)) {
-        detectedProfiles.add(SCREENSHOT_PROFILES.MATCH_RESULT);
-    }
-    if (/\b(extras|total|powerplay|partnerships?)\b/i.test(low)) {
-        detectedProfiles.add(SCREENSHOT_PROFILES.INNINGS_STATISTICS);
+    return { pageType: PAGE_TYPES.SCORECARD, activeTab, unsupported: false };
+}
+
+/**
+ * Extracts CREX Common Header (left team + right mirrored team) AND Scorecard innings pill buttons.
+ * Header is the authoritative source of truth for runs, wickets, overs (Rule R2).
+ * Left/right is NOT assumed to be batting order!
+ */
+export function extractCommonHeader(rows = [], visualProfile = {}) {
+    const headerTeams = { left: null, right: null };
+    const pillButtons = { 1: null, 2: null }; // Scorecard pills: 1st pill = 1st Inn, 2nd pill = 2nd Inn
+
+    for (const row of rows) {
+        if (row.nyc > 0.42) break;
+        const txt = row.text;
+
+        // 1. Scorecard innings switcher pills: "SYT 163-6 (17.0)" & "SYS 163-7 (17.0)"
+        const pills = [...txt.matchAll(/\b([A-Za-z]{2,5})\s+(\d{1,3})\s*[-\/]\s*(\d{1,2})\s*\(\s*(\d{1,2}\.[0-6])\s*\)/g)];
+        if (pills.length >= 2 && row.nyc >= 0.23) {
+            [0, 1].forEach(idx => {
+                const m = pills[idx];
+                const ov = parseCricketOverBall(m[4]);
+                pillButtons[idx + 1] = {
+                    type: 'INNINGS_SCORE',
+                    inningsNumber: idx + 1,
+                    code: m[1].toUpperCase(),
+                    totalRuns: parseInt(m[2], 10),
+                    wickets: parseInt(m[3], 10),
+                    overs: ov ? ov.over : m[4]
+                };
+            });
+            continue;
+        }
+
+        // 2. Common header team codes row (e.g. "SYT   SYS" or "GG   DC" in y=0.10..0.20)
+        if (row.nyc >= 0.095 && row.nyc <= 0.215) {
+            const leftCodes = row.words.filter(w => w.nxc >= 0.12 && w.nxc <= 0.42 && /^[A-Z]{2,5}$/.test(w.text.trim()));
+            const rightCodes = row.words.filter(w => w.nxc >= 0.58 && w.nxc <= 0.88 && /^[A-Z]{2,5}$/.test(w.text.trim()));
+            if (leftCodes.length > 0 && !headerTeams.left?.code) {
+                headerTeams.left = { ...(headerTeams.left || {}), code: leftCodes[0].text.trim() };
+            }
+            if (rightCodes.length > 0 && !headerTeams.right?.code) {
+                headerTeams.right = { ...(headerTeams.right || {}), code: rightCodes[rightCodes.length - 1].text.trim() };
+            }
+        }
+
+        // 3. Mirrored common header score row:
+        //    Left:  "164-10 (20.0)" -> runs-wkts then (overs)
+        //    Right: "(18.2) 114-10" -> (overs) BEFORE runs-wkts!
+        const leftM = txt.match(/(\d{1,3})\s*[-\/]\s*(\d{1,2})\s*\(\s*(\d{1,2}\.[0-6])\s*\)/);
+        const rightMirroredM = txt.match(/\(\s*(\d{1,2}\.[0-6])\s*\)\s*(\d{1,3})\s*[-\/]\s*(\d{1,2})/);
+        if (leftM && rightMirroredM && row.nyc < 0.26) {
+            const ovL = parseCricketOverBall(leftM[3]);
+            const ovR = parseCricketOverBall(rightMirroredM[1]);
+            headerTeams.left = {
+                ...(headerTeams.left || {}),
+                side: 'left',
+                totalRuns: parseInt(leftM[1], 10),
+                wickets: parseInt(leftM[2], 10),
+                overs: ovL ? ovL.over : leftM[3]
+            };
+            headerTeams.right = {
+                ...(headerTeams.right || {}),
+                side: 'right',
+                totalRuns: parseInt(rightMirroredM[2], 10),
+                wickets: parseInt(rightMirroredM[3], 10),
+                overs: ovR ? ovR.over : rightMirroredM[1]
+            };
+        }
     }
 
-    const list = [...detectedProfiles];
-    let primary = SCREENSHOT_PROFILES.INNINGS_STATISTICS;
-    if (detectedProfiles.has(SCREENSHOT_PROFILES.SESSION_TABLE)) primary = SCREENSHOT_PROFILES.SESSION_TABLE;
-    else if (detectedProfiles.has(SCREENSHOT_PROFILES.FALL_OF_WICKETS) && !detectedProfiles.has(SCREENSHOT_PROFILES.BATTING_SCORECARD) && !detectedProfiles.has(SCREENSHOT_PROFILES.BOWLING_SCORECARD)) {
-        primary = SCREENSHOT_PROFILES.FALL_OF_WICKETS;
-    } else if (detectedProfiles.has(SCREENSHOT_PROFILES.BATTING_SCORECARD)) primary = SCREENSHOT_PROFILES.BATTING_SCORECARD;
-    else if (detectedProfiles.has(SCREENSHOT_PROFILES.BOWLING_SCORECARD)) primary = SCREENSHOT_PROFILES.BOWLING_SCORECARD;
-    else if (detectedProfiles.has(SCREENSHOT_PROFILES.BALL_BY_BALL_COMMENTARY)) primary = SCREENSHOT_PROFILES.BALL_BY_BALL_COMMENTARY;
-    else if (detectedProfiles.has(SCREENSHOT_PROFILES.MATCH_RESULT)) primary = SCREENSHOT_PROFILES.MATCH_RESULT;
+    // Backfill codes from pills if header code row had logo occlusion
+    if (pillButtons[1] && !headerTeams.left?.code) {
+        headerTeams.left = { ...(headerTeams.left || {}), code: pillButtons[1].code };
+    }
+    if (pillButtons[2] && !headerTeams.right?.code) {
+        headerTeams.right = { ...(headerTeams.right || {}), code: pillButtons[2].code };
+    }
 
-    return { primary, profiles: list };
+    return { headerTeams, pillButtons };
 }
 
 export function detectHeaderColumnAnchors(row) {
     const low = row.text.toLowerCase();
 
-    // CREX Session Table Header: Session | Min | Max | Open | Pass
     if (/\bsession\b/i.test(low) && (/\bpass\b/i.test(low) || (/\bmin\b/i.test(low) && /\bmax\b/i.test(low)))) {
         const cols = {};
         for (const w of row.words) {
@@ -441,12 +446,9 @@ export function detectHeaderColumnAnchors(row) {
         }
         return { kind: 'session_table', cols };
     }
-    if (/^session\s+table\b/i.test(low)) {
-        return { kind: 'session_table', cols: {} };
-    }
+    if (/^session\s+table\b/i.test(low)) return { kind: 'session_table', cols: {} };
 
-    // Batting Header: Batter | R | B | 4s | 6s | SR
-    if (/\bbatter\b/i.test(low) && (/\br\b/i.test(low) || /\bsr\b/i.test(low)) && !/\bbatter\s+1\b/i.test(low)) {
+    if (/\bbatter\b/i.test(low) && (/\br\b/i.test(low) || /\bsr\b/i.test(low)) && !/\bbatter\s+1\b/i.test(low) && !/\bscore\b/i.test(low)) {
         const cols = {};
         for (const w of row.words) {
             const t = w.text.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -460,7 +462,6 @@ export function detectHeaderColumnAnchors(row) {
         return { kind: 'batting', cols };
     }
 
-    // Bowling Header: Bowler | O | M | R | W | ER / Eco / Econ
     if (/\bbowler\b/i.test(low) && (/\bo\b|\b0\b/i.test(low) || /\ber\b|\becon\b|\beco\b|\bw\b/i.test(low))) {
         const cols = {};
         for (const w of row.words) {
@@ -475,7 +476,6 @@ export function detectHeaderColumnAnchors(row) {
         return { kind: 'bowling', cols };
     }
 
-    // Fall of Wickets Header (both Cricbuzz "Fall of Wickets | Score | Over" & CREX "FALL OF WICKETS" + "Batter | Score | Over")
     if (/\bfall\s+of\s+wickets\b/i.test(low) || (/\bbatter\b/i.test(low) && /\bscore\b/i.test(low) && /\bover\b/i.test(low))) {
         const cols = {};
         for (const w of row.words) {
@@ -489,7 +489,7 @@ export function detectHeaderColumnAnchors(row) {
     if (/^bowling$/i.test(low)) return { kind: 'bowling', cols: {} };
     if (/^powerplay\b/i.test(low)) return { kind: 'powerplay', cols: {} };
     if (/^partnerships?\b/i.test(low) || (/\bbatter\s+1\b/i.test(low) && /\bbatter\s+2\b/i.test(low))) return { kind: 'partnerships', cols: {} };
-    if (/^(cricbuzz\s+fan\s+poll|poll\s+results|who\s+will\s+win)/i.test(low)) return { kind: 'fan_poll', cols: {} };
+    if (/^(cricbuzz\s+fan\s+poll|poll\s+results|who\s+will\s+win|total\s+votes)/i.test(low)) return { kind: 'fan_poll', cols: {} };
     if (/^(did\s+not\s+bat|yet\s+to\s+bat)\b/i.test(low)) return { kind: 'did_not_bat', cols: {} };
 
     return null;
@@ -498,15 +498,15 @@ export function detectHeaderColumnAnchors(row) {
 export function mapNumericWordsToColumns(rowWords, colCenters, maxTolerance = 0.062) {
     const assigned = {};
     const colKeys = Object.keys(colCenters);
-
     const numericWords = [];
+
     for (const w of rowWords) {
         if (w.nxc < 0.43) continue;
         const cleaned = cleanNumericToken(w.text);
         if (!cleaned || !/^\d+(\.\d+)?$/.test(cleaned)) continue;
         if (/^[A-Za-z]{2,}$/.test(w.text.trim()) && !/^[oOlI|]+$/.test(w.text.trim())) continue;
         numericWords.push({
-            raw: w.text,
+            raw: w.text.trim(),
             cleaned,
             val: parseFloat(cleaned),
             nxc: w.nxc,
@@ -551,24 +551,18 @@ export function parseDismissalLineText(rawText) {
         return { dismissalMode: 'run_out', status: 'out', runOut: true, bowler: '', dismissalText: raw };
     }
     const cbMatch = raw.match(/\bc\s*(?:&|and)\s*b\s+([A-Za-z .'-]{2,35})/i);
-    if (cbMatch) {
-        return { dismissalMode: 'out', status: 'out', bowler: cleanPlayerName(cbMatch[1]), dismissalText: raw };
-    }
+    if (cbMatch) return { dismissalMode: 'out', status: 'out', bowler: cleanPlayerName(cbMatch[1]), dismissalText: raw };
     const cMatch = raw.match(/\bc\s+[A-Za-z .'-]{1,35}?\s+b\s+([A-Za-z .'-]{2,35})/i);
-    if (cMatch) {
-        return { dismissalMode: 'out', status: 'out', bowler: cleanPlayerName(cMatch[1]), dismissalText: raw };
-    }
+    if (cMatch) return { dismissalMode: 'out', status: 'out', bowler: cleanPlayerName(cMatch[1]), dismissalText: raw };
     const bMatch = raw.match(/(?:^|\b)(?:lbw\s+)?(?:st\s+[A-Za-z .'-]{1,35}?\s+)?b\s+([A-Za-z .'-]{2,35})/i);
-    if (bMatch) {
-        return { dismissalMode: 'out', status: 'out', bowler: cleanPlayerName(bMatch[1]), dismissalText: raw };
-    }
+    if (bMatch) return { dismissalMode: 'out', status: 'out', bowler: cleanPlayerName(bMatch[1]), dismissalText: raw };
     if (/^(hit\s*wicket|handled|obstructing)/i.test(low)) {
         return { dismissalMode: 'out', status: 'out', bowler: '', dismissalText: raw };
     }
     return null;
 }
 
-export function isLikelyDismissalRow(row, provider = 'cricbuzz-dark') {
+export function isLikelyDismissalRow(row, provider = 'crex-dark') {
     const low = row.text.trim().toLowerCase();
     if (!low) return false;
     if (/^(not\s*out|batting|retired\s*hurt|retired\s*out|run\s*out|runout|lbw\b|b\s+|c\s+|st\s+|hit\s*wicket)/i.test(low)) {
@@ -587,108 +581,74 @@ export function isLikelyDismissalRow(row, provider = 'cricbuzz-dark') {
 }
 
 /**
- * Extracts CREX dual-innings scoreboard pill totals (e.g. "SYT 163-6 (17.0)" & "SYS 163-7 (17.0)")
- * from top header rows (nyc < 0.38) cleanly separated as INNINGS_SCORE objects.
+ * Deterministic single-frame parser (no mutable cross-run state drift!).
  */
-function extractTopInningsScorePills(rows) {
-    const inningsScores = {}; // 1 -> { team, runs, wkts, overs }, 2 -> ...
-    for (const row of rows) {
-        if (row.nyc > 0.40) break;
-        const txt = row.text;
-        // Pattern 1: Dual pills on same line: "SYT 163-6 (17.0)  SYS 163-7 (17.0)"
-        const dual = [...txt.matchAll(/\b([A-Za-z][A-Za-z0-9]{1,18}(?:\s+[A-Za-z]{2,14})?)\s+(\d{1,3})\s*[-\/]\s*(\d{1,2})\s*\(\s*(\d{1,2}\.[0-6])\s*\)/g)];
-        if (dual.length >= 2) {
-            [0, 1].forEach(idx => {
-                const m = dual[idx];
-                if (!isMatchResultOrBannerLine(m[1])) {
-                    inningsScores[idx + 1] = {
-                        type: 'INNINGS_SCORE',
-                        inningsNumber: idx + 1,
-                        team: cleanPlayerName(m[1]),
-                        totalRuns: parseInt(m[2], 10),
-                        wickets: parseInt(m[3], 10),
-                        overs: parseCricketOverBall(m[4])?.over || m[4]
-                    };
-                }
-            });
-            continue;
-        }
-        // Pattern 2: CREX top score banner: "163-6 (17.0)" on left and "(17.0) 163-7" on right
-        const leftRightM = txt.match(/(\d{1,3})\s*[-\/]\s*(\d{1,2})\s*\(\s*(\d{1,2}\.[0-6])\s*\).*?\(\s*(\d{1,2}\.[0-6])\s*\)\s*(\d{1,3})\s*[-\/]\s*(\d{1,2})/);
-        if (leftRightM) {
-            if (!inningsScores[1]) {
-                inningsScores[1] = {
-                    type: 'INNINGS_SCORE',
-                    inningsNumber: 1,
-                    team: null,
-                    totalRuns: parseInt(leftRightM[1], 10),
-                    wickets: parseInt(leftRightM[2], 10),
-                    overs: parseCricketOverBall(leftRightM[3])?.over || leftRightM[3]
-                };
-            }
-            if (!inningsScores[2]) {
-                inningsScores[2] = {
-                    type: 'INNINGS_SCORE',
-                    inningsNumber: 2,
-                    team: null,
-                    totalRuns: parseInt(leftRightM[5], 10),
-                    wickets: parseInt(leftRightM[6], 10),
-                    overs: parseCricketOverBall(leftRightM[4])?.over || leftRightM[4]
-                };
-            }
-        }
-    }
-    return inningsScores;
-}
-
-export function extractStructuredScorecardFromLayout(words, visualProfile, layoutStore, options = {}) {
+export function extractStructuredScorecardFromLayout(words, visualProfile, options = {}) {
     const scanMode = options.scanMode || 'auto';
-    const provider = visualProfile?.provider || 'cricbuzz-dark';
-    const aspectBucket = visualProfile?.aspectBucket || 'tall_20_9';
-    const layout = layoutStore
-        ? layoutStore.getLayout(provider, aspectBucket)
-        : (CANONICAL_LAYOUT_PRIORS[provider] || CANONICAL_LAYOUT_PRIORS['generic-dark']);
+    const provider = visualProfile?.provider || 'crex-dark';
+    const prior = CANONICAL_LAYOUT_PRIORS[provider] || CANONICAL_LAYOUT_PRIORS['generic-dark'];
 
     const rows = clusterWordsIntoRows(words, visualProfile);
-    const screenClassification = classifyScreenshotProfile(rows, visualProfile);
-    const inningsScoreHeader = extractTopInningsScorePills(rows);
+    const pageInfo = classifyPageType(rows, visualProfile);
+
+    // Unsupported page (Commentary, Graphs, Points): return clean non-crashing payload!
+    if (pageInfo.unsupported) {
+        return {
+            provider,
+            theme: visualProfile?.theme || 'dark',
+            pageType: PAGE_TYPES.UNSUPPORTED,
+            unsupported: true,
+            message: pageInfo.message,
+            activeTab: pageInfo.activeTab,
+            batters: [],
+            bowlers: [],
+            fow: [],
+            sessionTablesByInnings: { 1: [], 2: [] },
+            inningsScoreHeader: {},
+            matchResult: null,
+            warnings: [pageInfo.message],
+            fowStageLog: { rawLinesInFowSection: [], parsedFowRows: [] }
+        };
+    }
+
+    const { headerTeams, pillButtons } = extractCommonHeader(rows, visualProfile);
 
     const batters = [];
     const bowlers = [];
     const fow = [];
     const powerplay = [];
     const didNotBat = [];
-    const teamTotals = [];
     const sessionTablesByInnings = { 1: [], 2: [] };
     const sessionTeamLabels = { 1: null, 2: null };
+    const fowStageLog = { rawLinesInFowSection: [], parsedFowRows: [] };
 
     let extras = null;
     let totalMeta = null;
     let matchResult = null;
     let matchResultText = '';
 
-    let activeSection = scanMode === 'bowl' ? 'bowling' : 'preamble';
+    let activeSection = pageInfo.pageType === PAGE_TYPES.SUMMARY_SESSION
+        ? 'session_table'
+        : (scanMode === 'bowl' ? 'bowling' : 'preamble');
     let currentSessionInnings = 1;
-    let activeBatCols = { ...layout.batCols };
-    let activeBowlCols = { ...layout.bowlCols };
-    let activeFowCols = { ...layout.fowCols };
-    let activeSessionCols = { ...layout.sessionCols };
+    let activeBatCols = { ...prior.batCols };
+    let activeBowlCols = { ...prior.bowlCols };
+    let activeFowCols = { ...prior.fowCols };
+    let activeSessionCols = { ...prior.sessionCols };
     let pendingBatter = null;
     let headerCalibrationEvents = 0;
 
-    // Detected active innings from CREX highlighted blue pill (or explicit user option)
+    // Selected innings pill on Scorecard decides which innings rows belong to
     const detectedActiveInnings = visualProfile?.activeInnings || options.targetInnings || null;
 
-    // Seed totalMeta for the active innings from top score pills if present
+    // Seed authoritative header totals by matching team code or pill index
+    const inningsScoreHeader = {};
+    if (pillButtons[1]) inningsScoreHeader[1] = { ...pillButtons[1], team: pillButtons[1].code };
+    if (pillButtons[2]) inningsScoreHeader[2] = { ...pillButtons[2], team: pillButtons[2].code };
+
     if (detectedActiveInnings && inningsScoreHeader[detectedActiveInnings]) {
         const sc = inningsScoreHeader[detectedActiveInnings];
-        totalMeta = {
-            runs: sc.totalRuns,
-            wkts: sc.wickets,
-            overs: parseFloat(sc.overs),
-            oversStr: sc.overs,
-            team: sc.team
-        };
+        totalMeta = { runs: sc.totalRuns, wkts: sc.wickets, overs: parseFloat(sc.overs), oversStr: sc.overs, team: sc.team };
     }
 
     for (let rIdx = 0; rIdx < rows.length; rIdx++) {
@@ -696,65 +656,77 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, layou
         const txt = row.text;
         const low = txt.toLowerCase();
 
-        // 1. Skip app navigation chrome (Summary | Scorecard | Graphs | Points | Commentary)
-        if (row.nyc < 0.14 && /\b(info|live|scorecard|squads|overs|commentary|summary|graphs|points)\b/i.test(low)) {
+        // 1. Skip app top navigation tabs
+        if (row.nyc < 0.16 && /\b(info|live|scorecard|squads|overs|commentary|summary|graphs|points)\b/i.test(low)) {
             continue;
         }
 
-        // 2. Skip CREX top innings switcher pill row (already captured in inningsScoreHeader!)
-        if (row.nyc >= 0.24 && row.nyc <= 0.37 && row.words.some(w => w.color?.tag === 'innings_pill_active')) {
+        // 2. Skip CREX innings switcher pill row
+        if (row.nyc >= 0.23 && row.nyc <= 0.39 && row.words.some(w => w.color?.tag === 'innings_pill_active')) {
             continue;
         }
 
-        // 3. Dedicated MATCH_RESULT separation — NEVER falls through to player/session parsers!
-        if (isMatchResultOrBannerLine(txt)) {
-            const parsedRes = parseMatchResult(txt);
+        // 3. Dedicated MATCH_RESULT & non-player banner separation (Rule R1!)
+        if (isNonPlayerLine(txt) && !/^(extras|total|fall\s+of\s+wickets|partnerships?|did\s+not\s+bat|yet\s+to\s+bat|session\s+table|powerplay|poll\s+results|total\s+votes)\b/i.test(low)) {
+            const parsedRes = parseMatchResult(txt, headerTeams, visualProfile?.trophySide || null);
             if (parsedRes) {
                 matchResult = matchResult
                     ? { ...matchResult, ...Object.fromEntries(Object.entries(parsedRes).filter(([, v]) => v !== null)) }
                     : parsedRes;
             }
-            if (row.nyc < 0.28) {
+            if (row.nyc < 0.32) {
                 matchResultText = matchResultText ? `${matchResultText} ${txt}` : txt;
             }
             continue;
         }
 
-        // 4. CREX Session Table innings sub-headers: "SYT - 1st Inn", "SYS - 2nd Inn", "GG - 1st Inn", "DC - 2nd Inn"
-        const sessInnHdr = txt.match(/([A-Za-z][A-Za-z0-9 .'-]{1,22})?\s*[-–]?\s*\b(1st|2nd)\s+inn(?:ings?)?\b/i);
-        if (sessInnHdr && (activeSection === 'session_table' || screenClassification.profiles.includes(SCREENSHOT_PROFILES.SESSION_TABLE))) {
-            const innNum = sessInnHdr[2].toLowerCase().startsWith('2') ? 2 : 1;
-            currentSessionInnings = innNum;
-            if (sessInnHdr[1] && sessInnHdr[1].trim().length >= 2) {
-                sessionTeamLabels[innNum] = cleanPlayerName(sessInnHdr[1]);
-            }
+        // 4. Tolerant CREX Session Table innings heading: "^([A-Z]{2,5})\s*-\s*(1st|2nd|Ist|lst)\s*Inn"
+        const sessHead = parseCrexSessionInningsHeading(txt);
+        if (sessHead) {
+            currentSessionInnings = sessHead.inningsNumber;
+            sessionTeamLabels[sessHead.inningsNumber] = sessHead.teamCode;
             activeSection = 'session_table';
-            continue;
-        }
-
-        // 5. Team innings header bar (Cricbuzz style e.g. "Sydney Thunder 163-6 (17.0)")
-        const tmMatch = txt.match(/^([A-Za-z][A-Za-z .'-]{2,32}?)\s+(\d{1,3})\s*[-\/]\s*(\d{1,2})\s*\(\s*(\d{1,2}\.[0-6])\s*\)/i);
-        if (tmMatch && !/^total\b/i.test(low)) {
-            const tName = cleanPlayerName(tmMatch[1]);
-            if (!isMatchResultOrBannerLine(tName)) {
-                const ovObj = parseCricketOverBall(tmMatch[4]);
-                const tEntry = {
-                    team: tName,
-                    runs: parseInt(tmMatch[2], 10),
-                    wkts: parseInt(tmMatch[3], 10),
-                    overs: parseFloat(ovObj?.over || tmMatch[4]),
-                    oversStr: ovObj?.over || tmMatch[4],
-                    nyc: row.nyc
+            // Map header team score (left or right) to the EXACT batting order innings via team code!
+            if (headerTeams.left?.code === sessHead.teamCode && headerTeams.left.totalRuns != null) {
+                inningsScoreHeader[sessHead.inningsNumber] = {
+                    type: 'INNINGS_SCORE',
+                    inningsNumber: sessHead.inningsNumber,
+                    team: headerTeams.left.code,
+                    code: headerTeams.left.code,
+                    totalRuns: headerTeams.left.totalRuns,
+                    wickets: headerTeams.left.wickets,
+                    overs: headerTeams.left.overs
                 };
-                teamTotals.push(tEntry);
-                if (!totalMeta || row.nyc > 0.18) {
-                    totalMeta = { runs: tEntry.runs, wkts: tEntry.wkts, overs: tEntry.overs, oversStr: tEntry.oversStr, team: tEntry.team };
-                }
+            } else if (headerTeams.right?.code === sessHead.teamCode && headerTeams.right.totalRuns != null) {
+                inningsScoreHeader[sessHead.inningsNumber] = {
+                    type: 'INNINGS_SCORE',
+                    inningsNumber: sessHead.inningsNumber,
+                    team: headerTeams.right.code,
+                    code: headerTeams.right.code,
+                    totalRuns: headerTeams.right.totalRuns,
+                    wickets: headerTeams.right.wickets,
+                    overs: headerTeams.right.overs
+                };
             }
             continue;
         }
 
-        // 6. Table & Section Headers
+        // 5. Cricbuzz team innings header bar (e.g. "Sydney Thunder 163-6 (17.0)")
+        const tmMatch = txt.match(/^([A-Za-z][A-Za-z .'-]{2,32}?)\s+(\d{1,3})\s*[-\/]\s*(\d{1,2})\s*\(\s*(\d{1,2}\.[0-6])\s*\)/i);
+        if (tmMatch && !/^total\b/i.test(low) && !isNonPlayerLine(tmMatch[1])) {
+            const ovObj = parseCricketOverBall(tmMatch[4]);
+            const tEntry = {
+                team: cleanPlayerName(tmMatch[1]),
+                runs: parseInt(tmMatch[2], 10),
+                wkts: parseInt(tmMatch[3], 10),
+                overs: parseFloat(ovObj?.over || tmMatch[4]),
+                oversStr: ovObj?.over || tmMatch[4]
+            };
+            if (!totalMeta || row.nyc > 0.18) totalMeta = tEntry;
+            continue;
+        }
+
+        // 6. Table & Section Headers (dynamically calibrate column X-centers from header row text!)
         const hdr = detectHeaderColumnAnchors(row);
         if (hdr) {
             pendingBatter = null;
@@ -763,7 +735,6 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, layou
                 if (Object.keys(hdr.cols).length >= 2) {
                     activeSessionCols = { ...activeSessionCols, ...hdr.cols };
                     headerCalibrationEvents++;
-                    if (layoutStore) layoutStore.updateCalibration(provider, aspectBucket, 'session', hdr.cols);
                 }
                 continue;
             }
@@ -772,7 +743,6 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, layou
                 if (Object.keys(hdr.cols).length >= 3) {
                     activeBatCols = { ...activeBatCols, ...hdr.cols };
                     headerCalibrationEvents++;
-                    if (layoutStore) layoutStore.updateCalibration(provider, aspectBucket, 'bat', hdr.cols);
                 }
                 continue;
             }
@@ -781,7 +751,6 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, layou
                 if (Object.keys(hdr.cols).length >= 3) {
                     activeBowlCols = { ...activeBowlCols, ...hdr.cols };
                     headerCalibrationEvents++;
-                    if (layoutStore) layoutStore.updateCalibration(provider, aspectBucket, 'bowl', hdr.cols);
                 }
                 continue;
             }
@@ -790,15 +759,14 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, layou
                 if (Object.keys(hdr.cols).length >= 2) {
                     activeFowCols = { ...activeFowCols, ...hdr.cols };
                     headerCalibrationEvents++;
-                    if (layoutStore) layoutStore.updateCalibration(provider, aspectBucket, 'fow', hdr.cols);
                 }
                 continue;
             }
-            activeSection = hdr.kind;
+            activeSection = hdr.kind; // partnerships, fan_poll, did_not_bat, powerplay
             continue;
         }
 
-        // 7. Extras Row (both Cricbuzz "Extras 6 b 0..." and CREX "Extras: 0")
+        // 7. Extras Row
         if (/^extras\b/i.test(low)) {
             pendingBatter = null;
             const em = txt.match(/extras[:\s]*(\d{1,3})\b/i);
@@ -838,33 +806,25 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, layou
             continue;
         }
 
-        // 9. Isolated Non-Scorecard Sections
+        // 9. Strictly isolated non-data sections (Stop FOW at PARTNERSHIPS; stop Session at Poll Results!)
         if (activeSection === 'fan_poll' || activeSection === 'partnerships') {
             continue;
         }
-
         if (activeSection === 'did_not_bat') {
-            // In CREX Dark, Did Not Bat has cards with "SR: 113.36" underneath player names
             if (/^sr[:\s]/i.test(low)) continue;
-            const parts = txt.split(',').map(cleanPlayerName).filter(isValidPlayerName);
-            didNotBat.push(...parts);
+            didNotBat.push(...txt.split(',').map(cleanPlayerName).filter(isValidPlayerName));
             continue;
         }
-
         if (activeSection === 'powerplay') {
             const pm = txt.match(/\b(mandatory|batting|bowling|powerplay)\b.*?(\d{1,2}\.\d\s*[-–]\s*\d{1,2}\.\d)\s+(\d{1,3})\b/i);
-            if (pm) {
-                powerplay.push({ type: pm[1], oversRange: pm[2].replace(/\s+/g, ''), runs: parseInt(pm[3], 10) });
-            }
+            if (pm) powerplay.push({ type: pm[1], oversRange: pm[2].replace(/\s+/g, ''), runs: parseInt(pm[3], 10) });
             continue;
         }
 
-        // 10. CREX Session Table Rows (strictly separated into 1st Inn vs 2nd Inn!)
-        if (activeSection === 'session_table' || /^\d{1,2}\s*overs?\b/i.test(low)) {
+        // 10. Session Table Rows
+        if (activeSection === 'session_table' || (pageInfo.pageType === PAGE_TYPES.SUMMARY_SESSION && /^\d{1,2}\s*overs?\b/i.test(low))) {
             const sessRow = parseCrexSessionRow(row, activeSessionCols);
             if (sessRow) {
-                // If we already recorded this exact over in 1st Inn (e.g. a second "6 Overs" row appears after "17 Overs"),
-                // auto-advance to 2nd Inn even if the "SYS - 2nd Inn" sub-header was clipped!
                 if (currentSessionInnings === 1 && sessionTablesByInnings[1].some(r => r.over >= sessRow.over)) {
                     currentSessionInnings = 2;
                 }
@@ -875,18 +835,22 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, layou
             if (activeSection === 'session_table') continue;
         }
 
-        // 11. Fall of Wickets Rows (delegated to dedicated ocr-fow-engine.js — handles 0.4, .6, 1-8, 8-1!)
+        // 11. Fall of Wickets Rows (NEVER run header regex on FOW rows; log every raw candidate!)
         if (activeSection === 'fow' || activeSection === 'preamble') {
+            if (activeSection === 'fow') {
+                fowStageLog.rawLinesInFowSection.push({ nyc: Number(row.nyc.toFixed(3)), text: txt });
+            }
             const fowEv = parseFallOfWicketRow(row, { provider });
             if (fowEv) {
                 fow.push(fowEv);
+                fowStageLog.parsedFowRows.push({ wicket: fowEv.wicket, score: fowEv.score, over: fowEv.over, overNumber: fowEv.overNumber, phase: fowEv.phase, batsman: fowEv.batsman });
                 activeSection = 'fow';
                 continue;
             }
             if (activeSection === 'fow') continue;
         }
 
-        // 12. Dismissal Sub-Line Under Active Batter (including CREX Dark blue "Not out"!)
+        // 12. Dismissal Sub-Line Under Active Batter
         if ((activeSection === 'batting' || activeSection === 'preamble') && pendingBatter) {
             const isDism = isLikelyDismissalRow(row, provider);
             const isWrappedTail = pendingBatter._awaitingTail &&
@@ -895,13 +859,12 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, layou
                 /^[A-Za-z .')\/-]{2,28}$/.test(txt);
 
             if (isDism || isWrappedTail) {
-                const combined = isWrappedTail
-                    ? `${pendingBatter.dismissalText || ''} ${txt}`.trim()
-                    : txt;
+                const combined = isWrappedTail ? `${pendingBatter.dismissalText || ''} ${txt}`.trim() : txt;
                 const info = parseDismissalLineText(combined);
                 if (info) {
                     pendingBatter.dismissalMode = info.dismissalMode;
                     pendingBatter.status = info.status;
+                    pendingBatter.hasDismissalText = true;
                     if (info.runOut) pendingBatter.runOut = true;
                     if (info.dismissalMode === 'retired_hurt') pendingBatter.retiredHurt = true;
                     pendingBatter.dismissalText = info.dismissalText;
@@ -919,11 +882,12 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, layou
         }
 
         // 13. Batting / Bowling Row Coordinate Extraction
-        const leftNameWords = row.words.filter(w => w.nxc < layout.nameMaxX);
-        const rightStatWords = row.words.filter(w => w.nxc >= 0.44 && w.nxc <= layout.chevronMinX);
+        if (isNonPlayerLine(txt)) continue;
+
+        const leftNameWords = row.words.filter(w => w.nxc < prior.nameMaxX);
+        const rightStatWords = row.words.filter(w => w.nxc >= 0.44 && w.nxc <= prior.chevronMinX);
         if (leftNameWords.length === 0 || rightStatWords.length < 3) continue;
 
-        // Block Partnerships rows even if header was scrolled off
         const rightBlueWords = row.words.filter(w => w.nxc > 0.62 && w.color?.tag === 'player_link_blue');
         if (rightBlueWords.length >= 1) continue;
         if (/\d+\(\d+\)/.test(txt)) continue;
@@ -942,6 +906,8 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, layou
             const batHits = ['r', 'b', 'fours', 'sixes', 'sr'].filter(k => batTest[k]).length;
             const bowlHits = ['o', 'm', 'r', 'w', 'er'].filter(k => bowlTest[k]).length;
 
+            // Strong CREX bowling cue: decimal O (e.g. "2.0", "1.0") in O column OR ER <= 36 with M <= 5 & W <= 10
+            const oRawStr = bowlTest.o?.cleaned || '';
             const oVal = bowlTest.o?.val;
             const mVal = bowlTest.m?.val;
             const wVal = bowlTest.w?.val;
@@ -952,11 +918,10 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, layou
             else if (scanMode === 'bat') rowSection = 'batting';
             else if (
                 bowlHits >= 4 &&
-                oVal !== undefined && oVal > 0 && oVal <= 20 &&
-                (mVal === undefined || mVal <= 5) &&
-                wVal !== undefined && wVal <= 10 &&
-                erVal !== undefined && erVal <= 36 &&
-                (srVal === undefined || srVal < 36)
+                (
+                    /^\d{1,2}\.[0-5]$/.test(oRawStr) ||
+                    (oVal !== undefined && oVal > 0 && oVal <= 20 && (mVal === undefined || mVal <= 5) && wVal !== undefined && wVal <= 10 && erVal !== undefined && erVal <= 36 && (srVal === undefined || srVal < 36))
+                )
             ) {
                 rowSection = 'bowling';
             } else if (batHits >= 4) {
@@ -988,14 +953,13 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, layou
                     ocrSr: sr,
                     dismissalMode: hasCrexNotOutBar ? 'not_out' : 'out',
                     status: hasCrexNotOutBar ? 'not_out' : 'out',
+                    hasDismissalText: hasCrexNotOutBar,
+                    inConfirmedBatSection: activeSection === 'batting',
                     dismissalText: hasCrexNotOutBar ? 'not out' : '',
                     dismissedBy: '',
                     nyc: row.nyc,
                     inningsNumber: detectedActiveInnings,
-                    colorVerified: blueLeftWords.length > 0 || hasCrexNotOutBar,
-                    confidence: Math.round(
-                        rightStatWords.reduce((acc, w) => acc + (w.conf ?? 80), 0) / Math.max(1, rightStatWords.length)
-                    )
+                    confidence: Math.round(rightStatWords.reduce((acc, w) => acc + (w.conf ?? 80), 0) / Math.max(1, rightStatWords.length))
                 };
                 batters.push(batEntry);
                 pendingBatter = batEntry;
@@ -1003,16 +967,18 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, layou
         } else if (rowSection === 'bowling' && scanMode !== 'bat') {
             const cols = mapNumericWordsToColumns(rightStatWords, activeBowlCols, 0.062);
             const o = cols.o ? cols.o.val : null;
+            const rawO = cols.o ? cols.o.cleaned : '';
             const m = cols.m ? Math.round(cols.m.val) : 0;
             const r = cols.r ? Math.round(cols.r.val) : null;
             const w = cols.w ? Math.round(cols.w.val) : null;
             const er = cols.er ? cols.er.val : null;
 
-            if (o !== null && r !== null && w !== null && o >= 0 && o <= 50 && w <= 10) {
+            if (o !== null && r !== null && w !== null && o >= 0 && w <= 10) {
                 bowlers.push({
                     type: 'BOWLING_ROW',
                     name: candidateName,
                     o,
+                    rawO,
                     m,
                     r,
                     w,
@@ -1020,19 +986,18 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, layou
                     bowlType: 'pace',
                     nyc: row.nyc,
                     inningsNumber: detectedActiveInnings,
-                    colorVerified: blueLeftWords.length > 0,
-                    confidence: Math.round(
-                        rightStatWords.reduce((acc, w) => acc + (w.conf ?? 80), 0) / Math.max(1, rightStatWords.length)
-                    )
+                    confidence: Math.round(rightStatWords.reduce((acc, w) => acc + (w.conf ?? 80), 0) / Math.max(1, rightStatWords.length))
                 });
             }
         }
     }
 
-    // If commentary screen detected and FOW table wasn't present, extract validated wickets from commentary!
-    if (fow.length === 0 && screenClassification.profiles.includes(SCREENSHOT_PROFILES.BALL_BY_BALL_COMMENTARY)) {
-        const commWkts = extractWicketsFromCommentary(rows);
-        fow.push(...commWkts);
+    // Fallback: if headerTeams exist on a summary page without pill buttons, populate inningsScoreHeader by code
+    if (headerTeams.left?.totalRuns != null && !inningsScoreHeader[1] && !inningsScoreHeader[2]) {
+        inningsScoreHeader[1] = { type: 'INNINGS_SCORE', inningsNumber: 1, team: headerTeams.left.code, code: headerTeams.left.code, totalRuns: headerTeams.left.totalRuns, wickets: headerTeams.left.wickets, overs: headerTeams.left.overs };
+        if (headerTeams.right?.totalRuns != null) {
+            inningsScoreHeader[2] = { type: 'INNINGS_SCORE', inningsNumber: 2, team: headerTeams.right.code, code: headerTeams.right.code, totalRuns: headerTeams.right.totalRuns, wickets: headerTeams.right.wickets, overs: headerTeams.right.overs };
+        }
     }
 
     batters.forEach(b => { delete b._awaitingTail; });
@@ -1040,9 +1005,11 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, layou
     return {
         provider,
         theme: visualProfile?.theme || 'dark',
-        aspectBucket,
-        screenClassification,
+        pageType: pageInfo.pageType,
+        unsupported: false,
+        activeTab: pageInfo.activeTab,
         activeInnings: detectedActiveInnings,
+        headerTeams,
         inningsScoreHeader,
         calibratedHeaders: headerCalibrationEvents,
         activeBatCols,
@@ -1050,7 +1017,6 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, layou
         activeSessionCols,
         matchResult,
         matchResultText,
-        teamTotals,
         totalMeta,
         extras,
         didNotBat,
@@ -1059,6 +1025,7 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, layou
         fow,
         powerplay,
         sessionTablesByInnings,
-        sessionTeamLabels
+        sessionTeamLabels,
+        fowStageLog
     };
 }

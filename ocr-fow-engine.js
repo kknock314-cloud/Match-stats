@@ -1,24 +1,19 @@
 /**
- * PitchStats Pro V96 — Independent Fall of Wickets (FOW), Over.Ball Math &
- * Ball-by-Ball Commentary Wicket Detection Engine
+ * PitchStats Pro V97 — Independent Fall of Wickets (FOW) & Over.Ball Engine (Rule R5)
  *
- * Critical Fixes Implemented:
- * 1. Exact Cricket Over.Ball Parsing (`parseCricketOverBall`):
- *    - Correctly recognizes `0.4` (0 overs, 4th ball = totalBalls 4, phase "1-6").
- *    - NEVER discards over `0` (`0.1`..`0.6`).
- *    - NEVER treats `0.4` as decimal 0.4 overs.
- *    - Properly handles CREX/Cricbuzz `.6` notation (e.g. `8.6`, `11.6`, `15.6`, `19.6` = 6th ball of over).
- * 2. Dual-Source Extraction:
- *    - FOW Table extraction (both CREX `wkt-score` e.g. `1-8 0.4` and Cricbuzz `score-wkt` e.g. `8 - 1 0.4`).
- *    - Ball-by-ball commentary wicket extraction with strict context validation
- *      (rejects "almost bowled", "dropped catch", "appeal for lbw", "saved run out", "no wicket").
- * 3. Independent Wicket Phase Classification:
- *    - Maps every validated wicket event strictly by legal ball count:
- *        balls 1..36   -> "1-6"
- *        balls 37..60  -> "7-10"
- *        balls 61..90  -> "11-15"
- *        balls 91..120 -> "16-20"
- *    - Also computes cumulative wickets at 6, 10, 15, and 20 over milestones.
+ * Strictly enforces:
+ * - over.ball is ALWAYS a STRING "x.y". Never tests over values for truthiness (`0` is valid!).
+ * - Exact R5 formula:
+ *     x = overs completed (integer >= 0), y = ball in current over (0..6).
+ *     If y === 0 && x > 0 -> overNumber = x (last ball of over x).
+ *     Else                -> overNumber = x + 1.
+ *     Examples: "0.4" -> over 1 (1-6), "6.4" -> over 7 (7-10), "9.3" -> over 10 (7-10),
+ *               "11.2" -> over 12 (11-15), "14.5" -> over 15 (11-15), "15.6" -> over 16 (16-20).
+ * - Cleans OCR confusions BEFORE FOW regex matching ("O.4" -> "0.4", "I-8" -> "1-8", "0,4" -> "0.4").
+ * - Logs every stage (`raw_detected`, `parsed_rows`, `normalized_sorted`, `phase_bucketed`) so no FOW row
+ *   can ever silently disappear.
+ * - Detects partial FOW tables (non-contiguous wicket numbers from 1..headerWickets) and lists missingWickets.
+ * - If FOW is absent, returns `wickets_by_phase: 'unknown'` with warning (never guesses from batter card).
  */
 
 const FALSE_POSITIVE_WICKET_PHRASES = [
@@ -52,52 +47,74 @@ const CONFIRMED_DISMISSAL_PATTERNS = [
 ];
 
 /**
- * Parses cricket over.ball notation strictly as legal deliveries.
- * Accepts: "0.4", 0.4, "5.6", "6.0", "8.6", "14.5", "17.0", "19.6".
- * Rejects invalid ball numbers > 6 (e.g. "3.8") or negative numbers.
+ * Sanitizes OCR-corrupted over.ball tokens before parsing (e.g. "O.4" -> "0.4", "0,4" -> "0.4", "0 . 4" -> "0.4").
+ */
+export function sanitizeOverToken(raw) {
+    if (raw === null || raw === undefined) return '';
+    return String(raw)
+        .trim()
+        .replace(/[oO]/g, '0')
+        .replace(/[lI|]/g, '1')
+        .replace(/[,:]/g, '.')
+        .replace(/\s*\.\s*/g, '.');
+}
+
+/**
+ * Parses cricket over.ball notation strictly as a STRING "x.y".
+ * NEVER rejects x === 0 (e.g., "0.4" is valid: wholeOver=0, ballInOver=4, overNumber=1, totalBalls=4).
  */
 export function parseCricketOverBall(raw) {
     if (raw === null || raw === undefined) return null;
-    const str = String(raw).trim().replace(/,/g, '.');
+    const str = sanitizeOverToken(raw);
     if (!/^\d{1,2}(\.\d)?$/.test(str)) return null;
 
     const parts = str.split('.');
     const wholeOver = parseInt(parts[0], 10);
     const ballInOver = parts.length === 2 ? parseInt(parts[1], 10) : 0;
 
-    if (!Number.isFinite(wholeOver) || wholeOver < 0 || wholeOver > 90) return null;
-    if (!Number.isFinite(ballInOver) || ballInOver < 0 || ballInOver > 6) return null;
+    if (Number.isNaN(wholeOver) || wholeOver < 0 || wholeOver > 90) return null;
+    if (Number.isNaN(ballInOver) || ballInOver < 0 || ballInOver > 6) return null;
 
-    // 0.0 is not a delivery, but 0.1..0.6 ARE valid deliveries in the 1st over!
     const totalBalls = wholeOver * 6 + ballInOver;
-    const normalizedOverStr = `${wholeOver}.${ballInOver}`;
+    const overStr = `${wholeOver}.${ballInOver}`;
+
+    // Rule R5: integer part x = overs completed, y = ball in current over -> over_number = x + 1.
+    // If y == 0 and x > 0, treat as last ball of over x (over_number = x).
+    let overNumber = null;
+    if (ballInOver === 0 && wholeOver > 0) {
+        overNumber = wholeOver;
+    } else if (ballInOver > 0) {
+        overNumber = wholeOver + 1;
+    }
 
     return {
-        over: normalizedOverStr,
+        over: overStr,
         wholeOver,
         ballInOver,
+        overNumber,
         totalBalls,
         decimalOvers: totalBalls / 6
     };
 }
 
 /**
- * Classifies a parsed over.ball delivery into its exact T20 phase bucket.
- *   Balls 1..36   (0.1 .. 5.6 / 6.0)  -> "1-6"
- *   Balls 37..60  (6.1 .. 9.6 / 10.0) -> "7-10"
- *   Balls 61..90  (10.1 .. 14.6 / 15.0) -> "11-15"
- *   Balls 91..120 (15.1 .. 19.6 / 20.0) -> "16-20"
+ * Rule R5 phase bucketing strictly by over_number:
+ *   1..6   -> "1-6"
+ *   7..10  -> "7-10"
+ *   11..15 -> "11-15"
+ *   16..20 -> "16-20"
  */
 export function getPhaseKeyForOverBall(rawOver) {
-    const parsed = typeof rawOver === 'object' && rawOver !== null && Number.isFinite(rawOver.totalBalls)
+    const parsed = (typeof rawOver === 'object' && rawOver !== null && rawOver.overNumber !== undefined)
         ? rawOver
         : parseCricketOverBall(rawOver);
-    if (!parsed || parsed.totalBalls <= 0) return null;
-
-    const b = parsed.totalBalls;
-    if (b <= 36) return '1-6';
-    if (b <= 60) return '7-10';
-    if (b <= 90) return '11-15';
+    if (!parsed || parsed.overNumber === null || Number.isNaN(parsed.overNumber) || parsed.overNumber < 1) {
+        return null;
+    }
+    const ovNum = parsed.overNumber;
+    if (ovNum <= 6) return '1-6';
+    if (ovNum <= 10) return '7-10';
+    if (ovNum <= 15) return '11-15';
     return '16-20';
 }
 
@@ -115,7 +132,7 @@ function cleanBatsmanNameFow(raw) {
 function isValidFowBatsmanName(name) {
     const s = cleanBatsmanNameFow(name);
     if (s.length < 2 || s.length > 36) return false;
-    if (/^(batter|batters|bowler|bowlers|score|over|overs|fall of wickets|fow|partnerships?|extras|total|did not bat|won by|dls|session|powerplay)$/i.test(s)) {
+    if (/^(batter|batters|bowler|bowlers|score|over|overs|fall of wickets|fow|partnerships?|extras|total|did not bat|won by|dls|session|powerplay|poll results)$/i.test(s)) {
         return false;
     }
     return /^[A-Za-z][A-Za-z .'-]{1,35}$/.test(s);
@@ -123,19 +140,37 @@ function isValidFowBatsmanName(name) {
 
 /**
  * Parses a single Fall of Wickets table row cleanly.
- * Supports BOTH:
- *   - CREX format (`wkt-score`):  "Oliver Davies 1-8 0.4", "Sam Konstas 1-60 7.1", "David Warner 3-72 8.6"
- *   - Cricbuzz format (`score-wkt`): "Oliver Davies 8 - 1 0.4", "Tim Seifert 61 - 2 6.4", "Ben Dwarshuis 138 - 7 14.5"
- * Rejects bowling figures (e.g. "Trent Boult 4.0 0 35 1 8.75") strictly because bowling rows have no `A-B` score pair!
+ * Handles OCR noise like "Oliver Davies 1-8 O.4 v" or "Oliver Davies I-8 0,4" or "Oliver Davies 8 - 1 0.4".
+ * Strictly distinguishes FOW "1-8" (wicketNo-score in CREX) from header "163-7" (runs-wickets).
  */
 export function parseFallOfWicketRow(row, options = {}) {
-    const txt = String(row?.text || row || '').trim();
-    if (!txt) return null;
-    // Strip trailing chevron/arrow noise
-    const cleanedLine = txt.replace(/\s+[vVyY<>^]+$/, '').trim();
+    const rawTxt = String(row?.text || row || '').trim();
+    if (!rawTxt) return null;
 
-    // Match: <Batsman Name> <NumA> - <NumB> <Over.Ball>
-    // Allow 1-digit scores (e.g., 1-8 or 8-1!) and .0-.6 overs (e.g., 0.4, 8.6, 11.6, 15.6!)
+    // Strip trailing chevron/arrow noise
+    let cleanedLine = rawTxt.replace(/\s+[vVyY<>^~\\\/]+$/, '').trim();
+    // Repair common OCR digit confusions ONLY in the numeric right-hand portion (score & over), never in player name!
+    const words = Array.isArray(row?.words) ? row.words : null;
+    if (words && words.length >= 3) {
+        const nameTokens = words.filter(w => w.nxc < 0.56).map(w => w.text);
+        const rightTokens = words.filter(w => w.nxc >= 0.56 && w.nxc <= 0.95).map(w =>
+            String(w.text || '')
+                .replace(/[oO]/g, '0')
+                .replace(/[lI|]/g, '1')
+                .replace(/[,:]/g, '.')
+                .replace(/[–—]/g, '-')
+        );
+        if (nameTokens.length > 0 && rightTokens.length >= 2) {
+            cleanedLine = `${nameTokens.join(' ')} ${rightTokens.join(' ')}`.replace(/\s+-\s+/g, '-').trim();
+        }
+    } else {
+        // Text-only repair on trailing score + over tokens (e.g., "Oliver Davies 1-8 O.4" -> "Oliver Davies 1-8 0.4")
+        cleanedLine = cleanedLine.replace(/(\s+)([0-9oOlI|]{1,3})\s*[-–\/]\s*([0-9oOlI|]{1,3})\s+([0-9oOlI|]{1,2})\s*[.,:]\s*([0-6oOlI|])\b/, (_, sp, a, b, ox, oy) => {
+            const fixD = (s) => s.replace(/[oO]/g, '0').replace(/[lI|]/g, '1');
+            return `${sp}${fixD(a)}-${fixD(b)} ${fixD(ox)}.${fixD(oy)}`;
+        });
+    }
+
     const m = cleanedLine.match(/^([A-Za-z][A-Za-z .'-]{1,34}?)\s+(\d{1,3})\s*[-–\/]\s*(\d{1,3})\s+(\d{1,2}\.[0-6])\b/);
     if (!m) return null;
 
@@ -145,36 +180,26 @@ export function parseFallOfWicketRow(row, options = {}) {
     const nA = parseInt(m[2], 10);
     const nB = parseInt(m[3], 10);
     const overParsed = parseCricketOverBall(m[4]);
-    if (!overParsed || overParsed.totalBalls <= 0) return null;
+    if (!overParsed || overParsed.overNumber === null) return null;
 
     const provider = options.provider || '';
-    const formatHint = options.scoreOrder || ''; // 'wkt_first' (CREX) | 'score_first' (Cricbuzz)
+    const formatHint = options.scoreOrder || '';
 
     let wicket;
     let score;
     if (formatHint === 'wkt_first' || provider === 'crex-dark' || provider === 'crex-light') {
-        // CREX always displays Wicket-Score (e.g. 1-8, 1-60, 4-105, 10-164)
+        // CREX FOW format is ALWAYS wicketNo-score (e.g. "1-8", "2-61", "7-138")
         wicket = nA;
         score = nB;
     } else if (formatHint === 'score_first' || provider === 'cricbuzz-dark' || provider === 'cricbuzz-light') {
-        // Cricbuzz always displays Score-Wicket (e.g. 8 - 1, 60 - 1, 138 - 7)
+        // Cricbuzz FOW format is ALWAYS score-wicketNo (e.g. "8 - 1", "61 - 2")
         score = nA;
         wicket = nB;
     } else {
-        // Auto-disambiguate when provider unknown
-        if (nA >= 1 && nA <= 10 && nB > 10) {
-            wicket = nA;
-            score = nB;
-        } else if (nB >= 1 && nB <= 10 && nA > 10) {
-            score = nA;
-            wicket = nB;
-        } else if (nA <= nB && nA >= 1 && nA <= 10) {
-            wicket = nA;
-            score = nB;
-        } else {
-            score = nA;
-            wicket = nB;
-        }
+        if (nA >= 1 && nA <= 10 && nB > 10) { wicket = nA; score = nB; }
+        else if (nB >= 1 && nB <= 10 && nA > 10) { score = nA; wicket = nB; }
+        else if (nA <= nB && nA >= 1 && nA <= 10) { wicket = nA; score = nB; }
+        else { score = nA; wicket = nB; }
     }
 
     if (wicket < 1 || wicket > 10 || score < 0 || score > 500) return null;
@@ -184,6 +209,7 @@ export function parseFallOfWicketRow(row, options = {}) {
         wicket,
         score,
         over: overParsed.over,
+        overNumber: overParsed.overNumber,
         totalBalls: overParsed.totalBalls,
         phase: getPhaseKeyForOverBall(overParsed),
         batsman,
@@ -193,10 +219,6 @@ export function parseFallOfWicketRow(row, options = {}) {
     };
 }
 
-/**
- * Extracts validated wicket events from Ball-by-Ball commentary lines.
- * Strict context validation prevents false positives on "almost bowled", "dropped catch", etc.
- */
 export function extractWicketsFromCommentary(rows = [], startingWicketNo = 1) {
     const events = [];
     let nextWkt = startingWicketNo;
@@ -205,23 +227,18 @@ export function extractWicketsFromCommentary(rows = [], startingWicketNo = 1) {
         const txt = String(row?.text || row || '').trim();
         if (!txt || txt.length < 8) continue;
 
-        // Must begin with or prominently feature an over.ball timestamp (including 0.1..0.6!)
-        const ovM = txt.match(/(?:^|\b)(\d{1,2}\.[0-6])\b/);
+        const ovM = txt.match(/(?:^|\b)([0-9oO]{1,2}[.,][0-6])\b/);
         if (!ovM) continue;
         const overParsed = parseCricketOverBall(ovM[1]);
-        if (!overParsed || overParsed.totalBalls <= 0) continue;
+        if (!overParsed || overParsed.overNumber === null) continue;
 
-        // Reject false positive commentary phrases immediately
         if (FALSE_POSITIVE_WICKET_PHRASES.some(rx => rx.test(txt))) continue;
 
-        // Must contain a confirmed dismissal indicator (W token after over, OUT!, c X b Y, lbw b Y, run out (...), etc.)
-        const hasWBadge = /^\d{1,2}\.[0-6]\s+W\b/.test(txt) || /\bW\s+(?:OUT|bowled|caught|lbw|run\s*out)/i.test(txt);
+        const hasWBadge = /^[0-9oO]{1,2}[.,][0-6]\s+W\b/.test(txt) || /\bW\s+(?:OUT|bowled|caught|lbw|run\s*out)/i.test(txt);
         const hasConfirmedPattern = CONFIRMED_DISMISSAL_PATTERNS.some(rx => rx.test(txt));
         if (!hasWBadge && !hasConfirmedPattern) continue;
 
-        // Extract score if mentioned (e.g. "8/1" or "1-8" or "61-2")
-        let score = null;
-        let wktNo = null;
+        let score = null, wktNo = null;
         const scM = txt.match(/\b(\d{1,3})\s*[-\/]\s*(\d{1,2})\b/);
         if (scM) {
             const a = parseInt(scM[1], 10);
@@ -230,18 +247,16 @@ export function extractWicketsFromCommentary(rows = [], startingWicketNo = 1) {
             else if (a >= 1 && a <= 10) { wktNo = a; score = b; }
         }
 
-        // Extract dismissed batsman name when present (e.g. "Oliver Davies c Gilkes b Boult 7(3)")
         let batsman = 'Unknown Batter';
         const batM = txt.match(/([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})\s+(?:c\s+|b\s+|lbw\s+|st\s+|run\s*out)/);
-        if (batM && isValidFowBatsmanName(batM[1])) {
-            batsman = cleanBatsmanNameFow(batM[1]);
-        }
+        if (batM && isValidFowBatsmanName(batM[1])) batsman = cleanBatsmanNameFow(batM[1]);
 
         events.push({
             type: 'WICKET_EVENT',
             wicket: wktNo || nextWkt++,
             score,
             over: overParsed.over,
+            overNumber: overParsed.overNumber,
             totalBalls: overParsed.totalBalls,
             phase: getPhaseKeyForOverBall(overParsed),
             batsman,
@@ -254,25 +269,23 @@ export function extractWicketsFromCommentary(rows = [], startingWicketNo = 1) {
     return normalizeAndSortFallOfWickets(events);
 }
 
-/**
- * Deduplicates, validates, and sorts Fall of Wickets events strictly by wicket number and legal ball count.
- */
 export function normalizeAndSortFallOfWickets(rawEvents = []) {
     const byKey = new Map();
     for (const ev of (rawEvents || [])) {
         if (!ev) continue;
         const overParsed = parseCricketOverBall(ev.over);
-        if (!overParsed || overParsed.totalBalls <= 0) continue;
+        if (!overParsed || overParsed.overNumber === null) continue;
 
-        const wktNum = Number(ev.wicket);
-        const key = Number.isFinite(wktNum) && wktNum >= 1 && wktNum <= 10
-            ? `w:${wktNum}`
+        const wktNum = ev.wicket !== null && ev.wicket !== undefined ? Number(ev.wicket) : NaN;
+        const key = (!Number.isNaN(wktNum) && wktNum >= 1 && wktNum <= 10)
+            ? `w:${Math.round(wktNum)}`
             : `b:${overParsed.totalBalls}`;
 
         const normalized = {
-            wicket: Number.isFinite(wktNum) && wktNum >= 1 && wktNum <= 10 ? Math.round(wktNum) : null,
-            score: (ev.score !== null && ev.score !== undefined && Number.isFinite(Number(ev.score))) ? Math.round(Number(ev.score)) : null,
+            wicket: (!Number.isNaN(wktNum) && wktNum >= 1 && wktNum <= 10) ? Math.round(wktNum) : null,
+            score: (ev.score !== null && ev.score !== undefined && !Number.isNaN(Number(ev.score))) ? Math.round(Number(ev.score)) : null,
             over: overParsed.over,
+            overNumber: overParsed.overNumber,
             totalBalls: overParsed.totalBalls,
             phase: getPhaseKeyForOverBall(overParsed),
             batsman: cleanBatsmanNameFow(ev.batsman || ev.batter || ''),
@@ -287,55 +300,96 @@ export function normalizeAndSortFallOfWickets(rawEvents = []) {
     }
 
     const list = [...byKey.values()].sort((a, b) => {
-        if (a.wicket !== null && b.wicket !== null && a.wicket !== b.wicket) {
-            return a.wicket - b.wicket;
-        }
+        if (a.wicket !== null && b.wicket !== null && a.wicket !== b.wicket) return a.wicket - b.wicket;
         return a.totalBalls - b.totalBalls;
     });
 
-    // Assign sequential wicket numbers if any commentary events lacked explicit numbers
     list.forEach((item, idx) => {
         if (item.wicket === null) item.wicket = idx + 1;
     });
-
     return list;
 }
 
 /**
- * Computes phase-wise wickets AND cumulative wickets at milestones (6, 10, 15, 20 overs)
- * strictly from validated Fall of Wickets events (never by guessing from batter rows).
+ * Classifies validated FOW events into phases (1-6, 7-10, 11-15, 16-20), checks contiguity
+ * against headerWickets, verifies non-decreasing scores, and returns full stageTrace logging.
  */
-export function classifyWicketsByPhase(fallOfWickets = [], inningsOvers = null) {
+export function classifyWicketsByPhase(fallOfWickets = [], inningsOvers = null, headerWickets = null) {
+    const stageTrace = {
+        inputCount: Array.isArray(fallOfWickets) ? fallOfWickets.length : 0,
+        inputSnapshot: (fallOfWickets || []).map(e => `${e?.wicket}-${e?.score}@${e?.over}`),
+        normalizedSnapshot: [],
+        bucketed: {}
+    };
+
     const validated = normalizeAndSortFallOfWickets(fallOfWickets);
+    stageTrace.normalizedSnapshot = validated.map(e => `${e.wicket}-${e.score}@${e.over}(ov#${e.overNumber}->${e.phase})`);
+
+    const warnings = [];
     if (validated.length === 0) {
+        if (headerWickets !== null && headerWickets !== undefined && Number(headerWickets) > 0) {
+            warnings.push(`FOW not present in uploaded screenshots (header has ${headerWickets} wickets); wickets_by_phase marked unknown.`);
+        }
         return {
             hasEvents: false,
+            wickets_by_phase: 'unknown',
+            isPartial: headerWickets !== null && Number(headerWickets) > 0,
+            missingWickets: (headerWickets !== null && Number(headerWickets) > 0)
+                ? Array.from({ length: Number(headerWickets) }, (_, i) => i + 1)
+                : [],
             phaseWickets: { '1-6': null, '7-10': null, '11-15': null, '16-20': null },
             pitchStatsPhaseWkts: { ov6Wkt: null, ov10Wkt: null, ov15Wkt: null, ov20Wkt: null },
             cumulativeAtMilestones: { 6: null, 10: null, 15: null, 20: null },
             totalEvents: 0,
-            fallOfWickets: []
+            fallOfWickets: [],
+            warnings,
+            stageTrace
         };
     }
 
-    const endOverParsed = inningsOvers !== null && inningsOvers !== undefined ? parseCricketOverBall(inningsOvers) : null;
+    // Validate non-decreasing FOW team scores
+    for (let i = 1; i < validated.length; i++) {
+        if (validated[i].score !== null && validated[i - 1].score !== null && validated[i].score < validated[i - 1].score) {
+            warnings.push(`Non-decreasing FOW score violation: wkt ${validated[i - 1].wicket} (${validated[i - 1].score}) > wkt ${validated[i].wicket} (${validated[i].score})`);
+        }
+    }
+
+    // Contiguity check from 1..expectedMaxWkt (Rule R5 & FOW spec)
+    const maxObservedWkt = Math.max(...validated.map(v => v.wicket || 0));
+    const expectedTotalWkts = (headerWickets !== null && headerWickets !== undefined && !Number.isNaN(Number(headerWickets)))
+        ? Math.max(maxObservedWkt, Number(headerWickets))
+        : maxObservedWkt;
+
+    const presentSet = new Set(validated.map(v => v.wicket));
+    const missingWickets = [];
+    for (let w = 1; w <= expectedTotalWkts; w++) {
+        if (!presentSet.has(w)) missingWickets.push(w);
+    }
+    const isPartial = missingWickets.length > 0;
+    if (isPartial) {
+        warnings.push(`Partial FOW detected: missing wicket number(s) [${missingWickets.join(', ')}]`);
+    }
+    if (headerWickets !== null && headerWickets !== undefined && validated.length !== Number(headerWickets)) {
+        warnings.push(`FOW count (${validated.length}) != header wickets (${headerWickets})`);
+    }
+
+    const endOverParsed = (inningsOvers !== null && inningsOvers !== undefined) ? parseCricketOverBall(inningsOvers) : null;
     const endBalls = endOverParsed ? endOverParsed.totalBalls : null;
 
     const counts = { '1-6': 0, '7-10': 0, '11-15': 0, '16-20': 0 };
     for (const ev of validated) {
         const pk = ev.phase || getPhaseKeyForOverBall(ev.over);
-        if (pk && counts[pk] !== undefined) {
-            counts[pk]++;
-        }
+        if (pk && counts[pk] !== undefined) counts[pk]++;
     }
 
-    // If innings ended before a phase even started (e.g., ended at 15.0 overs -> 16-20 never bowled), mark as null
     const phaseWickets = {
         '1-6': counts['1-6'],
         '7-10': (endBalls !== null && endBalls <= 36) ? null : counts['7-10'],
         '11-15': (endBalls !== null && endBalls <= 60) ? null : counts['11-15'],
         '16-20': (endBalls !== null && endBalls <= 90) ? null : counts['16-20']
     };
+
+    stageTrace.bucketed = { ...phaseWickets };
 
     const cum6 = counts['1-6'];
     const cum10 = cum6 + counts['7-10'];
@@ -351,6 +405,9 @@ export function classifyWicketsByPhase(fallOfWickets = [], inningsOvers = null) 
 
     return {
         hasEvents: true,
+        wickets_by_phase: phaseWickets,
+        isPartial,
+        missingWickets,
         phaseWickets,
         pitchStatsPhaseWkts: {
             ov6Wkt: phaseWickets['1-6'],
@@ -364,9 +421,12 @@ export function classifyWicketsByPhase(fallOfWickets = [], inningsOvers = null) 
             wicket: e.wicket,
             score: e.score,
             over: e.over,
+            overNumber: e.overNumber,
             batsman: e.batsman,
             phase: e.phase,
             source: e.source
-        }))
+        })),
+        warnings,
+        stageTrace
     };
 }

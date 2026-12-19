@@ -1,24 +1,20 @@
 /**
- * PitchStats Pro V96 — Independent CREX Session Table & Phase-Wise Run Calculation Engine
- * Completely decoupled from OCR text extraction.
+ * PitchStats Pro V97 — Independent CREX Session Table & Phase-Wise Run Calculation Engine (Rule R4)
  *
- * Core Cricket Domain Rules Enforced:
- * 1. Preserves all 5 CREX Session Table columns independently: Session, Min, Max, Open, Pass.
- * 2. NEVER uses Min, Max, or Open as actual runs scored.
- * 3. Treats Pass strictly as CUMULATIVE innings runs at that over milestone (NOT phase runs).
- * 4. Dynamically handles:
- *    - Standard 20-over innings (1-6, 7-10, 11-15, 16-20)
- *    - Rain/DLS shortened innings (e.g., 17 overs: 1-6, 7-10, 11-17 or 11-15 + 16-17)
- *    - Early chases completed before 20 overs (e.g., 15 overs or 17 overs)
- *    - All-out innings before completing allotted overs
- *    - Missing intermediate milestones (e.g., missing 10-over Pass or 15-over Pass)
- *      without fabricating fake numbers!
- * 5. Never substitutes DLS target, revised target, or match margin for actual innings runs.
+ * Strictly enforces:
+ * - Tolerant CREX innings heading match: /^([A-Z]{2,5})\s*[-–]\s*(1st|2nd|Ist|lst|lnd)\s*Inn/i
+ * - Extracts all 5 columns (Session, Min, Max, Open, Pass); ONLY Pass is used as cumulative runs.
+ * - Validates Min <= Open <= Max, strictly increasing Pass, last Pass <= innings total,
+ *   Pass == total when N == innings overs, and green/red hue cross-check against Pass vs Open.
+ * - Derived final bracket when innings ends before next checkpoint (DC 114/10 in 18.2 -> 16-18.2 = 17,
+ *   Sixers 163/7 in 17.0 -> 16-17 = 21) with source: "derived_from_total" and overs_played.
+ * - Merged bracket when middle checkpoint is missing (Thunder 163/6 in 17.0, Pass 55/80/163 -> 11-17 = 83,
+ *   split_available: false). Never fabricates missing 15-over or 20-over rows!
+ * - Maps derived 16-X final brackets cleanly to PitchStats `ov20` so the 4th card shows 21/0 (never 0/0),
+ *   while leaving `ov15`/`ov20` null when merged 11-17 has `split_available: false`.
  */
 
 import { parseCricketOverBall } from './ocr-fow-engine.js';
-
-export const STANDARD_MILESTONES = [6, 10, 15, 20];
 
 export const PHASE_DEFINITIONS = [
     { key: '1-6',   field: 'ov6',  startOver: 1,  endOver: 6,  prevMilestone: 0  },
@@ -27,32 +23,35 @@ export const PHASE_DEFINITIONS = [
     { key: '16-20', field: 'ov20', startOver: 16, endOver: 20, prevMilestone: 15 }
 ];
 
-/**
- * Extracts a clean CREX Session Table row from coordinate-mapped row words.
- * Columns: Session | Min | Max | Open | [< / >] | Pass
- */
+export function parseCrexSessionInningsHeading(text) {
+    const raw = String(text || '').trim();
+    const m = raw.match(/\b([A-Za-z]{2,5})\s*[-–]\s*(1st|2nd|Ist|lst|1nd|lnd|2st)\s*Inn(?:ings?)?\b/i);
+    if (!m) return null;
+    const tag = m[2].toLowerCase();
+    const inningsNumber = (tag.startsWith('2')) ? 2 : 1;
+    return {
+        teamCode: m[1].toUpperCase(),
+        inningsNumber
+    };
+}
+
 export function parseCrexSessionRow(row, colCenters) {
     const txt = String(row?.text || '').trim();
-    const low = txt.toLowerCase();
-    // Must match "<N> Over(s)" in left column
-    const overM = low.match(/^(\d{1,2})\s*overs?\b/i);
+    const overM = txt.match(/^(\d{1,2})\s*overs?\b/i);
     if (!overM) return null;
 
     const sessionOver = parseInt(overM[1], 10);
-    if (!Number.isFinite(sessionOver) || sessionOver <= 0 || sessionOver > 50) return null;
+    if (Number.isNaN(sessionOver) || sessionOver <= 0 || sessionOver > 50) return null;
 
-    const cols = colCenters || { min: 0.409, max: 0.561, open: 0.714, trend: 0.818, pass: 0.920 };
-    const words = Array.isArray(row.words) ? row.words : [];
+    const cols = colCenters || { min: 0.41, max: 0.56, open: 0.72, trend: 0.82, pass: 0.92 };
+    const words = Array.isArray(row?.words) ? row.words : [];
 
-    let minVal = null;
-    let maxVal = null;
-    let openVal = null;
-    let passVal = null;
-    let passColor = null;
-    let trend = null;
+    let minVal = null, maxVal = null, openVal = null, passVal = null;
+    let passColor = null, trend = null;
     const confs = [];
 
     if (words.length > 0) {
+        const rightNums = [];
         for (const w of words) {
             if (w.nxc < 0.30) continue;
             const raw = String(w.text || '').trim();
@@ -63,6 +62,8 @@ export function parseCrexSessionRow(row, colCenters) {
             const clean = raw.replace(/[oO]/g, '0').replace(/[lI|!]/g, '1').replace(/[^0-9]/g, '');
             if (!clean || !/^\d{1,3}$/.test(clean)) continue;
             const num = parseInt(clean, 10);
+            rightNums.push({ num, nxc: w.nxc, conf: w.conf ?? 85, colorTag: w.color?.tag || null });
+
             const dists = [
                 ['min', Math.abs(w.nxc - cols.min)],
                 ['max', Math.abs(w.nxc - cols.max)],
@@ -70,7 +71,7 @@ export function parseCrexSessionRow(row, colCenters) {
                 ['pass', Math.abs(w.nxc - cols.pass)]
             ].sort((a, b) => a[1] - b[1]);
 
-            if (dists[0][1] <= 0.085) {
+            if (dists[0][1] <= 0.088) {
                 const slot = dists[0][0];
                 confs.push(w.conf ?? 85);
                 if (slot === 'min' && minVal === null) minVal = num;
@@ -83,24 +84,42 @@ export function parseCrexSessionRow(row, colCenters) {
                 }
             }
         }
+        // Spec fallback: take Pass as right-most numeric token in the row if Pass slot missed
+        if (passVal === null && rightNums.length > 0) {
+            rightNums.sort((a, b) => b.nxc - a.nxc);
+            if (rightNums[0].nxc >= 0.80) {
+                passVal = rightNums[0].num;
+                if (rightNums[0].colorTag === 'pass_green') passColor = 'green';
+                else if (rightNums[0].colorTag === 'pass_red') passColor = 'red';
+            }
+        }
     } else {
-        // Text-only fallback if row came without word bboxes (strictly keeps all 4 columns separate)
         const rest = txt.replace(/^(\d{1,2})\s*overs?\b/i, '').trim();
         const trendM = rest.match(/([<>])/);
         if (trendM) trend = trendM[1];
         const nums = rest.match(/\b\d{1,3}\b/g)?.map(n => parseInt(n, 10)) || [];
         if (nums.length >= 4) {
-            minVal = nums[0];
-            maxVal = nums[1];
-            openVal = nums[2];
-            passVal = nums[nums.length - 1];
+            minVal = nums[0]; maxVal = nums[1]; openVal = nums[2]; passVal = nums[nums.length - 1];
         } else if (nums.length >= 1) {
             passVal = nums[nums.length - 1];
         }
     }
 
-    // Validate Pass is a sensible cumulative cricket total
     if (passVal === null || passVal < 0 || passVal > 450) return null;
+
+    const rowWarnings = [];
+    if (minVal !== null && openVal !== null && maxVal !== null) {
+        if (!(minVal <= openVal && openVal <= maxVal)) {
+            rowWarnings.push(`${sessionOver}o market bounds anomaly: Min=${minVal}, Open=${openVal}, Max=${maxVal}`);
+        }
+    }
+    if (openVal !== null && passColor) {
+        if (passVal > openVal && passColor === 'red') {
+            rowWarnings.push(`${sessionOver}o colour cross-check: Pass(${passVal}) > Open(${openVal}) but sampled red`);
+        } else if (passVal < openVal && passColor === 'green') {
+            rowWarnings.push(`${sessionOver}o colour cross-check: Pass(${passVal}) < Open(${openVal}) but sampled green`);
+        }
+    }
 
     return {
         type: 'SESSION_DATA',
@@ -112,41 +131,35 @@ export function parseCrexSessionRow(row, colCenters) {
         trend,
         pass: passVal,
         passColor,
+        nyc: row?.nyc ?? null,
+        ny0: row?.ny0 ?? null,
+        ny1: row?.ny1 ?? null,
         confidence: confs.length ? Math.round(confs.reduce((a, b) => a + b, 0) / confs.length) : 85,
+        warnings: rowWarnings,
         rawText: txt
     };
 }
 
-/**
- * Formats an exact over boundary label cleanly (e.g. "17.0" -> "17", "18.2" -> "18.2").
- */
-function formatPhaseEndOver(overStr, totalBalls) {
-    if (!totalBalls || totalBalls <= 0) return String(overStr || '');
+function formatPhaseEndOver(totalBalls) {
+    if (totalBalls === null || totalBalls === undefined || totalBalls <= 0) return '';
     const whole = Math.floor(totalBalls / 6);
     const rem = totalBalls % 6;
     return rem === 0 ? String(whole) : `${whole}.${rem}`;
 }
 
-/**
- * Core Phase-Wise Run Calculation Engine for a single innings.
- *
- * @param {Array} sessionRows   Extracted CREX Session Table rows [{ over, min, max, open, pass, ... }]
- * @param {Object} inningsMeta  Actual observed innings totals { totalRuns, wickets, overs, allottedOvers, isAllOut, isEarlyChase }
- * @param {Object} wicketPhases Optional validated phase wicket counts { '1-6': n, '7-10': n, '11-15': n, '16-20': n }
- * @returns {Object} Structured session calculation result with standard phases, partial/span phases, audit notes, and PitchStats map
- */
 export function calculateInningsSessionPhases(sessionRows = [], inningsMeta = {}, wicketPhases = null) {
     const errors = [];
     const warnings = [];
     const rawExtractedRows = [];
 
-    // 1. Deduplicate and sort cumulative Pass checkpoints strictly by over number
     const passByOver = new Map();
     for (const row of (sessionRows || [])) {
         if (!row || !Number.isFinite(Number(row.over)) || !Number.isFinite(Number(row.pass))) continue;
         const ov = Math.round(Number(row.over));
         const passVal = Math.round(Number(row.pass));
         if (ov <= 0 || passVal < 0) continue;
+
+        if (Array.isArray(row.warnings)) warnings.push(...row.warnings);
 
         rawExtractedRows.push({
             over: ov,
@@ -161,20 +174,14 @@ export function calculateInningsSessionPhases(sessionRows = [], inningsMeta = {}
 
         const existing = passByOver.get(ov);
         if (!existing || (row.confidence ?? 85) >= (existing.confidence ?? 85)) {
-            passByOver.set(ov, {
-                over: ov,
-                pass: passVal,
-                source: 'pass_table',
-                confidence: row.confidence ?? 85
-            });
+            passByOver.set(ov, { over: ov, pass: passVal, source: 'pass_table', confidence: row.confidence ?? 85 });
         }
     }
 
-    // 2. Parse actual innings finish over/balls and actual final score (NEVER target/revisedTarget!)
-    const actualRuns = (inningsMeta?.totalRuns !== null && inningsMeta?.totalRuns !== undefined && Number.isFinite(Number(inningsMeta.totalRuns)))
+    const actualRuns = (inningsMeta?.totalRuns !== null && inningsMeta?.totalRuns !== undefined && !Number.isNaN(Number(inningsMeta.totalRuns)))
         ? Math.round(Number(inningsMeta.totalRuns))
         : null;
-    const actualWickets = (inningsMeta?.wickets !== null && inningsMeta?.wickets !== undefined && Number.isFinite(Number(inningsMeta.wickets)))
+    const actualWickets = (inningsMeta?.wickets !== null && inningsMeta?.wickets !== undefined && !Number.isNaN(Number(inningsMeta.wickets)))
         ? Math.round(Number(inningsMeta.wickets))
         : null;
     const parsedEndOver = (inningsMeta?.overs !== null && inningsMeta?.overs !== undefined && String(inningsMeta.overs).trim() !== '')
@@ -182,218 +189,170 @@ export function calculateInningsSessionPhases(sessionRows = [], inningsMeta = {}
         : null;
 
     const actualBalls = parsedEndOver ? parsedEndOver.totalBalls : null;
-    const actualDecimalOvers = actualBalls !== null ? (actualBalls / 6) : null;
-    const allottedOvers = Number.isFinite(Number(inningsMeta?.allottedOvers)) ? Number(inningsMeta.allottedOvers) : 20;
-    const isShortened = actualBalls !== null && actualBalls < 120; // < 20.0 overs
+    const oversPlayedStr = parsedEndOver ? parsedEndOver.over : null;
+    const isShortened = actualBalls !== null && actualBalls < 120;
 
-    // Validate monotonic cumulative Pass values (a later milestone cannot have fewer runs than an earlier milestone)
+    // Validate strictly increasing Pass values & last Pass <= total
     const sortedMilestones = [...passByOver.values()].sort((a, b) => a.over - b.over);
     for (let i = 1; i < sortedMilestones.length; i++) {
         if (sortedMilestones[i].pass < sortedMilestones[i - 1].pass) {
-            errors.push(`Non-monotonic Pass values: ${sortedMilestones[i - 1].over}o=${sortedMilestones[i - 1].pass} > ${sortedMilestones[i].over}o=${sortedMilestones[i].pass}`);
+            errors.push(`Non-increasing Pass: ${sortedMilestones[i - 1].over}o=${sortedMilestones[i - 1].pass} > ${sortedMilestones[i].over}o=${sortedMilestones[i].pass}`);
+        }
+    }
+    if (sortedMilestones.length > 0 && actualRuns !== null) {
+        const lastM = sortedMilestones[sortedMilestones.length - 1];
+        if (lastM.pass > actualRuns) {
+            errors.push(`Last Pass (${lastM.over}o=${lastM.pass}) exceeds innings total (${actualRuns})`);
+        }
+        const exactEndWhole = (actualBalls !== null && actualBalls % 6 === 0) ? (actualBalls / 6) : null;
+        if (exactEndWhole !== null && lastM.over === exactEndWhole && lastM.pass !== actualRuns) {
+            warnings.push(`Last Pass at ${exactEndWhole}o (${lastM.pass}) != innings total (${actualRuns}); header total is source of truth.`);
         }
     }
 
-    // Check if an explicit final Pass checkpoint exists at the exact completed innings over (e.g., 17 Overs Pass = 163)
-    const exactEndWholeOver = (actualBalls !== null && actualBalls % 6 === 0) ? (actualBalls / 6) : null;
-    if (actualRuns !== null && exactEndWholeOver !== null && exactEndWholeOver > 0) {
-        const endPass = passByOver.get(exactEndWholeOver);
-        if (endPass && endPass.pass !== actualRuns) {
-            warnings.push(`Final Pass at ${exactEndWholeOver}o (${endPass.pass}) differs from actual innings score (${actualRuns}); using actual innings score.`);
-        }
-    }
-
-    // Build unified verified cumulative lookup (Pass milestones + verified actual final innings score)
-    const getCumulativeAtStandardMilestone = (ov) => {
-        // If innings finished BEFORE this milestone, it was never reached!
-        if (actualBalls !== null && actualBalls < ov * 6) {
-            return { value: null, status: 'innings_ended_early', source: 'unavailable', confidence: 0 };
-        }
-        // If innings finished EXACTLY at this milestone (e.g., 15.0 or 20.0), actual final score is authoritative
-        if (actualBalls !== null && actualBalls === ov * 6 && actualRuns !== null) {
-            const pRow = passByOver.get(ov);
-            return {
-                value: actualRuns,
-                status: 'complete',
-                source: pRow ? 'pass_and_final_verified' : 'actual_final_score',
-                confidence: pRow ? Math.max(92, pRow.confidence) : 95
-            };
-        }
-        const pRow = passByOver.get(ov);
-        if (pRow) {
-            return {
-                value: pRow.pass,
-                status: 'complete',
-                source: 'pass_table',
-                confidence: pRow.confidence
-            };
-        }
-        return { value: null, status: 'missing_milestone', source: 'unavailable', confidence: 0 };
-    };
-
-    const sessions = [];
-    const partialSessions = [];
+    // Build chronological brackets strictly from actual Pass checkpoints (Rule R4)
+    const brackets = [];
     const pitchStatsPhaseRuns = { ov6: null, ov10: null, ov15: null, ov20: null };
+    const standardFieldByEnd = { 6: 'ov6', 10: 'ov10', 15: 'ov15', 20: 'ov20' };
 
-    let lastVerifiedOver = 0;
-    let lastVerifiedCum = 0;
+    let prevOver = 0;
+    let prevCum = 0;
 
-    for (const def of PHASE_DEFINITIONS) {
-        const phaseWktVal = (wicketPhases && wicketPhases[def.key] !== undefined) ? wicketPhases[def.key] : null;
-        const milestoneReached = (actualBalls === null) || (actualBalls >= def.endOver * 6);
+    for (const cp of sortedMilestones) {
+        const startOv = prevOver + 1;
+        const endOv = cp.over;
+        const phaseLabel = `${startOv}-${endOv}`;
+        const runs = cp.pass - prevCum;
 
-        if (!milestoneReached) {
-            // Innings ended before completing this standard phase!
-            sessions.push({
-                phase: def.key,
-                runs: null,
-                wickets: phaseWktVal,
-                status: 'innings_ended_early',
-                isPartial: false,
-                source: 'unavailable',
-                confidence: 0
-            });
-            continue;
-        }
+        // Detect merged bracket when a standard intermediate checkpoint (e.g. 10 or 15) was skipped (like SYT 6, 10, 17)
+        const skippedStandards = [6, 10, 15].filter(m => m > prevOver && m < endOv);
+        const isMerged = skippedStandards.length > 0;
 
-        const currM = getCumulativeAtStandardMilestone(def.endOver);
-        const prevM = def.prevMilestone === 0
-            ? { value: 0, status: 'complete', source: 'start', confidence: 100 }
-            : getCumulativeAtStandardMilestone(def.prevMilestone);
-
-        if (currM.value !== null && prevM.value !== null) {
-            const diffRuns = currM.value - prevM.value;
-            if (diffRuns < 0) {
-                errors.push(`Negative phase runs in ${def.key}: ${currM.value} - ${prevM.value} = ${diffRuns}`);
-                sessions.push({
-                    phase: def.key,
-                    runs: null,
-                    wickets: phaseWktVal,
-                    status: 'validation_error',
-                    isPartial: false,
-                    source: 'invalid_negative_delta',
-                    confidence: 0
-                });
-            } else {
-                let src = def.prevMilestone === 0 ? 'pass_milestone' : 'pass_difference';
-                if (currM.source === 'actual_final_score') {
-                    src = isShortened ? 'early_finish_final_difference' : 'final_innings_difference';
-                }
-                sessions.push({
-                    phase: def.key,
-                    runs: diffRuns,
-                    wickets: phaseWktVal,
-                    status: 'complete',
-                    isPartial: false,
-                    cumulativeStart: prevM.value,
-                    cumulativeEnd: currM.value,
-                    source: src,
-                    confidence: Math.min(currM.confidence, prevM.confidence)
-                });
-                pitchStatsPhaseRuns[def.field] = diffRuns;
-            }
-            lastVerifiedOver = def.endOver;
-            lastVerifiedCum = currM.value;
-        } else {
-            // Milestone missing! Never fabricate. Check if we can record a verified multi-phase span when currM exists.
-            const statusReason = currM.value === null ? 'missing_milestone' : 'missing_previous_milestone';
-            sessions.push({
-                phase: def.key,
-                runs: null,
-                wickets: phaseWktVal,
-                status: statusReason,
-                isPartial: false,
-                source: 'unavailable',
-                confidence: 0
-            });
-
-            if (currM.value !== null && lastVerifiedOver < def.endOver) {
-                const spanRuns = currM.value - lastVerifiedCum;
-                if (spanRuns >= 0) {
-                    partialSessions.push({
-                        phase: `${lastVerifiedOver + 1}-${def.endOver}`,
-                        runs: spanRuns,
-                        wickets: null,
-                        status: 'combined_span_missing_intermediate',
-                        isPartial: false,
-                        isCombinedSpan: true,
-                        cumulativeStart: lastVerifiedCum,
-                        cumulativeEnd: currM.value,
-                        source: 'verified_span_difference',
-                        confidence: currM.confidence
-                    });
-                }
-                lastVerifiedOver = def.endOver;
-                lastVerifiedCum = currM.value;
+        let wktsInBracket = null;
+        if (wicketPhases && typeof wicketPhases === 'object') {
+            if (phaseLabel === '1-6') wktsInBracket = wicketPhases['1-6'] ?? null;
+            else if (phaseLabel === '7-10') wktsInBracket = wicketPhases['7-10'] ?? null;
+            else if (phaseLabel === '11-15') wktsInBracket = wicketPhases['11-15'] ?? null;
+            else if (phaseLabel === '16-20') wktsInBracket = wicketPhases['16-20'] ?? null;
+            else if (startOv === 11 && endOv > 15) {
+                const w11 = wicketPhases['11-15'], w16 = wicketPhases['16-20'];
+                if (w11 !== null && w11 !== undefined && w16 !== null && w16 !== undefined) wktsInBracket = w11 + w16;
             }
         }
+
+        const entry = {
+            phase: phaseLabel,
+            startOver: startOv,
+            endOver: endOv,
+            runs: runs >= 0 ? runs : null,
+            wickets: wktsInBracket,
+            cumulativeStart: prevCum,
+            cumulativeEnd: cp.pass,
+            source: prevOver === 0 ? 'pass_milestone' : 'pass_difference',
+            split_available: !isMerged,
+            overs_played: oversPlayedStr,
+            status: runs >= 0 ? (isMerged ? 'merged_bracket' : 'complete') : 'validation_error',
+            confidence: cp.confidence
+        };
+        brackets.push(entry);
+
+        // Only populate standard PitchStats phase slots when exact non-merged phase matches
+        if (!isMerged && runs >= 0 && standardFieldByEnd[endOv]) {
+            const expectedStarts = { 6: 1, 10: 7, 15: 11, 20: 16 };
+            if (startOv === expectedStarts[endOv]) {
+                pitchStatsPhaseRuns[standardFieldByEnd[endOv]] = runs;
+            }
+        }
+
+        prevOver = endOv;
+        prevCum = cp.pass;
     }
 
-    // 3. Handle shortened innings / early chase / all-out final partial phase!
-    // E.g.:
-    //   - SYT 1st Inn: 6=55, 10=80, final=163 at 17.0 (no 15o Pass) -> lastVerifiedOver=10, final partial phase = "11-17" = 83 runs!
-    //   - SYS 2nd Inn: 6=55, 10=96, 15=142, final=163 at 17.0 -> lastVerifiedOver=15, final partial phase = "16-17" = 21 runs!
-    //   - All-out at 18.2 with 114 runs (15=97) -> lastVerifiedOver=15, final partial phase = "16-18.2" = 17 runs!
+    // Rule R4: Derived final bracket if innings ended after last checkpoint (and last Pass != actual total)
     let finalPartialPhase = null;
-    if (actualBalls !== null && actualRuns !== null && actualBalls > lastVerifiedOver * 6) {
-        // Also check if there is any non-standard Pass checkpoint between lastVerifiedOver and actualBalls
-        const endLabel = formatPhaseEndOver(inningsMeta.overs, actualBalls);
-        const startOv = lastVerifiedOver + 1;
-        const partialRuns = actualRuns - lastVerifiedCum;
-        if (partialRuns >= 0) {
-            // Compute wickets in this partial phase from wicketPhases if exact alignment with 16-20
-            let partialWkts = null;
-            if (wicketPhases) {
-                if (startOv === 16) partialWkts = wicketPhases['16-20'] ?? null;
-                else if (startOv === 11) {
-                    const w11 = wicketPhases['11-15'];
-                    const w16 = wicketPhases['16-20'];
-                    if (w11 !== null && w11 !== undefined && w16 !== null && w16 !== undefined) {
-                        partialWkts = w11 + w16;
-                    }
-                }
+    const lastPassEqualsTotal = sortedMilestones.length > 0 && actualRuns !== null && prevCum === actualRuns &&
+        (actualBalls === null || actualBalls <= prevOver * 6);
+
+    if (!lastPassEqualsTotal && actualRuns !== null && actualBalls !== null && actualBalls > prevOver * 6) {
+        const endLabel = formatPhaseEndOver(actualBalls);
+        const startOv = prevOver + 1;
+        const derivedRuns = actualRuns - prevCum;
+        const skippedStandards = [6, 10, 15].filter(m => m > prevOver && m * 6 < actualBalls);
+        const isMerged = skippedStandards.length > 0;
+
+        let derivedWkts = null;
+        if (wicketPhases && typeof wicketPhases === 'object') {
+            if (startOv === 16) derivedWkts = wicketPhases['16-20'] ?? null;
+            else if (startOv === 11) {
+                const w11 = wicketPhases['11-15'], w16 = wicketPhases['16-20'];
+                if (w11 !== null && w11 !== undefined && w16 !== null && w16 !== undefined) derivedWkts = w11 + w16;
             }
+        } else if (actualWickets !== null && brackets.every(b => b.wickets !== null)) {
+            const prevW = brackets.reduce((s, b) => s + (b.wickets || 0), 0);
+            derivedWkts = Math.max(0, actualWickets - prevW);
+        }
+
+        if (derivedRuns >= 0) {
             finalPartialPhase = {
                 phase: `${startOv}-${endLabel}`,
-                runs: partialRuns,
-                wickets: partialWkts,
-                status: 'partial_final_phase',
-                isPartial: true,
-                actualEndOver: parsedEndOver.over,
-                cumulativeStart: lastVerifiedCum,
+                startOver: startOv,
+                endOver: oversPlayedStr,
+                runs: derivedRuns,
+                wickets: derivedWkts,
+                cumulativeStart: prevCum,
                 cumulativeEnd: actualRuns,
-                source: actualBalls < allottedOvers * 6 ? 'early_finish_final_difference' : 'final_innings_difference',
-                confidence: 94
+                source: 'derived_from_total',
+                split_available: !isMerged,
+                overs_played: oversPlayedStr,
+                isPartial: actualBalls < 120,
+                status: 'derived_final_bracket',
+                confidence: 95
             };
-            partialSessions.push(finalPartialPhase);
+            brackets.push(finalPartialPhase);
+
+            // Map derived 16-X (e.g. 16-17 = 21 or 16-18.2 = 17) into PitchStats `ov20` slot so UI shows 21/0!
+            if (startOv === 16 && !isMerged) {
+                pitchStatsPhaseRuns.ov20 = derivedRuns;
+            } else if (startOv === 11 && actualBalls === 90 && !isMerged) {
+                // Chase finished exactly at 15.0 without a 15-over Pass row -> exact 11-15!
+                pitchStatsPhaseRuns.ov15 = derivedRuns;
+            }
         } else {
-            errors.push(`Final innings runs (${actualRuns}) < previous milestone (${lastVerifiedOver}o=${lastVerifiedCum})`);
+            errors.push(`Actual total (${actualRuns}) < last Pass (${prevOver}o=${prevCum})`);
         }
     }
 
-    // 4. Overall reconciliation check
-    const completedSum = sessions.reduce((s, x) => s + (x.runs ?? 0), 0);
-    const allStandardComplete = sessions.every(s => s.status === 'complete' && s.runs !== null);
-    let reconciled = false;
-    if (actualRuns !== null) {
-        if (allStandardComplete && completedSum === actualRuns) {
-            reconciled = true;
-        } else if (finalPartialPhase && (completedSum + finalPartialPhase.runs) === actualRuns) {
-            reconciled = true;
-        } else if (!allStandardComplete && !finalPartialPhase && actualBalls !== null) {
-            const reachedCompleteSum = sessions.filter(s => s.status === 'complete').reduce((a, b) => a + b.runs, 0);
-            const spanSum = partialSessions.reduce((a, b) => a + (b.runs ?? 0), 0);
-            if (reachedCompleteSum + spanSum === actualRuns) reconciled = true;
-        }
-    }
+    // Also build fixed 4-phase standard view for backward-compatible diagnostics
+    const sessions = PHASE_DEFINITIONS.map(def => {
+        const exact = brackets.find(b => b.phase === def.key);
+        if (exact) return exact;
+        const derivedInSlot = (def.key === '16-20') ? brackets.find(b => b.startOver === 16 && b.source === 'derived_from_total') : null;
+        if (derivedInSlot) return derivedInSlot;
+        const reached = actualBalls === null || actualBalls >= def.endOver * 6;
+        return {
+            phase: def.key,
+            runs: null,
+            wickets: (wicketPhases && typeof wicketPhases === 'object') ? (wicketPhases[def.key] ?? null) : null,
+            status: reached ? 'missing_milestone' : 'innings_ended_early',
+            source: 'unavailable',
+            split_available: false,
+            confidence: 0
+        };
+    });
+
+    const partialSessions = brackets.filter(b => b.source === 'derived_from_total' || b.split_available === false);
+    const sumBrackets = brackets.reduce((s, b) => s + (b.runs ?? 0), 0);
+    const reconciled = actualRuns !== null && brackets.length > 0 && sumBrackets === actualRuns;
 
     return {
+        brackets,
         sessions,
         partialSessions,
         finalPartialPhase,
         pitchStatsPhaseRuns,
         rawSessionRows: rawExtractedRows,
         cumulativeMilestones: Object.fromEntries(sortedMilestones.map(m => [m.over, m.pass])),
+        overs_played: oversPlayedStr,
         isShortenedInnings: isShortened,
         reconciled,
         errors,
