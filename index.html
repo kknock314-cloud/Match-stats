@@ -3376,7 +3376,7 @@
                     </select>
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V95 Offline Vision + HSV + Coordinate OCR • Memory only</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V96 CREX/Cricbuzz Vision + Session + FOW Engine • Memory only</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -4589,10 +4589,11 @@
         }
 
         // =========================================================
-        // V95 MODULAR OFFLINE OCR ENGINE INTEGRATION
-        // (ocr-vision.js + ocr-layout.js + ocr-validator.js + ocr-engine.js)
+        // V96 MODULAR OFFLINE CREX/CRICBUZZ OCR ENGINE INTEGRATION
+        // (ocr-vision + ocr-layout + ocr-session-engine + ocr-fow-engine + ocr-validator + ocr-engine)
         // =========================================================
         const pendingOcrInnMeta = { inn1: null, inn2: null };
+        let lastStructuredMatchJson = null;
 
         function normalizePlayerKeyForHost(name) {
             return String(name || '')
@@ -4620,16 +4621,19 @@
             if (!result) {
                 panel.classList.remove('show');
                 panel.innerHTML = '';
+                lastStructuredMatchJson = null;
                 return;
             }
+            lastStructuredMatchJson = result.structuredMatchOutput || null;
+            window.__pitchStatsLastOcrJson = lastStructuredMatchJson;
+
             const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
             const prof = result.primaryProfile || {};
             const pills = [
                 prof.provider ? `<span class="ocr-diag-pill">${escHtml(prof.provider)}</span>` : '',
-                result.layoutCalibratedCount > 0 ? `<span class="ocr-diag-pill">Layout Calibrated (${result.layoutCalibratedCount})</span>` : '<span class="ocr-diag-pill">Memory Layout</span>',
-                prof.floatingPillDetected ? '<span class="ocr-diag-pill">Overlay Masked</span>' : '',
-                result.extras ? `<span class="ocr-diag-pill">Extras: ${result.extras.total}</span>` : '',
-                result.fow?.length ? `<span class="ocr-diag-pill">FOW: ${result.fow.length}</span>` : ''
+                ...(result.screenProfiles || []).slice(0, 3).map(sp => `<span class="ocr-diag-pill">${escHtml(sp)}</span>`),
+                result.matchResult?.method ? `<span class="ocr-diag-pill">${escHtml(result.matchResult.method)}</span>` : '',
+                result.extras ? `<span class="ocr-diag-pill">Ext: ${result.extras.total}</span>` : ''
             ].filter(Boolean).join(' ');
 
             const checksHtml = (result.checks || []).map(c =>
@@ -4640,15 +4644,39 @@
                 `<div class="ocr-diag-repair">🔧 Auto-repaired: ${escHtml(r)}</div>`
             ).join('');
 
+            const resBannerHtml = result.matchResult?.winner
+                ? `<div class="ocr-diag-check ok"><span>🏆</span><span>Result Isolated: ${escHtml(result.matchResult.winner)} won by ${escHtml(result.matchResult.margin ?? '')} ${escHtml(result.matchResult.resultType ?? '')}${result.matchResult.method ? ` (${escHtml(result.matchResult.method)})` : ''}</span></div>`
+                : '';
+
             panel.innerHTML = `
                 <div class="ocr-diag-head">
-                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V95 VISION & VALIDATION REPORT</strong>
-                    <div style="display:flex;gap:4px;flex-wrap:wrap;">${pills}</div>
+                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V96 VISION • SESSION • FOW REPORT</strong>
+                    <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
+                        ${pills}
+                        <button type="button" id="ocrCopyJsonBtn" style="background:rgba(250,204,21,0.16);border:1px solid rgba(250,204,21,0.42);color:#fde047;border-radius:999px;padding:2px 8px;font-size:9px;font-weight:800;cursor:pointer;">📋 JSON</button>
+                    </div>
                 </div>
-                ${checksHtml || '<div class="ocr-diag-check ok"><span>✓</span><span>Coordinate mapping completed</span></div>'}
+                ${resBannerHtml}
+                ${checksHtml || '<div class="ocr-diag-check ok"><span>✓</span><span>Coordinate extraction completed</span></div>'}
                 ${repairsHtml}
             `;
             panel.classList.add('show');
+
+            const copyBtn = panel.querySelector('#ocrCopyJsonBtn');
+            if (copyBtn && lastStructuredMatchJson) {
+                copyBtn.addEventListener('click', async () => {
+                    const txt = JSON.stringify(lastStructuredMatchJson, null, 2);
+                    try {
+                        if (navigator.clipboard?.writeText) {
+                            await navigator.clipboard.writeText(txt);
+                            showToast('Structured OCR JSON copied');
+                            return;
+                        }
+                    } catch (e) {}
+                    console.log('PitchStats V96 Structured OCR JSON:\n', txt);
+                    showToast('Structured JSON logged to console');
+                });
+            }
         }
 
         const ocrClearBtn = document.getElementById('ocrClearCurrentInnBtn');
@@ -4680,7 +4708,7 @@
                     try {
                         ocrEngineModule = await import("./ocr-engine.js");
                     } catch (impErr) {
-                        if (ocrStatusEl) ocrStatusEl.textContent = 'V95 OCR module missing (upload ocr-engine.js, ocr-vision.js, ocr-layout.js, ocr-validator.js).';
+                        if (ocrStatusEl) ocrStatusEl.textContent = 'V96 OCR modules missing (upload ocr-engine.js, ocr-vision.js, ocr-layout.js, ocr-session-engine.js, ocr-fow-engine.js, ocr-validator.js).';
                         showToast('OCR module load failed');
                         ocrMultiInput.value = '';
                         return;
@@ -4688,6 +4716,7 @@
                 }
 
                 const isInn2 = document.getElementById('pscPane2')?.style.display !== 'none';
+                const targetInningsNum = isInn2 ? 2 : 1;
                 const innKey = isInn2 ? 'inn2' : 'inn1';
                 const targetBatHostId = isInn2 ? 'inn2BattersRows' : 'inn1BattersRows';
                 const targetBowlHostId = isInn2 ? 'inn2BowlersRows' : 'inn1BowlersRows';
@@ -4697,7 +4726,7 @@
                 const scanMode = document.getElementById('ocrScanMode')?.value || 'auto';
 
                 ocrTriggerBtn.disabled = true;
-                if (ocrStatusEl) ocrStatusEl.textContent = `Scanning ${files.length} SS with V95 Vision + HSV engine...`;
+                if (ocrStatusEl) ocrStatusEl.textContent = `Scanning ${files.length} SS with V96 CREX/Cricbuzz engine...`;
 
                 try {
                     const existingBatKeys = getExistingKeysInHost(targetBatHostId);
@@ -4705,6 +4734,7 @@
 
                     const result = await ocrEngineModule.scanScorecardScreenshots(files, {
                         scanMode,
+                        targetInnings: targetInningsNum,
                         existingBatKeys,
                         existingBowlKeys,
                         onStatus: (msg) => {
@@ -4715,7 +4745,6 @@
                     const batHost = document.getElementById(targetBatHostId);
                     const bowlHost = document.getElementById(targetBowlHostId);
 
-                    // Respect 11-batter ceiling cleanly without mutating bowlers
                     const currentBatCount = batHost?.querySelectorAll('.crex-bat-row').length || 0;
                     const allowedNewBats = Math.max(0, 11 - currentBatCount);
                     const battersToAppend = (result.batters || []).slice(0, allowedNewBats);
@@ -4741,59 +4770,81 @@
                         renumberCrexOrder(targetBowlHostId);
                     }
 
-                    // Store verified extras, totals, FOW phase wickets & session runs for Save reconciliation
-                    const prevMeta = pendingOcrInnMeta[innKey] || {};
-                    pendingOcrInnMeta[innKey] = {
-                        extras: result.extras || prevMeta.extras || null,
-                        totalMeta: result.totalMeta || prevMeta.totalMeta || null,
-                        phaseWkts: result.phaseWkts || prevMeta.phaseWkts || null,
-                        phaseRuns: result.phaseRuns || prevMeta.phaseRuns || null,
-                        fow: (result.fow && result.fow.length) ? result.fow : (prevMeta.fow || [])
-                    };
+                    // Independently persist BOTH innings' verified Session Phases, FOW Wickets & Totals!
+                    [1, 2].forEach((innNo) => {
+                        const k = innNo === 2 ? 'inn2' : 'inn1';
+                        const prev = pendingOcrInnMeta[k] || {};
+                        const sessCalc = result.sessionsByInnings?.[innNo];
+                        const fowCalc = result.fowByInnings?.[innNo];
+                        const hdrMeta = result.inningsHeaderMeta?.[innNo];
 
-                    // Also pre-fill match modal fields if open/empty
-                    const prefix = innKey;
-                    if (result.totalMeta) {
-                        const runsInp = document.getElementById(prefix + 'Runs');
-                        const wktsInp = document.getElementById(prefix + 'Wkts');
-                        const ovInp = document.getElementById(prefix + 'Overs');
-                        if (runsInp && !runsInp.value && result.reconciledRuns) runsInp.value = result.reconciledRuns;
-                        if (wktsInp && !wktsInp.value && result.totalMeta.wkts != null) wktsInp.value = result.totalMeta.wkts;
-                        if (ovInp && !ovInp.value && result.totalMeta.overs) ovInp.value = result.totalMeta.overs;
-                    }
-                    if (result.phaseRuns) {
-                        [['Ov6', result.phaseRuns.ov6], ['Ov10', result.phaseRuns.ov10], ['Ov15', result.phaseRuns.ov15], ['Ov20', result.phaseRuns.ov20]].forEach(([k, v]) => {
-                            const inp = document.getElementById(prefix + k);
-                            if (inp && !inp.value && v != null) inp.value = v;
-                        });
-                    }
-                    if (result.phaseWkts) {
-                        [['Ov6Wkt', result.phaseWkts.ov6Wkt], ['Ov10Wkt', result.phaseWkts.ov10Wkt], ['Ov15Wkt', result.phaseWkts.ov15Wkt], ['Ov20Wkt', result.phaseWkts.ov20Wkt]].forEach(([k, v]) => {
-                            const inp = document.getElementById(prefix + k);
-                            if (inp && !inp.value && v != null) inp.value = v;
-                        });
-                    }
+                        const hasSess = sessCalc && sessCalc.rawSessionRows?.length > 0;
+                        const hasFow = fowCalc && fowCalc.hasEvents;
+                        const hasHdr = hdrMeta && hdrMeta.totalRuns != null;
+                        const isTarget = innNo === targetInningsNum;
+
+                        if (hasSess || hasFow || hasHdr || (isTarget && (result.extras || result.totalMeta))) {
+                            const nextTotalMeta = isTarget
+                                ? (result.totalMeta || (hasHdr ? { runs: hdrMeta.totalRuns, wkts: hdrMeta.wickets, overs: parseFloat(hdrMeta.overs) } : prev.totalMeta || null))
+                                : (hasHdr ? { runs: hdrMeta.totalRuns, wkts: hdrMeta.wickets, overs: parseFloat(hdrMeta.overs) } : prev.totalMeta || null);
+
+                            pendingOcrInnMeta[k] = {
+                                extras: isTarget ? (result.extras || prev.extras || null) : (prev.extras || null),
+                                totalMeta: nextTotalMeta,
+                                phaseRuns: hasSess ? sessCalc.pitchStatsPhaseRuns : (prev.phaseRuns || null),
+                                partialSessions: hasSess ? sessCalc.partialSessions : (prev.partialSessions || []),
+                                phaseWkts: hasFow ? fowCalc.pitchStatsPhaseWkts : (prev.phaseWkts || null),
+                                fow: hasFow ? fowCalc.fallOfWickets : (prev.fow || [])
+                            };
+
+                            // Sync to Add/Edit modal inputs if empty (only completed verified phases — NEVER fabricate 16-20!)
+                            if (nextTotalMeta) {
+                                const rInp = document.getElementById(k + 'Runs');
+                                const wInp = document.getElementById(k + 'Wkts');
+                                const oInp = document.getElementById(k + 'Overs');
+                                if (rInp && !rInp.value && nextTotalMeta.runs) rInp.value = nextTotalMeta.runs;
+                                if (wInp && !wInp.value && nextTotalMeta.wkts != null) wInp.value = nextTotalMeta.wkts;
+                                if (oInp && !oInp.value && nextTotalMeta.overs) oInp.value = nextTotalMeta.overs;
+                            }
+                            if (hasSess && sessCalc.pitchStatsPhaseRuns) {
+                                const pr = sessCalc.pitchStatsPhaseRuns;
+                                [['Ov6', pr.ov6], ['Ov10', pr.ov10], ['Ov15', pr.ov15], ['Ov20', pr.ov20]].forEach(([fld, v]) => {
+                                    const inp = document.getElementById(k + fld);
+                                    if (inp && !inp.value && v != null) inp.value = v;
+                                });
+                            }
+                            if (hasFow && fowCalc.pitchStatsPhaseWkts) {
+                                const pw = fowCalc.pitchStatsPhaseWkts;
+                                [['Ov6Wkt', pw.ov6Wkt], ['Ov10Wkt', pw.ov10Wkt], ['Ov15Wkt', pw.ov15Wkt], ['Ov20Wkt', pw.ov20Wkt]].forEach(([fld, v]) => {
+                                    const inp = document.getElementById(k + fld);
+                                    if (inp && !inp.value && v != null) inp.value = v;
+                                });
+                            }
+                        }
+                    });
 
                     renderOcrDiagnostics(result);
 
-                    if (battersToAppend.length > 0 || bowlersToAppend.length > 0 || (result.fow && result.fow.length > 0)) {
-                        const parts = [
-                            `+${battersToAppend.length}B`,
-                            `+${bowlersToAppend.length}W`
-                        ];
-                        if (result.fow?.length) parts.push(`${result.fow.length} FOW`);
-                        if (result.extras) parts.push(`Ext:${result.extras.total}`);
+                    const totalSessRows = (result.sessionsByInnings?.[1]?.rawSessionRows?.length || 0) + (result.sessionsByInnings?.[2]?.rawSessionRows?.length || 0);
+                    const totalFowRows = (result.fowByInnings?.[1]?.totalEvents || 0) + (result.fowByInnings?.[2]?.totalEvents || 0);
+
+                    if (battersToAppend.length > 0 || bowlersToAppend.length > 0 || totalSessRows > 0 || totalFowRows > 0) {
+                        const parts = [];
+                        if (battersToAppend.length > 0) parts.push(`+${battersToAppend.length}B`);
+                        if (bowlersToAppend.length > 0) parts.push(`+${bowlersToAppend.length}W`);
+                        if (totalSessRows > 0) parts.push(`${totalSessRows} Session rows`);
+                        if (totalFowRows > 0) parts.push(`${totalFowRows} FOW`);
                         if (result.repairs?.length) parts.push(`${result.repairs.length} fixed`);
                         if (result.skippedDuplicates > 0) parts.push(`${result.skippedDuplicates} dups skipped`);
                         if (ocrStatusEl) ocrStatusEl.textContent = `${parts.join(' • ')} (SS discarded from RAM)`;
-                        showToast(`V95 OCR: +${battersToAppend.length}B & +${bowlersToAppend.length}W`);
+                        showToast(`V96 OCR: ${parts.slice(0, 3).join(' • ')}`);
                     } else {
                         if (ocrStatusEl) {
                             ocrStatusEl.textContent = result.skippedDuplicates > 0
                                 ? 'All detected players already present (no duplicates added).'
-                                : 'No scorecard rows detected — try clearer Cricbuzz/CREX screenshot.';
+                                : 'No scorecard/session/FOW rows detected — try clearer CREX/Cricbuzz SS.';
                         }
-                        showToast(result.skippedDuplicates > 0 ? 'Duplicates skipped' : 'No scorecard rows detected');
+                        showToast(result.skippedDuplicates > 0 ? 'Duplicates skipped' : 'No rows detected');
                     }
                 } catch (err) {
                     const reason = err?.message || 'OCR error';
@@ -5173,20 +5224,26 @@
                     innObj.overs = ocrMeta.totalMeta.overs;
                 }
 
-                // Apply FOW phase wickets & Session Pass phase runs if not already logged
+                // Apply validated FOW phase wickets & Session Pass phase runs (overwrite stale/empty; never invent unreached 16-20!)
                 if (ocrMeta?.phaseWkts) {
                     ['ov6Wkt', 'ov10Wkt', 'ov15Wkt', 'ov20Wkt'].forEach(k => {
-                        if ((innObj[k] === null || innObj[k] === undefined || innObj[k] === '') && ocrMeta.phaseWkts[k] != null) {
+                        if (ocrMeta.phaseWkts[k] != null) {
                             innObj[k] = ocrMeta.phaseWkts[k];
                         }
                     });
                 }
                 if (ocrMeta?.phaseRuns) {
                     ['ov6', 'ov10', 'ov15', 'ov20'].forEach(k => {
-                        if ((innObj[k] === null || innObj[k] === undefined || innObj[k] === '') && ocrMeta.phaseRuns[k] != null) {
+                        if (ocrMeta.phaseRuns[k] != null) {
                             innObj[k] = ocrMeta.phaseRuns[k];
                         }
                     });
+                }
+                if (Array.isArray(ocrMeta?.fow) && ocrMeta.fow.length > 0) {
+                    innObj.fallOfWickets = ocrMeta.fow;
+                }
+                if (Array.isArray(ocrMeta?.partialSessions) && ocrMeta.partialSessions.length > 0) {
+                    innObj.partialSessions = ocrMeta.partialSessions;
                 }
             };
 

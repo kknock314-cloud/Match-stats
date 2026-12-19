@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pitchstats-v95-ocr-engine';
-const OCR_ASSET_CACHE = 'pitchstats-v95-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v96-crex-engine';
+const OCR_ASSET_CACHE = 'pitchstats-v96-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,8 @@ const PRECACHE_ASSETS = [
   './pitch-report-ui.js',
   './ocr-vision.js',
   './ocr-layout.js',
+  './ocr-session-engine.js',
+  './ocr-fow-engine.js',
   './ocr-validator.js',
   './ocr-engine.js',
   './ocr-regression-tests.js',
@@ -53,7 +55,6 @@ self.addEventListener('fetch', (event) => {
 
   const urlStr = event.request.url;
 
-  // Cache-first persistence for Tesseract.js worker, WASM core & eng.traineddata.gz so OCR works 100% offline!
   if (isOfflineOcrAsset(urlStr)) {
     event.respondWith(
       caches.open(OCR_ASSET_CACHE).then((cache) =>

@@ -1,22 +1,14 @@
 /**
- * PitchStats Pro V95 — Computer Vision & RGB/HSV Colour Analysis Pipeline
+ * PitchStats Pro V96 — Computer Vision & RGB/HSV Colour Analysis Pipeline
  * 100% Client-Side Offline Canvas CV (Zero External APIs, Zero Image Storage)
  *
- * Key Capabilities:
- * 1. RGB -> HSV Colour Space Analysis & Theme/Provider Classification:
- *    - Detects cricbuzz-dark, cricbuzz-light, crex-light, generic-dark, generic-light.
- * 2. UI Chrome & Floating Overlay Detection:
- *    - Detects Cricbuzz floating "Move to top" dark pill overlay (y=0.14..0.20, x=0.35..0.65).
- *    - Masks top OS status bar, bottom gesture bar, and right-edge dropdown chevrons (x > 0.948).
- * 3. Chroma-Boosted Adaptive Preprocessing:
- *    - Boosts low-luminance Cricbuzz dark-theme blue player links (~2.45x contrast improvement)
- *      using Euclidean RGB/blue-channel distance from local row background + 3x3 unsharp mask.
- * 4. CREX Not-Out Left-Margin Orange Vertical Bar Detector:
- *    - Detects vertical amber/orange bars (Hue 22°-52°, Sat >= 48%) along x = 0.01..0.048.
- * 5. Word-Box RGB/HSV Visual Semantic Classifier:
- *    - Samples original un-binarized canvas pixels inside each OCR word's bounding box to tag:
- *      player_link_blue | arrow_accent | dismissal_amber | dismissal_muted |
- *      stat_primary | stat_secondary | header_banner | neutral_text.
+ * Supports:
+ * - CREX Dark (`crex-dark`) including blue active-innings pill detection (1st vs 2nd inn),
+ *   yellow/gold match result banner detection, and green/red Session Pass colour tagging
+ * - CREX Light (`crex-light`) including left-margin orange not-out vertical bars
+ * - Cricbuzz Dark (`cricbuzz-dark`) with 2.45x chroma-boosted blue player-link enhancement
+ *   and floating "Move to top" overlay masking
+ * - Cricbuzz Light (`cricbuzz-light`)
  */
 
 export function rgbToHsv(r, g, b) {
@@ -71,14 +63,6 @@ export async function decodeImageFile(file) {
     });
 }
 
-/**
- * Analyzes an RGBA ImageData buffer to extract:
- * - Theme (dark vs light) & provider (cricbuzz-dark, cricbuzz-light, crex-light, generic-*)
- * - Row-by-row background RGB profile
- * - Floating "Move to top" pill bounding box (if present)
- * - CREX left-margin orange not-out vertical indicator bars (normalized y bands)
- * - Horizontal banner/separator bands (dark/green innings headers & table headers)
- */
 export function analyzeImageVisualProfile(imageData) {
     const { width: w, height: h, data } = imageData;
     const bodyLums = [];
@@ -86,8 +70,8 @@ export function analyzeImageVisualProfile(imageData) {
     const bodyG = [];
     const bodyB = [];
 
-    const yBodyStart = Math.floor(h * 0.14);
-    const yBodyEnd = Math.floor(h * 0.92);
+    const yBodyStart = Math.floor(h * 0.16);
+    const yBodyEnd = Math.floor(h * 0.90);
     const xBodyStart = Math.floor(w * 0.04);
     const xBodyEnd = Math.floor(w * 0.96);
     const step = Math.max(2, Math.floor(Math.min(w, h) / 180));
@@ -98,9 +82,20 @@ export function analyzeImageVisualProfile(imageData) {
     let amberLeftCount = 0;
     let leftTotal = 0;
 
+    // CREX Dark indicators:
+    // 1. Active innings blue pill button (y = 0.25..0.38, left vs right)
+    let pillLeftBlue = 0, pillLeftTotal = 0;
+    let pillRightBlue = 0, pillRightTotal = 0;
+    // 2. Yellow/gold match result banner (y = 0.19..0.24)
+    let yellowResHits = 0, yellowResTotal = 0;
+    // 3. Green / Red Pass values on right column (x = 0.85..0.97, y = 0.35..0.86)
+    let greenPassHits = 0, redPassHits = 0, passColTotal = 0;
+
     for (let y = yBodyStart; y < yBodyEnd; y += step) {
         const rowOffset = y * w;
+        const ny = y / h;
         for (let x = xBodyStart; x < xBodyEnd; x += step) {
+            const nx = x / w;
             const idx = (rowOffset + x) << 2;
             const r = data[idx];
             const g = data[idx + 1];
@@ -112,13 +107,33 @@ export function analyzeImageVisualProfile(imageData) {
             bodyB.push(b);
 
             const hsv = rgbToHsv(r, g, b);
-            if (y < h * 0.30) {
+            if (ny < 0.30) {
                 greenHdrTotal++;
                 if (hsv.h >= 138 && hsv.h <= 188 && hsv.s >= 42 && hsv.v >= 35) {
                     greenHdrCount++;
                 }
             }
-            if (y >= h * 0.20 && y <= h * 0.90 && x <= w * 0.48) {
+            if (ny >= 0.19 && ny <= 0.245 && nx >= 0.08 && nx <= 0.92) {
+                yellowResTotal++;
+                if (hsv.h >= 34 && hsv.h <= 66 && hsv.s >= 26 && hsv.v >= 45) {
+                    yellowResHits++;
+                }
+            }
+            if (ny >= 0.25 && ny <= 0.38) {
+                if (nx >= 0.04 && nx <= 0.48) {
+                    pillLeftTotal++;
+                    if (hsv.h >= 190 && hsv.h <= 236 && hsv.s >= 45 && hsv.v >= 28) pillLeftBlue++;
+                } else if (nx >= 0.52 && nx <= 0.96) {
+                    pillRightTotal++;
+                    if (hsv.h >= 190 && hsv.h <= 236 && hsv.s >= 45 && hsv.v >= 28) pillRightBlue++;
+                }
+            }
+            if (ny >= 0.35 && ny <= 0.86 && nx >= 0.85 && nx <= 0.97) {
+                passColTotal++;
+                if (hsv.h >= 90 && hsv.h <= 165 && hsv.s >= 32 && hsv.v >= 35) greenPassHits++;
+                else if ((hsv.h <= 22 || hsv.h >= 338) && hsv.s >= 32 && hsv.v >= 38) redPassHits++;
+            }
+            if (ny >= 0.20 && ny <= 0.90 && nx <= 0.48) {
                 leftTotal++;
                 if (hsv.h >= 184 && hsv.h <= 242 && hsv.s >= 18 && hsv.v >= 28) {
                     blueLeftCount++;
@@ -145,9 +160,26 @@ export function analyzeImageVisualProfile(imageData) {
     const greenRatio = greenHdrTotal > 0 ? greenHdrCount / greenHdrTotal : 0;
     const blueLeftRatio = leftTotal > 0 ? blueLeftCount / leftTotal : 0;
     const amberLeftRatio = leftTotal > 0 ? amberLeftCount / leftTotal : 0;
+    const pillLeftRatio = pillLeftTotal > 0 ? pillLeftBlue / pillLeftTotal : 0;
+    const pillRightRatio = pillRightTotal > 0 ? pillRightBlue / pillRightTotal : 0;
+    const yellowResRatio = yellowResTotal > 0 ? yellowResHits / yellowResTotal : 0;
+    const greenPassRatio = passColTotal > 0 ? greenPassHits / passColTotal : 0;
+    const redPassRatio = passColTotal > 0 ? redPassHits / passColTotal : 0;
+
+    const hasCrexInningsPill = Math.max(pillLeftRatio, pillRightRatio) >= 0.20;
+    const hasSessionPassColors = (greenPassRatio + redPassRatio) >= 0.0025;
+
+    let activeInnings = null;
+    if (pillLeftRatio >= 0.20 && pillLeftRatio > pillRightRatio + 0.06) {
+        activeInnings = 1;
+    } else if (pillRightRatio >= 0.20 && pillRightRatio > pillLeftRatio + 0.06) {
+        activeInnings = 2;
+    }
 
     let provider = isDark ? 'generic-dark' : 'generic-light';
-    if (isDark && blueLeftRatio > 0.002) {
+    if (isDark && bgLum <= 26 && (hasCrexInningsPill || hasSessionPassColors || yellowResRatio >= 0.015)) {
+        provider = 'crex-dark';
+    } else if (isDark && blueLeftRatio > 0.002) {
         provider = 'cricbuzz-dark';
     } else if (!isDark && (greenRatio > 0.07 || blueLeftRatio > 0.002)) {
         provider = 'cricbuzz-light';
@@ -155,27 +187,30 @@ export function analyzeImageVisualProfile(imageData) {
         provider = 'crex-light';
     }
 
-    // Detect floating black "Move to top" pill (Cricbuzz scroll indicator)
-    let pillDark = 0;
-    let pillTotal = 0;
-    const py0 = Math.floor(h * 0.145);
-    const py1 = Math.floor(h * 0.198);
-    const px0 = Math.floor(w * 0.36);
-    const px1 = Math.floor(w * 0.64);
-    for (let y = py0; y < py1; y += 2) {
-        const ro = y * w;
-        for (let x = px0; x < px1; x += 2) {
-            const idx = (ro + x) << 2;
-            const lum = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
-            pillTotal++;
-            if (lum < 24) pillDark++;
+    // Detect floating black "Move to top" pill (Cricbuzz scroll indicator only — not OLED black CREX dark)
+    let floatingPillBox = null;
+    if (provider === 'cricbuzz-dark' || provider === 'cricbuzz-light') {
+        let pillDark = 0;
+        let pillTotal = 0;
+        const py0 = Math.floor(h * 0.145);
+        const py1 = Math.floor(h * 0.198);
+        const px0 = Math.floor(w * 0.36);
+        const px1 = Math.floor(w * 0.64);
+        for (let y = py0; y < py1; y += 2) {
+            const ro = y * w;
+            for (let x = px0; x < px1; x += 2) {
+                const idx = (ro + x) << 2;
+                const lum = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+                pillTotal++;
+                if (lum < 24) pillDark++;
+            }
+        }
+        if (pillTotal > 0 && pillDark / pillTotal > 0.42) {
+            floatingPillBox = { nx0: 0.34, ny0: 0.140, nx1: 0.66, ny1: 0.205 };
         }
     }
-    const floatingPillBox = (pillTotal > 0 && pillDark / pillTotal > 0.42)
-        ? { nx0: 0.34, ny0: 0.140, nx1: 0.66, ny1: 0.205 }
-        : null;
 
-    // Detect CREX vertical orange/amber not-out bars on left margin (x: 0.01..0.048)
+    // Detect CREX Light vertical orange/amber not-out bars on left margin (x: 0.01..0.048)
     const crexNotOutBars = [];
     if (provider === 'crex-light' || (!isDark && amberLeftRatio > 0.001)) {
         const mx0 = Math.max(0, Math.floor(w * 0.012));
@@ -211,20 +246,6 @@ export function analyzeImageVisualProfile(imageData) {
         }
     }
 
-    // Compute per-row median background luminance to detect dark/green header bands
-    const rowBgLum = new Float32Array(h);
-    const xSamples = [0.02, 0.44, 0.56, 0.66, 0.75, 0.84, 0.96].map(f => Math.min(w - 1, Math.floor(w * f)));
-    for (let y = 0; y < h; y++) {
-        const ro = y * w;
-        const vals = [];
-        for (let k = 0; k < xSamples.length; k++) {
-            const idx = (ro + xSamples[k]) << 2;
-            vals.push(0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]);
-        }
-        vals.sort((a, b) => a - b);
-        rowBgLum[y] = vals[vals.length >> 1];
-    }
-
     const aspectRatio = h / Math.max(1, w);
     const aspectBucket = aspectRatio >= 2.1 ? 'tall_20_9' : (aspectRatio >= 1.85 ? 'std_19_9' : 'compact');
 
@@ -236,21 +257,17 @@ export function analyzeImageVisualProfile(imageData) {
         isDark,
         theme: isDark ? 'dark' : 'light',
         provider,
+        activeInnings,
+        hasCrexInningsPill,
+        hasSessionPassColors,
+        hasYellowResultBanner: yellowResRatio >= 0.012,
         bgLum: Math.round(bgLum * 10) / 10,
         bgRgb,
         floatingPillBox,
-        crexNotOutBars,
-        rowBgLum
+        crexNotOutBars
     };
 }
 
-/**
- * Produces a chroma-boosted, unsharp-masked, dark-text-on-white canvas for Tesseract.
- * Crucial CV fix: Dark-theme Cricbuzz blue links (RGB ~69,93,107 on ~66,66,66) have weak
- * grayscale delta (~18–37), causing standard grayscale OCR to drop player names like Omarzai
- * and Sean Abbott. Using weighted Euclidean RGB distance from local row background boosts
- * blue link contrast by ~2.45x while keeping white stat digits razor-sharp.
- */
 export function buildEnhancedOcrCanvas(sourceCanvas, visualProfile) {
     const srcW = sourceCanvas.width;
     const srcH = sourceCanvas.height;
@@ -268,9 +285,9 @@ export function buildEnhancedOcrCanvas(sourceCanvas, visualProfile) {
 
     const imgData = ctx.getImageData(0, 0, outW, outH);
     const d = imgData.data;
-    const { isDark, bgRgb, floatingPillBox, provider } = visualProfile;
+    const { floatingPillBox, provider } = visualProfile;
 
-    // Step 1: Per-row local background RGB estimation on scaled canvas (handles dark header bars vs table rows!)
+    // Per-row local background RGB estimation
     const rowBgR = new Float32Array(outH);
     const rowBgG = new Float32Array(outH);
     const rowBgB = new Float32Array(outH);
@@ -294,10 +311,9 @@ export function buildEnhancedOcrCanvas(sourceCanvas, visualProfile) {
         rowBgB[y] = bs[m];
     }
 
-    // Mask coordinates in scaled pixels
     const topBarY = Math.floor(outH * 0.042);
     const bottomBarY = Math.floor(outH * 0.982);
-    const chevronMaskX = (provider === 'cricbuzz-dark' || provider === 'cricbuzz-light')
+    const chevronMaskX = (provider === 'cricbuzz-dark' || provider === 'cricbuzz-light' || provider === 'crex-dark')
         ? Math.floor(outW * 0.946)
         : outW;
     const pillPx = floatingPillBox ? {
@@ -307,7 +323,6 @@ export function buildEnhancedOcrCanvas(sourceCanvas, visualProfile) {
         y1: Math.ceil(floatingPillBox.ny1 * outH)
     } : null;
 
-    // Step 2: Chroma-boosted foreground ink map -> black text (0) on pure white (255)
     const lumBuf = new Uint8ClampedArray(outW * outH);
     for (let y = 0; y < outH; y++) {
         const ro = y * outW;
@@ -321,17 +336,15 @@ export function buildEnhancedOcrCanvas(sourceCanvas, visualProfile) {
         const bLum = 0.299 * bR + 0.587 * bG + 0.114 * bB;
 
         for (let x = 0; x < outW; x++) {
-            // Whiten floating pill overlay and right-edge expand chevrons (except in Partnerships/Fan Poll rows)
             if (pillPx && x >= pillPx.x0 && x <= pillPx.x1 && y >= pillPx.y0 && y <= pillPx.y1) {
                 lumBuf[ro + x] = 255;
                 continue;
             }
-            if (x >= chevronMaskX && y > outH * 0.25 && y < outH * 0.94) {
-                // Only mask small low-saturation chevron icons at right margin; preserve wide text in Partnerships
+            // Mask tiny right-margin dropdown chevron 'v' on scorecard/FOW screens (not on Session Table!)
+            if (!visualProfile.hasSessionPassColors && x >= chevronMaskX && y > outH * 0.25 && y < outH * 0.94) {
                 const idxC = (ro + x) << 2;
                 const cLum = 0.299 * d[idxC] + 0.587 * d[idxC + 1] + 0.114 * d[idxC + 2];
-                const cDelta = Math.abs(cLum - bLum);
-                if (cDelta < 130) {
+                if (Math.abs(cLum - bLum) < 135) {
                     lumBuf[ro + x] = 255;
                     continue;
                 }
@@ -346,12 +359,11 @@ export function buildEnhancedOcrCanvas(sourceCanvas, visualProfile) {
             const dg = g - bG;
             const db = b - bB;
 
-            // Weighted Euclidean chroma distance boosts blue links (db) and warm amber dismissals (dr)
-            const chromaDist = Math.sqrt((dr * dr * 1.15) + (dg * dg * 1.0) + (db * db * 1.85));
+            // Boost blue links, red/green Session Pass digits, and yellow banners equally
+            const chromaDist = Math.sqrt((dr * dr * 1.30) + (dg * dg * 1.25) + (db * db * 1.80));
             const grayDist = Math.abs((0.299 * r + 0.587 * g + 0.114 * b) - bLum);
             const effSignal = Math.max(grayDist * 1.15, chromaDist * 1.15);
 
-            // Soft-knee contrast curve -> crisp black ink on white paper (ideal for Tesseract LSTM)
             let outVal;
             if (effSignal <= 14) {
                 outVal = 255;
@@ -359,7 +371,6 @@ export function buildEnhancedOcrCanvas(sourceCanvas, visualProfile) {
                 outVal = 0;
             } else {
                 const t = (effSignal - 14) / (95 - 14);
-                // S-curve sharpening
                 const s = t * t * (3 - 2 * t);
                 outVal = Math.round(255 * (1 - s));
             }
@@ -367,7 +378,7 @@ export function buildEnhancedOcrCanvas(sourceCanvas, visualProfile) {
         }
     }
 
-    // Step 3: Light 3x3 Unsharp Mask to crisp thin digits ("5", "6", "8", "9", "0")
+    // Light 3x3 Unsharp Mask for crisp digits (0.4, 55, 80, 163, 1.0)
     for (let y = 1; y < outH - 1; y++) {
         const ro = y * outW;
         for (let x = 1; x < outW - 1; x++) {
@@ -395,10 +406,6 @@ export function buildEnhancedOcrCanvas(sourceCanvas, visualProfile) {
     };
 }
 
-/**
- * Samples RGB/HSV colour signature inside a word's normalized bounding box on the ORIGINAL
- * un-binarized ImageData. Returns visual semantic tag used by the layout & classification engine.
- */
 export function classifyWordBoxColor(origImageData, normBox, visualProfile) {
     const { width: w, height: h, data } = origImageData;
     const x0 = Math.max(0, Math.min(w - 1, Math.floor(normBox.nx0 * w)));
@@ -406,7 +413,6 @@ export function classifyWordBoxColor(origImageData, normBox, visualProfile) {
     const x1 = Math.max(x0 + 1, Math.min(w, Math.ceil(normBox.nx1 * w)));
     const y1 = Math.max(y0 + 1, Math.min(h, Math.ceil(normBox.ny1 * h)));
 
-    // Estimate local box background from perimeter pixels
     const bgRs = [], bgGs = [], bgBs = [];
     for (let x = x0; x < x1; x++) {
         const iTop = (y0 * w + x) << 2;
@@ -451,7 +457,6 @@ export function classifyWordBoxColor(origImageData, normBox, visualProfile) {
         };
     }
 
-    // Take top 35% strongest foreground pixels to avoid anti-aliased edge dilution
     fgPixels.sort((a, b) => b.dist - a.dist);
     const top = fgPixels.slice(0, Math.max(3, Math.floor(fgPixels.length * 0.35)));
     const medDist = top[top.length >> 1].dist;
@@ -464,13 +469,23 @@ export function classifyWordBoxColor(origImageData, normBox, visualProfile) {
     const valPct = Math.round(vals[vals.length >> 1]);
 
     const boxW = normBox.nx1 - normBox.nx0;
-    const isHeaderBg = visualProfile.isDark
+    const bgHsv = rgbToHsv(bgR, bgG, bgB);
+    const isBluePillBg = bgHsv.h >= 190 && bgHsv.h <= 238 && bgHsv.s >= 45 && bgHsv.v >= 25;
+    const isHeaderBg = isBluePillBg || (visualProfile.isDark
         ? (localBgLum < visualProfile.bgLum - 18)
-        : (rgbToHsv(bgR, bgG, bgB).s > 35 || localBgLum < visualProfile.bgLum - 22);
+        : (bgHsv.s > 35 || localBgLum < visualProfile.bgLum - 22));
 
     let tag = 'neutral_text';
-    if (isHeaderBg) {
+    if (isBluePillBg) {
+        tag = 'innings_pill_active';
+    } else if (isHeaderBg) {
         tag = 'header_banner';
+    } else if (hueDeg >= 85 && hueDeg <= 165 && satPct >= 28 && normBox.nxc > 0.80) {
+        tag = 'pass_green';
+    } else if ((hueDeg <= 22 || hueDeg >= 338) && satPct >= 28 && normBox.nxc > 0.78) {
+        tag = 'pass_red';
+    } else if (hueDeg >= 34 && hueDeg <= 66 && satPct >= 26 && normBox.nyc >= 0.17 && normBox.nyc <= 0.26) {
+        tag = 'result_gold';
     } else if (hueDeg >= 140 && hueDeg <= 185 && satPct >= 30 && boxW < 0.045) {
         tag = 'arrow_accent';
     } else if (hueDeg >= 184 && hueDeg <= 240 && satPct >= 18) {

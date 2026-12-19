@@ -1,13 +1,11 @@
 /**
- * PitchStats Pro V95 — Offline-First Modular OCR Engine Orchestrator
+ * PitchStats Pro V96 — Offline-First Modular OCR Engine Orchestrator
  * Coordinates:
- *   1. ocr-vision.js     (CV theme/provider detection, floating pill & chevron masking,
- *                         2.45x chroma-boosted preprocessing, RGB/HSV word-box color tagging)
- *   2. Persistent Tesseract.js Worker (local-first offline + SW-cached CDN, word bbox extraction)
- *   3. ocr-layout.js     (Header anchor calibration, persistent layout memory, coordinate X-band mapping)
- *   4. ocr-validator.js  (Cricket-specific SR/ER/6-ball-over repair, cross-validation, multi-SS overlap merge)
- *
- * Privacy & Zero Storage: Screenshots are processed strictly in RAM and discarded immediately.
+ *   1. ocr-vision.js          (CREX Dark/Light & Cricbuzz Dark/Light CV, active innings pill, RGB/HSV tagging)
+ *   2. ocr-layout.js          (8-profile screenshot classifier, Match Result separation, X-band mapping)
+ *   3. ocr-session-engine.js  (Independent CREX Session Table & shortened/early-chase phase run calculator)
+ *   4. ocr-fow-engine.js      (Independent FOW & ball-by-ball wicket engine with exact 0.4 & .6 ball math)
+ *   5. ocr-validator.js       (Cricket math repairs, dual-innings reconciliation, canonical JSON output)
  */
 
 import {
@@ -29,6 +27,7 @@ import {
 const layoutStore = new LayoutMemoryStore();
 let scriptLoadPromise = null;
 let reusableWorkerPromise = null;
+let activeProgressCallback = null;
 
 function loadScriptSequential(urls) {
     return new Promise((resolve, reject) => {
@@ -72,8 +71,6 @@ export async function ensureTesseractLoaded() {
     return scriptLoadPromise;
 }
 
-let activeProgressCallback = null;
-
 async function getReusableWorker() {
     if (reusableWorkerPromise) return reusableWorkerPromise;
 
@@ -83,7 +80,6 @@ async function getReusableWorker() {
             return { api: 'recognize', T };
         }
         try {
-            // Tesseract.js v5 API
             const worker = await T.createWorker('eng', 1, {
                 logger: (m) => {
                     if (m?.status === 'recognizing text' && typeof m.progress === 'number' && typeof activeProgressCallback === 'function') {
@@ -93,13 +89,12 @@ async function getReusableWorker() {
             });
             try {
                 await worker.setParameters({
-                    tessedit_pageseg_mode: '6', // Uniform block of text (best for scorecard tables)
+                    tessedit_pageseg_mode: '6',
                     preserve_interword_spaces: '1'
                 });
             } catch (e) {}
             return { api: 'v5', worker, T };
         } catch (v5Err) {
-            // Tesseract.js v4 fallback API
             const worker = await T.createWorker({
                 logger: (m) => {
                     if (m?.status === 'recognizing text' && typeof m.progress === 'number' && typeof activeProgressCallback === 'function') {
@@ -121,9 +116,6 @@ async function getReusableWorker() {
     return reusableWorkerPromise;
 }
 
-/**
- * Extracts normalized word bounding boxes from Tesseract.js v5 (`blocks`) or v4 (`words`/`lines`).
- */
 export function extractWordBoxesFromTesseractData(data, canvasW, canvasH) {
     const out = [];
     const safeW = Math.max(1, canvasW);
@@ -149,7 +141,6 @@ export function extractWordBoxesFromTesseractData(data, canvasW, canvasH) {
         });
     };
 
-    // Priority 1: Tesseract.js v5 `blocks` tree
     if (Array.isArray(data?.blocks) && data.blocks.length > 0) {
         for (const blk of data.blocks) {
             for (const para of (blk.paragraphs || [])) {
@@ -161,31 +152,19 @@ export function extractWordBoxesFromTesseractData(data, canvasW, canvasH) {
             }
         }
     }
-
-    // Priority 2: Tesseract.js v4 `words` flat array
     if (out.length === 0 && Array.isArray(data?.words) && data.words.length > 0) {
-        for (const word of data.words) {
-            pushWord(word);
-        }
+        for (const word of data.words) pushWord(word);
     }
-
-    // Priority 3: `lines` fallback
     if (out.length === 0 && Array.isArray(data?.lines) && data.lines.length > 0) {
         for (const line of data.lines) {
-            for (const word of (line.words || [])) {
-                pushWord(word);
-            }
+            for (const word of (line.words || [])) pushWord(word);
         }
     }
-
     return out;
 }
 
-/**
- * Processes a single image File through the full V95 CV -> OCR -> HSV -> Layout pipeline.
- */
 async function scanSingleScreenshotFile(file, options = {}) {
-    const { scanMode = 'auto', onProgress = null } = options;
+    const { scanMode = 'auto', targetInnings = 1, onProgress = null } = options;
     const source = await decodeImageFile(file);
 
     const origCanvas = document.createElement('canvas');
@@ -196,7 +175,6 @@ async function scanSingleScreenshotFile(file, options = {}) {
         const srcH = source.height || source.naturalHeight || 0;
         if (!srcW || !srcH) throw new Error('Invalid image dimensions');
 
-        // Keep original colour canvas capped at 1080px wide for fast HSV sampling & low mobile RAM
         const origScale = srcW > 1080 ? (1080 / srcW) : 1;
         origCanvas.width = Math.max(1, Math.round(srcW * origScale));
         origCanvas.height = Math.max(1, Math.round(srcH * origScale));
@@ -223,13 +201,15 @@ async function scanSingleScreenshotFile(file, options = {}) {
         activeProgressCallback = null;
 
         const wordBoxes = extractWordBoxesFromTesseractData(res?.data, enhanced.width, enhanced.height);
-
-        // Attach RGB/HSV colour semantic tags sampled from the ORIGINAL colour canvas!
         for (const wb of wordBoxes) {
             wb.color = classifyWordBoxColor(origImageData, wb, visualProfile);
         }
 
-        const extracted = extractStructuredScorecardFromLayout(wordBoxes, visualProfile, layoutStore, { scanMode });
+        const extracted = extractStructuredScorecardFromLayout(wordBoxes, visualProfile, layoutStore, {
+            scanMode,
+            targetInnings
+        });
+
         return {
             ...extracted,
             wordCount: wordBoxes.length,
@@ -237,6 +217,8 @@ async function scanSingleScreenshotFile(file, options = {}) {
                 provider: visualProfile.provider,
                 theme: visualProfile.theme,
                 aspectBucket: visualProfile.aspectBucket,
+                activeInnings: visualProfile.activeInnings,
+                hasSessionPassColors: visualProfile.hasSessionPassColors,
                 bgLum: visualProfile.bgLum,
                 floatingPillDetected: !!visualProfile.floatingPillBox,
                 crexNotOutBarsCount: visualProfile.crexNotOutBars.length
@@ -250,35 +232,29 @@ async function scanSingleScreenshotFile(file, options = {}) {
     }
 }
 
-/**
- * Public entry point for PitchStats Pro PWA:
- * Scans 1 or more Cricbuzz/CREX scorecard screenshots completely offline in RAM,
- * merges overlapping frames in exact order, repairs OCR errors mathematically,
- * and returns a fully validated extraction bundle.
- */
 export async function scanScorecardScreenshots(files, options = {}) {
     const {
         scanMode = 'auto',
+        targetInnings = 1,
         existingBatKeys = new Set(),
         existingBowlKeys = new Set(),
         onStatus = null
     } = options;
 
     const list = Array.from(files || []);
-    if (!list.length) {
-        throw new Error('No screenshot files selected');
-    }
+    if (!list.length) throw new Error('No screenshot files selected');
 
-    if (typeof onStatus === 'function') onStatus('Initializing offline V95 Vision + OCR engine...');
+    if (typeof onStatus === 'function') onStatus('Initializing offline V96 CREX/Cricbuzz Vision + Session + FOW engine...');
     await getReusableWorker();
 
     const frames = [];
     for (let i = 0; i < list.length; i++) {
         if (typeof onStatus === 'function') {
-            onStatus(`Scanning SS ${i + 1}/${list.length} (CV + HSV + Coordinate Mapping)...`);
+            onStatus(`Scanning SS ${i + 1}/${list.length} (Vision + Classifier + Session + FOW)...`);
         }
         const frame = await scanSingleScreenshotFile(list[i], {
             scanMode,
+            targetInnings,
             onProgress: (pct) => {
                 if (typeof onStatus === 'function') {
                     onStatus(`SS ${i + 1}/${list.length} • OCR ${pct}%`);
@@ -288,7 +264,7 @@ export async function scanScorecardScreenshots(files, options = {}) {
         frames.push(frame);
     }
 
-    const merged = mergeAndValidateExtractions(frames, existingBatKeys, existingBowlKeys);
+    const merged = mergeAndValidateExtractions(frames, existingBatKeys, existingBowlKeys, { targetInnings });
     const primaryProfile = frames[0]?.visualProfile || {};
     const layoutCalibratedCount = frames.reduce((s, f) => s + (f.calibratedHeaders || 0), 0);
 
@@ -303,8 +279,9 @@ export async function scanScorecardScreenshots(files, options = {}) {
 
 export function getOcrLayoutMemorySummary() {
     return {
+        crexDark: layoutStore.getLayout('crex-dark', 'tall_20_9'),
+        crexLight: layoutStore.getLayout('crex-light', 'tall_20_9'),
         cricbuzzDark: layoutStore.getLayout('cricbuzz-dark', 'tall_20_9'),
-        cricbuzzLight: layoutStore.getLayout('cricbuzz-light', 'tall_20_9'),
-        crexLight: layoutStore.getLayout('crex-light', 'tall_20_9')
+        cricbuzzLight: layoutStore.getLayout('cricbuzz-light', 'tall_20_9')
     };
 }
