@@ -225,6 +225,83 @@
                 `B=${parsedHeaderless.batters.length}, W=${parsedHeaderless.bowlers.length}`
             );
 
+            // T10: Real Cricbuzz 1000052579 Regression — Dropped O & W header letters + Top 2 headerless batters + FOW stop + Exact bowling order
+            const wordsCricbuzz = [
+                ...mkLine(222, [['Noor', 17, 50], ['Ahmad', 54, 95], ['3', 234, 240], ['5', 278, 283], ['0', 312, 317], ['0', 346, 351], ['60', 402, 420], ['v', 428, 434]]),
+                ...mkLine(246, [['c', 17, 23], ['Rahmanullah', 27, 100], ['Gurbaz', 104, 148], ['b', 152, 158], ['Azmatullah', 162, 226], ['Omarzai', 230, 278]]),
+                ...mkLine(278, [['Muhammad', 17, 88], ['Zuhaib', 92, 135], ['1', 236, 239], ['2', 278, 283], ['0', 312, 317], ['0', 346, 351], ['50', 403, 420], ['v', 428, 434]]),
+                ...mkLine(300, [['not', 17, 38], ['out', 42, 62]]),
+                ...mkLine(338, [['Extras', 17, 60], ['7', 260, 268], ['b', 275, 283], ['0,', 287, 297]]),
+                ...mkLine(375, [['Total', 17, 55], ['114-10', 325, 370], ['(18.2)', 375, 415]]),
+                ...mkLine(412, [['Did', 17, 38], ['not', 42, 62], ['bat', 66, 88]]),
+                ...mkLine(440, [['Mustafizur', 17, 82], ['Rahman', 86, 134]]),
+                ...mkLine(472, [['Bowler', 17, 55], ['M', 275, 284], ['R', 322, 329], ['ER', 406, 419]]),
+                ...mkLine(507, [['Azmatullah', 17, 88], ['Omarzai', 92, 140], ['3', 233, 238], ['0', 277, 284], ['21', 316, 327], ['2', 358, 364], ['7', 413, 422], ['v', 429, 439]]),
+                ...mkLine(544, [['Wahidullah', 17, 85], ['Zadran', 89, 130], ['4', 232, 239], ['0', 277, 284], ['22', 314, 328], ['0', 357, 364], ['5.5', 401, 418], ['v', 429, 439]]),
+                ...mkLine(581, [['Alzarri', 17, 58], ['Joseph', 62, 102], ['←', 186, 194], ['4', 232, 239], ['0', 277, 284], ['31', 315, 327], ['4', 357, 364], ['7.8', 402, 418], ['v', 429, 439]]),
+                ...mkLine(618, [['Akeal', 17, 52], ['Hosein', 56, 94], ['4', 232, 239], ['0', 277, 284], ['13', 316, 328], ['3', 357, 364], ['3.2', 400, 418], ['v', 429, 439]]),
+                ...mkLine(654, [['Tabraiz', 17, 60], ['Shamsi', 64, 107], ['1', 235, 238], ['0', 277, 284], ['13', 316, 328], ['0', 357, 364], ['13', 406, 418], ['v', 429, 439]]),
+                ...mkLine(692, [['David', 17, 52], ['Wiese', 56, 92], ['2.2', 221, 238], ['0', 277, 284], ['13', 316, 328], ['1', 359, 363], ['5.6', 400, 418], ['v', 429, 439]]),
+                ...mkLine(730, [['Fall', 17, 40], ['of', 44, 58], ['Wickets', 62, 112], ['Score', 300, 340], ['Over', 390, 422]]),
+                ...mkLine(768, [['Faf', 17, 38], ['du', 42, 58], ['Plessis', 62, 104], ['34', 300, 315], ['-', 318, 324], ['1', 327, 335], ['4.2', 395, 416]])
+            ];
+
+            const visCricbuzz = {
+                notOutBars: [],
+                bands: [472, 507, 544, 581, 618, 654, 692].map((y, id) => ({
+                    id, y0: y, y1: y + 11,
+                    colRuns: [
+                        { x0: 17, x1: 110 }, { x0: 231, x1: 239 }, { x0: 277, x1: 284 },
+                        { x0: 316, x1: 328 }, { x0: 357, x1: 364 }, { x0: 401, x1: 418 }, { x0: 429, x1: 439 }
+                    ]
+                })),
+                multiColumnRows: []
+            };
+            const parsedCb = parseSpatialScorecard({ words: wordsCricbuzz, imageWidth: 449, imageHeight: 1000, visualLayout: visCricbuzz, scanMode: 'auto' });
+            const expectedBowlOrder = ['Azmatullah Omarzai', 'Wahidullah Zadran', 'Alzarri Joseph', 'Akeal Hosein', 'Tabraiz Shamsi', 'David Wiese'];
+            const actualBowlOrder = parsedCb.bowlers.map(b => b.name);
+            const allBowlStatsExact = parsedCb.bowlers.length === 6 &&
+                parsedCb.bowlers[0].o === 3 && parsedCb.bowlers[0].r === 21 && parsedCb.bowlers[0].w === 2 &&
+                parsedCb.bowlers[1].o === 4 && parsedCb.bowlers[1].r === 22 && parsedCb.bowlers[1].w === 0 &&
+                parsedCb.bowlers[2].o === 4 && parsedCb.bowlers[2].r === 31 && parsedCb.bowlers[2].w === 4 &&
+                parsedCb.bowlers[3].o === 4 && parsedCb.bowlers[3].r === 13 && parsedCb.bowlers[3].w === 3 &&
+                parsedCb.bowlers[4].o === 1 && parsedCb.bowlers[4].r === 13 && parsedCb.bowlers[4].w === 0 &&
+                parsedCb.bowlers[5].o === 2.2 && parsedCb.bowlers[5].r === 13 && parsedCb.bowlers[5].w === 1;
+            const zeroDigitsInNames = [...parsedCb.batters, ...parsedCb.bowlers].every(p => !/\d/.test(p.name));
+
+            assert(
+                'T10 Cricbuzz (dropped O & W headers): Visual 5-col grid extracts ALL 6 bowlers with exact O/M/R/W, exact bowling order, zero 212/314 merges, zero digits in names',
+                allBowlStatsExact && JSON.stringify(actualBowlOrder) === JSON.stringify(expectedBowlOrder) && zeroDigitsInNames,
+                `order=${actualBowlOrder.join(' -> ')}, Wiese=(${parsedCb.bowlers[5]?.o}-${parsedCb.bowlers[5]?.m}-${parsedCb.bowlers[5]?.r}-${parsedCb.bowlers[5]?.w})`
+            );
+            assert(
+                'T10b Cricbuzz top headerless rows: Noor Ahmad & Muhammad Zuhaib (not out) extracted in exact batting order, FOW ignored',
+                parsedCb.batters.length === 2 && parsedCb.batters[0]?.name === 'Noor Ahmad' && parsedCb.batters[1]?.name === 'Muhammad Zuhaib' && parsedCb.batters[1]?.status === 'not_out',
+                parsedCb.batters.map(b => `${b.name}(${b.r}/${b.b},${b.status})`).join(' | ')
+            );
+
+            // T11: Dark Mode Bowling (1000052638) with IMPACT badge & dot icon + FALL OF WICKETS stop
+            const wordsDark = [
+                ...mkLine(473, [['Bowler', 20, 72], ['O', 229, 238], ['M', 266, 277], ['R', 307, 314], ['W', 342, 355], ['Eco', 397, 421]]),
+                ...mkLine(524, [['Azmatullah', 19, 98], ['Omarzai', 102, 170], ['3.0', 216, 234], ['0', 263, 269], ['21', 301, 312], ['2', 344, 351], ['7.00', 392, 418], ['v', 428, 435]]),
+                ...mkLine(577, [['Wahidullah', 19, 95], ['Zadran', 99, 159], ['4.0', 216, 234], ['0', 263, 269], ['22', 299, 313], ['0', 343, 352], ['5.50', 390, 417], ['v', 428, 435]]),
+                ...mkLine(630, [['Alzarri', 19, 68], ['Joseph', 72, 125], ['IMPACT', 135, 191], ['4.0', 216, 234], ['0', 263, 269], ['31', 300, 312], ['4', 343, 352], ['7.75', 393, 417], ['v', 428, 435]]),
+                ...mkLine(682, [['Akeal', 19, 60], ['Hosein', 64, 118], ['4.0', 216, 234], ['0', 263, 269], ['13', 300, 312], ['3', 344, 352], ['3.25', 390, 417], ['v', 428, 435]]),
+                ...mkLine(735, [['Tabraiz', 19, 72], ['Shamsi', 76, 131], ['1.0', 217, 233], ['0', 263, 269], ['13', 300, 312], ['0', 343, 352], ['13.00', 384, 418], ['v', 428, 435]]),
+                ...mkLine(788, [['David', 20, 62], ['Wiese', 66, 113], ['•', 125, 134], ['2.2', 216, 234], ['0', 263, 269], ['13', 300, 312], ['1', 345, 349], ['5.57', 392, 417], ['v', 428, 435]]),
+                ...mkLine(870, [['FALL', 19, 52], ['OF', 56, 74], ['WICKETS', 78, 138]]),
+                ...mkLine(920, [['Batter', 19, 60], ['Score', 298, 342], ['Over', 388, 420]])
+            ];
+            const parsedDark = parseSpatialScorecard({ words: wordsDark, imageWidth: 449, imageHeight: 1000, visualLayout: { notOutBars: [], bands: [], multiColumnRows: [] }, scanMode: 'auto' });
+            assert(
+                'T11 Dark Mode Bowling: IMPACT badge stripped ("Alzarri Joseph"), exact 6-bowler order, exact 4.0/2.2 overs & ER verified',
+                parsedDark.bowlers.length === 6 &&
+                parsedDark.bowlers[2]?.name === 'Alzarri Joseph' &&
+                parsedDark.bowlers[2]?.o === 4 && parsedDark.bowlers[2]?.erMatches === true &&
+                parsedDark.bowlers[5]?.name === 'David Wiese' && parsedDark.bowlers[5]?.o === 2.2,
+                parsedDark.bowlers.map(b => `${b.name}(${b.o}-${b.m}-${b.r}-${b.w})`).join(' | ')
+            );
+
             const passed = tests.filter(t => t.pass).length;
             document.getElementById('unitSummary').innerHTML = `Result: <strong class="${passed === tests.length ? 'pass' : 'fail'}">${passed}/${tests.length} passed</strong>`;
             document.getElementById('unitResults').innerHTML = tests.map(t => `

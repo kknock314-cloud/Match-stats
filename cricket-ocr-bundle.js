@@ -29,8 +29,10 @@ export function scoreToTier(score) {
 export function normalizePlayerKey(name) {
     return String(name || '')
         .toLowerCase()
-        .replace(/\((c|wk|c&wk|sub|imp)\)/gi, '')
-        .replace(/[†*]/g, '')
+        .replace(/\((c|wk|c&wk|sub|imp|impact|ip)\)/gi, '')
+        .replace(/\b(?:impact|imp|sub)\b/gi, '')
+        .replace(/\d+(?:\.\d+)?/g, '')
+        .replace(/[†*←→•]/g, '')
         .replace(/[^a-z]/g, '')
         .trim();
 }
@@ -197,20 +199,23 @@ export function cleanPlayerName(rawName) {
         if (/\(c\)/i.test(raw)) roleTags.push('c');
         if (/\(wk\)|†/i.test(raw)) roleTags.push('wk');
     }
+    if (/\b(impact|imp|sub)\b/i.test(raw)) roleTags.push('impact');
+
+    const rawHadDigits = /\d/.test(raw);
 
     let cleaned = raw
-        .replace(/\((c|wk|c&wk|sub|imp|vc)\)/gi, ' ')
-        .replace(/[†*→←•▪▸►›<>«»_~^]+/g, ' ')
+        .replace(/\((c|wk|c&wk|sub|imp|impact|vc|ip)\)/gi, ' ')
+        .replace(/\b(?:IMPACT|IMP|SUB|OUT)\b/g, ' ')
+        .replace(/[†*→←↑↓↔⇄•●▪▸►›<>«»_~^▾]+/g, ' ')
         .replace(/^[\|!\\\/\[\]\{\}\(\)]+\s*/g, '')
-        // Strip single stray vertical-bar OCR artifact ("| Matiullah Khan" or "l Wahidullah") ONLY when lowercase 'l' or '|' stands alone
         .replace(/^[|l]\s+(?=[A-Z][a-z]{2,})/, '')
-        // Strip trailing single UI chevron/artifact tokens like "il", "li", ">"
-        .replace(/\s+(?:il|li|i|l|\|)$/i, '')
-        .replace(/[^A-Za-z0-9 .'-]/g, ' ')
-        // Remove stray standalone digits inside name (e.g. badge numbers)
-        .replace(/(?:^|\s)\d+(?=\s|$)/g, ' ')
+        .replace(/\d+(?:\.\d+)?/g, ' ')
+        .replace(/[^A-Za-z .'-]/g, ' ')
+        .replace(/\s+(?:il|li|i|l|v|V)$/i, '')
+        .replace(/(?:^|\s)\.+(?=\s|$)/g, ' ')
         .replace(/\s+/g, ' ')
         .replace(/^[-.'\s]+|[-'\s]+$/g, '')
+        .replace(/\.+$/g, (m, off, s) => (/(?:^|\s)[A-Za-z]\.$/.test(s) ? '.' : ''))
         .trim();
 
     const flags = [];
@@ -220,16 +225,15 @@ export function cleanPlayerName(rawName) {
         return { name: cleaned, raw, roleTags, isValid: false, flags: ['Too short to be a player name'] };
     }
 
-    if (/^(batter|batters|batsman|batsmen|bowler|bowlers|bowling|batting|extras|extra|total|did not bat|yet to bat|fall of wickets|fow|scorecard|summary|commentary|history|points table|live|info|squads|highlights|overs|powerplay|partnership|watch)$/i.test(cleaned)) {
+    if (/^(batter|batters|batsman|batsmen|bowler|bowlers|bowling|batting|extras|extra|total|did not bat|yet to bat|fall of wickets|fow|scorecard|summary|commentary|history|points table|live|info|squads|highlights|overs|over|score|powerplay|partnership|watch|move to top|dc impact|impact)$/i.test(cleaned)) {
         return { name: cleaned, raw, roleTags, isValid: false, flags: ['Header/UI label, not a player'] };
     }
 
-    // Flag potentially truncated single-word name if unusually short (never auto-replace!)
     if (!cleaned.includes(' ') && alphaOnly.length <= 4) {
         flags.push('Short/possibly truncated single-word name — please verify');
     }
-    if (/[0-9]/.test(cleaned)) {
-        flags.push('Contains unexpected digits — please verify');
+    if (rawHadDigits) {
+        flags.push('Removed adjacent numeric OCR text from name — please verify');
     }
 
     return {
@@ -770,7 +774,9 @@ export function analyzeImageMetrics(sourceCanvas) {
         return 255;
     };
     const p2 = findPercentile(0.02);
+    const p15 = findPercentile(0.15);
     const p98 = findPercentile(0.98);
+    const p995 = findPercentile(0.995);
     const contrastSpan = Math.max(1, p98 - p2);
 
     // Quick Laplacian variance sharpness estimate on center region
@@ -803,7 +809,9 @@ export function analyzeImageMetrics(sourceCanvas) {
         meanLuminance: Number(meanLuminance.toFixed(1)),
         isDarkTheme,
         p2,
+        p15,
         p98,
+        p995,
         contrastSpan,
         sharpnessScore: Number(sharpnessScore.toFixed(1)),
         isLowRes: w < 700,
@@ -1020,7 +1028,7 @@ export function detectVisualTableStructure(sourceCanvas, metrics) {
  */
 export function planOverlappingTiles(width, height, scale) {
     const scaledH = Math.round(height * scale);
-    const maxTileScaledH = 2600;
+    const maxTileScaledH = 3400;
     if (scaledH <= maxTileScaledH) {
         return [{ tileIndex: 0, y0: 0, y1: height, overlapTop: 0, overlapBottom: 0 }];
     }
@@ -1184,7 +1192,10 @@ export function renderPreprocessedTile(sourceCanvas, tile, metrics, visualLayout
         : [];
 
     const p2 = metrics.p2;
-    const span = Math.max(20, metrics.p98 - metrics.p2);
+    const darkBg = Number.isFinite(metrics.p15) ? metrics.p15 : 16;
+    const darkFg = Math.max(darkBg + 45, Number.isFinite(metrics.p995) ? metrics.p995 : 165);
+    const darkSpan = Math.max(45, darkFg - darkBg);
+    const lightSpan = Math.max(20, metrics.p98 - metrics.p2);
 
     for (let y = 0; y < ch; y++) {
         const inDarkBanner = bannerRangesScaled.some(b => y >= b.y0 && y <= b.y1);
@@ -1194,23 +1205,24 @@ export function renderPreprocessedTile(sourceCanvas, tile, metrics, visualLayout
             const r = d[i], g = d[i + 1], b = d[i + 2];
             let lum = 0.299 * r + 0.587 * g + 0.114 * b;
 
-            if (isDark || inDarkBanner) {
-                lum = 255 - lum;
-            }
-
-            if (variant === 'color_isolated_crisp') {
-                const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
-                const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
-                const sat = maxC - minC;
-                // Darken orange/brown/blue colored text on light background
-                if (!inDarkBanner) {
-                    lum = lum - 0.58 * sat;
+            if (isDark) {
+                const normFg = Math.max(0, Math.min(1, (lum - darkBg) / darkSpan));
+                lum = (1 - normFg) * 255;
+                if (variant === 'color_isolated_crisp') {
+                    lum = lum < 215 ? Math.max(0, (lum - 18) * 0.88) : 255;
                 }
-                // Mild contrast stretch
-                lum = ((lum - 25) / 215) * 255;
-            } else if (variant === 'clean_upscaled') {
-                if (!inDarkBanner) {
-                    lum = ((lum - p2) / span) * 255;
+            } else if (inDarkBanner) {
+                const normBanner = Math.max(0, Math.min(1, (lum - 35) / 175));
+                lum = (1 - normBanner) * 255;
+            } else {
+                if (variant === 'color_isolated_crisp') {
+                    const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+                    const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+                    const sat = maxC - minC;
+                    lum = lum - 0.55 * sat;
+                    lum = ((lum - 22) / 218) * 255;
+                } else if (variant === 'clean_upscaled') {
+                    lum = ((lum - p2) / lightSpan) * 255;
                 }
             }
             gray[p] = clampByte(Math.round(lum));
@@ -1219,10 +1231,11 @@ export function renderPreprocessedTile(sourceCanvas, tile, metrics, visualLayout
 
     let finalGray = gray;
     if (variant === 'color_isolated_crisp') {
-        finalGray = applyUnsharpMask(gray, cw, ch, metrics.isBlurry ? 0.85 : 0.52);
+        const sharpAmt = isDark ? (metrics.isBlurry ? 0.55 : 0.32) : (metrics.isBlurry ? 0.80 : 0.48);
+        finalGray = applyUnsharpMask(gray, cw, ch, sharpAmt);
     } else if (variant === 'adaptive_threshold') {
-        const sharp = applyUnsharpMask(gray, cw, ch, 0.45);
-        finalGray = applyAdaptiveThreshold(sharp, cw, ch, Math.max(9, Math.round(11 * actualScale / 2)), 0.10);
+        const sharp = applyUnsharpMask(gray, cw, ch, isDark ? 0.30 : 0.42);
+        finalGray = applyAdaptiveThreshold(sharp, cw, ch, Math.max(9, Math.round(11 * actualScale / 2)), isDark ? 0.08 : 0.10);
     }
 
     for (let p = 0; p < cw * ch; p++) {
@@ -1356,7 +1369,9 @@ export function deduplicateTileWords(words) {
             const k = kept[i];
             if (Math.abs(k.yMid - w.yMid) > Math.max(k.height, w.height) * 1.1) continue;
             const iou = bboxIoU(k.bbox, w.bbox);
-            if (iou >= 0.45) {
+            const closeCenter = Math.abs(k.xMid - w.xMid) <= Math.max(6, Math.min(k.width, w.width) * 0.65) &&
+                                Math.abs(k.yMid - w.yMid) <= Math.max(5, Math.min(k.height, w.height) * 0.65);
+            if (iou >= 0.35 || closeCenter) {
                 dupIdx = i;
                 break;
             }
@@ -1460,7 +1475,7 @@ function buildColumnBoundaries(cols, imageWidth) {
     const sorted = [...cols].sort((a, b) => a.xCenter - b.xCenter);
     const firstStatX = sorted[0].xCenter;
     const colGap = sorted.length >= 2 ? (sorted[1].xCenter - sorted[0].xCenter) : Math.max(36, imageWidth * 0.09);
-    const nameMaxX = Math.max(imageWidth * 0.28, firstStatX - Math.max(18, colGap * 0.48));
+    const nameMaxX = Math.max(imageWidth * 0.25, firstStatX - Math.min(28, Math.max(16, colGap * 0.46)));
 
     const bounds = sorted.map((c, idx) => {
         const xMin = idx === 0
@@ -1480,17 +1495,135 @@ function buildColumnBoundaries(cols, imageWidth) {
     return { nameMaxX, cols: bounds };
 }
 
+function clusterStatColumnCenters(xSamples, imageWidth, desiredCount = 5) {
+    if (!xSamples || xSamples.length === 0) return [];
+    const sorted = [...xSamples].sort((a, b) => a - b);
+    const tol = Math.max(14, imageWidth * 0.038);
+    const clusters = [];
+    for (const x of sorted) {
+        const last = clusters[clusters.length - 1];
+        if (!last || Math.abs(x - last.mean) > tol) {
+            clusters.push({ vals: [x], mean: x });
+        } else {
+            last.vals.push(x);
+            last.mean = last.vals.reduce((s, v) => s + v, 0) / last.vals.length;
+        }
+    }
+
+    if (clusters.length <= desiredCount) {
+        return clusters.sort((a, b) => a.mean - b.mean).map(c => c.mean);
+    }
+    return [...clusters]
+        .sort((a, b) => b.vals.length - a.vals.length)
+        .slice(0, desiredCount)
+        .sort((a, b) => a.mean - b.mean)
+        .map(c => c.mean);
+}
+
+/**
+ * Guarantee all 5 canonical columns (O, M, R, W, ER for Bowling; R, B, 4s, 6s, SR for Batting)
+ * are anchored accurately using Stage 2 visual pixel column alignment + data-row numeric positions,
+ * even when Tesseract drops 1-2 single-letter header labels (like O or W)!
+ */
+function completeTableColumnsWithVisualGrid(tableSpec, tableLines, visualLayout, imageWidth, yStart, yEnd) {
+    const canonicalKeys = tableSpec.type === 'bowl'
+        ? ['o', 'm', 'r', 'w', 'er']
+        : ['r', 'b', 'fours', 'sixes', 'sr'];
+
+    const visualXs = [];
+    const bands = (visualLayout?.bands || []).filter(b => b.y0 >= yStart - 6 && b.y1 <= yEnd + 6);
+    for (const b of bands) {
+        const runs = (b.colRuns || []).filter(r => {
+            const rw = r.x1 - r.x0;
+            if (r.x0 <= imageWidth * 0.43) return false;
+            if (r.x0 > imageWidth * 0.935 && rw < 18) return false;
+            return true;
+        });
+        if (runs.length >= 4) {
+            for (const r of runs) {
+                let x1 = r.x1;
+                if (x1 > imageWidth * 0.955 && (x1 - r.x0) > 22) {
+                    x1 = imageWidth * 0.935;
+                }
+                visualXs.push((r.x0 + x1) / 2);
+            }
+        }
+    }
+
+    const ocrNumXs = [];
+    for (const ln of tableLines) {
+        if (ln.bbox.y0 <= yStart + 2 || ln.bbox.y0 > yEnd) continue;
+        const rNums = ln.words.filter(w =>
+            w.xMid > imageWidth * 0.43 &&
+            w.xMid < imageWidth * 0.96 &&
+            parseOcrNumber(w.text, { allowDecimal: true }).valid
+        );
+        if (rNums.length >= 4) {
+            for (const w of rNums) ocrNumXs.push(w.xMid);
+        }
+    }
+
+    let anchoredCenters = clusterStatColumnCenters(visualXs, imageWidth, 5);
+    if (anchoredCenters.length < 5) {
+        anchoredCenters = clusterStatColumnCenters([...visualXs, ...ocrNumXs], imageWidth, 5);
+    }
+
+    if (anchoredCenters.length === 5) {
+        const extraCols = (tableSpec.cols || []).filter(c => !canonicalKeys.includes(c.key));
+        const finalCols = canonicalKeys.map((key, idx) => ({
+            key,
+            xCenter: anchoredCenters[idx]
+        })).concat(extraCols.map(c => ({ key: c.key, xCenter: c.xCenter })));
+
+        return {
+            ...tableSpec,
+            ...buildColumnBoundaries(finalCols, imageWidth),
+            visualGridLocked: true
+        };
+    }
+
+    const existingKeys = new Set((tableSpec.cols || []).map(c => c.key));
+    const missingCore = canonicalKeys.filter(k => !existingKeys.has(k));
+    if (missingCore.length === 0) return tableSpec;
+
+    const existingMap = new Map((tableSpec.cols || []).map(c => [c.key, c.xCenter]));
+    const knownIndices = canonicalKeys
+        .map((k, idx) => (existingMap.has(k) ? { idx, x: existingMap.get(k) } : null))
+        .filter(Boolean);
+
+    if (knownIndices.length >= 2) {
+        const first = knownIndices[0];
+        const last = knownIndices[knownIndices.length - 1];
+        const avgStep = (last.x - first.x) / Math.max(1, last.idx - first.idx);
+        const rebuiltCols = canonicalKeys.map((k, idx) => {
+            if (existingMap.has(k)) return { key: k, xCenter: existingMap.get(k) };
+            const estX = first.x + (idx - first.idx) * avgStep;
+            return { key: k, xCenter: Math.max(imageWidth * 0.44, Math.min(imageWidth * 0.94, estX)) };
+        });
+        return {
+            ...tableSpec,
+            ...buildColumnBoundaries(rebuiltCols, imageWidth),
+            visualGridLocked: false,
+            interpolatedCols: true
+        };
+    }
+
+    return tableSpec;
+}
+
 /**
  * Detect whether a visual line is a Batting or Bowling table header and lock its column X-anchors.
  */
 export function detectTableHeader(line, imageWidth) {
     const words = line.words || [];
-    if (words.length < 3) return null;
+    if (words.length < 2) return null;
 
     const fullLow = line.text.toLowerCase();
+    // Guard against Fall-of-Wickets sub-header ("Batter   Score   Over")
+    if (/\bscore\b/i.test(fullLow) && /\bover\b/i.test(fullLow)) return null;
+
     const rightWords = words.filter(w => w.xMid > imageWidth * 0.30);
 
-    // Check Bowling Header first (more distinctive keys: O, M, W, ER/Econ)
     const hasBowlerWord = /\b(bowler|bowlers|bowling)\b/i.test(fullLow);
     const bowlCols = [];
     const seenBowl = new Set();
@@ -1502,16 +1635,15 @@ export function detectTableHeader(line, imageWidth) {
         }
     }
     const bowlCoreCount = ['o', 'm', 'r', 'w', 'er'].filter(k => seenBowl.has(k)).length;
-    if ((hasBowlerWord && bowlCoreCount >= 3) || (bowlCoreCount >= 4 && seenBowl.has('w') && (seenBowl.has('o') || seenBowl.has('er')))) {
+    if ((hasBowlerWord && bowlCoreCount >= 2) || (bowlCoreCount >= 4 && seenBowl.has('w') && (seenBowl.has('o') || seenBowl.has('er')))) {
         return {
             type: 'bowl',
             heading: line.text,
             bbox: line.bbox,
-            ...buildColumnBoundaries(bowlCols, imageWidth)
+            ...(bowlCols.length > 0 ? buildColumnBoundaries(bowlCols, imageWidth) : { nameMaxX: imageWidth * 0.45, cols: [] })
         };
     }
 
-    // Check Batting Header (Batter/Batsman + R, B, 4s, 6s, SR)
     const hasBatterWord = /\b(batter|batters|batsman|batsmen|batting)\b/i.test(fullLow);
     const batCols = [];
     const seenBat = new Set();
@@ -1523,12 +1655,12 @@ export function detectTableHeader(line, imageWidth) {
         }
     }
     const batCoreCount = ['r', 'b', 'fours', 'sixes', 'sr'].filter(k => seenBat.has(k)).length;
-    if ((hasBatterWord && batCoreCount >= 3) || (batCoreCount >= 4 && seenBat.has('r') && seenBat.has('b'))) {
+    if ((hasBatterWord && batCoreCount >= 2) || (batCoreCount >= 4 && seenBat.has('r') && seenBat.has('b'))) {
         return {
             type: 'bat',
             heading: line.text,
             bbox: line.bbox,
-            ...buildColumnBoundaries(batCols, imageWidth)
+            ...(batCols.length > 0 ? buildColumnBoundaries(batCols, imageWidth) : { nameMaxX: imageWidth * 0.45, cols: [] })
         };
     }
 
@@ -1536,16 +1668,22 @@ export function detectTableHeader(line, imageWidth) {
 }
 
 /**
- * Fallback column detector for scrolled screenshots that have no visible table header row.
- * Clusters right-side numeric word X-centers into 4-6 columns and infers Bat vs Bowl mathematically.
+ * Fallback column detector for scrolled screenshots (and top rows above an explicit header).
  */
-function inferHeaderlessTableLayout(lines, imageWidth, scanMode = 'auto') {
+function inferHeaderlessTableLayout(lines, imageWidth, scanMode = 'auto', visualLayout = null) {
     const rightNums = [];
     const candidateLines = [];
 
     for (const ln of lines) {
-        const rWords = ln.words.filter(w => w.xMid > imageWidth * 0.34 && parseOcrNumber(w.text, { allowDecimal: true }).valid);
-        const lWords = ln.words.filter(w => w.xMid <= imageWidth * 0.42 && /[A-Za-z]{2,}/.test(w.text));
+        const stopT = getSectionStopType(ln.text);
+        if (stopT === 'extras' || stopT === 'total' || stopT === 'yet_to_bat' || stopT === 'fow') break;
+        const rWords = ln.words.filter(w =>
+            w.xMid > imageWidth * 0.36 &&
+            w.xMid < imageWidth * 0.96 &&
+            !/^[vV<>«»▾←→•●]$/.test(w.text) &&
+            parseOcrNumber(w.text, { allowDecimal: true }).valid
+        );
+        const lWords = ln.words.filter(w => w.xMid <= imageWidth * 0.44 && /^[A-Za-z]{2,}/.test(w.text));
         if (rWords.length >= 4 && lWords.length >= 1) {
             candidateLines.push({ line: ln, rWords });
             for (const rw of rWords) rightNums.push(rw.xMid);
@@ -1554,27 +1692,9 @@ function inferHeaderlessTableLayout(lines, imageWidth, scanMode = 'auto') {
 
     if (candidateLines.length === 0) return null;
 
-    // 1D agglomerative clustering on X-centers
-    rightNums.sort((a, b) => a - b);
-    const clusterTol = Math.max(18, imageWidth * 0.048);
-    const clusters = [];
-    for (const x of rightNums) {
-        const last = clusters[clusters.length - 1];
-        if (!last || Math.abs(x - last.mean) > clusterTol) {
-            clusters.push({ vals: [x], mean: x });
-        } else {
-            last.vals.push(x);
-            last.mean = last.vals.reduce((s, v) => s + v, 0) / last.vals.length;
-        }
-    }
+    const strongCenters = clusterStatColumnCenters(rightNums, imageWidth, 5);
+    if (strongCenters.length < 4) return null;
 
-    const strongClusters = clusters
-        .filter(c => c.vals.length >= Math.max(1, Math.floor(candidateLines.length * 0.35)))
-        .sort((a, b) => a.mean - b.mean);
-
-    if (strongClusters.length < 4) return null;
-
-    // Classify Batting vs Bowling using actual cricket math across candidate rows (never blindly assume Bat!)
     let batVotes = 0;
     let bowlVotes = 0;
     for (const { rWords } of candidateLines) {
@@ -1582,49 +1702,49 @@ function inferHeaderlessTableLayout(lines, imageWidth, scanMode = 'auto') {
         if (vals.length >= 5) {
             const v0 = vals[0], v1 = vals[1], v2 = vals[2], v3 = vals[3], v4 = vals[4];
             if (v0.valid && v1.valid && v2.valid && v4.valid) {
-                // Check Bowling ER = R / overs(O)
                 const ov = parseCricketOvers(v0.raw);
                 if (ov.notationValid && ov.actualOvers > 0 && v0.value <= 20 && v1.value <= 5 && v3.value <= 10) {
                     const expER = v2.value / ov.actualOvers;
-                    if (Math.abs(expER - v4.value) <= 0.35) bowlVotes += 2;
-                    if (v0.isDecimal) bowlVotes += 1;
+                    if (Math.abs(expER - v4.value) <= 0.35) bowlVotes += 3;
+                    if (v0.isDecimal) bowlVotes += 2;
                 }
-                // Check Batting SR = (R / B) * 100
                 if (!v0.isDecimal && !v1.isDecimal && v1.value > 0) {
                     const expSR = (v0.value / v1.value) * 100;
-                    if (Math.abs(expSR - v4.value) <= 2.5) batVotes += 2;
+                    if (Math.abs(expSR - v4.value) <= 2.5) batVotes += 3;
                 }
+                if (v4.value >= 25) batVotes += 2;
                 if (!v0.isDecimal && v0.value > 25) batVotes += 1;
             }
         }
     }
 
     let tableType = 'bat';
-    if (scanMode === 'bowl') tableType = 'bowl';
-    else if (scanMode === 'bat') tableType = 'bat';
+    if (scanMode === 'bowl' && bowlVotes >= batVotes) tableType = 'bowl';
+    else if (scanMode === 'bat' && batVotes >= bowlVotes) tableType = 'bat';
     else tableType = bowlVotes > batVotes ? 'bowl' : 'bat';
 
     const keys = tableType === 'bowl'
         ? ['o', 'm', 'r', 'w', 'er', 'wd', 'nb']
         : ['r', 'b', 'fours', 'sixes', 'sr'];
 
-    const cols = strongClusters.slice(0, keys.length).map((c, idx) => ({
+    const cols = strongCenters.slice(0, keys.length).map((xCenter, idx) => ({
         key: keys[idx],
-        xCenter: c.mean
+        xCenter
     }));
 
-    return {
+    const baseSpec = {
         type: tableType,
         heading: `Inferred ${tableType === 'bowl' ? 'Bowling' : 'Batting'} Table (Headerless)`,
         bbox: candidateLines[0].line.bbox,
         inferred: true,
         ...buildColumnBoundaries(cols, imageWidth)
     };
+
+    const yStart = candidateLines[0].line.bbox.y0;
+    const yEnd = candidateLines[candidateLines.length - 1].line.bbox.y1;
+    return completeTableColumnsWithVisualGrid(baseSpec, lines, visualLayout, imageWidth, yStart, yEnd);
 }
 
-/**
- * Extract Innings Total (e.g., "Gulf Giants 163/9 (19.5)" or "Total 164-10 (20.0)")
- */
 function parseInningsTotalLine(text) {
     const raw = String(text || '').trim();
     const m = raw.match(/(\d{1,3})\s*[\/-]\s*(\d{1,2})\s*\(\s*(\d{1,2}(?:\.[0-5])?)\s*(?:ov|overs?)?\s*\)/i);
@@ -1643,9 +1763,6 @@ function parseInningsTotalLine(text) {
     };
 }
 
-/**
- * Extract Extras line (e.g., "Extras: 2 (0 b, 2 lb, 0 wd, 0 nb, 0 p)" or "Extras 12 (b 2, lb 4, w 5, nb 1)")
- */
 function parseExtrasLine(text) {
     const raw = String(text || '').trim();
     if (!/^extras?\b/i.test(raw)) return null;
@@ -1654,9 +1771,6 @@ function parseExtrasLine(text) {
     return { total, raw };
 }
 
-/**
- * Check if line is a section terminator or non-player footer/UI line.
- */
 function getSectionStopType(text) {
     const l = String(text || '').trim().toLowerCase();
     if (!l) return 'empty';
@@ -1664,43 +1778,108 @@ function getSectionStopType(text) {
     if (/^(total|innings\s*total)\b/i.test(l)) return 'total';
     if (/^(yet\s*to\s*bat|did\s*not\s*bat|dnb)\b/i.test(l)) return 'yet_to_bat';
     if (/^(fall\s*of\s*wickets?|fow)\b/i.test(l)) return 'fow';
-    if (/^(powerplay|partnership|match\s*info|highlights|commentary|points\s*table|squads)\b/i.test(l)) return 'ui_noise';
+    if (/^(powerplay|partnership|match\s*info|highlights|commentary|points\s*table|squads|graphs)\b/i.test(l)) return 'ui_noise';
     return null;
 }
 
 /**
- * Map a single visual line's spatial words strictly to locked table column slots.
+ * Map a single visual line's spatial words strictly to locked 5-column table slots.
+ * Guarantees: zero digits in player names, zero blind concatenation of separate columns.
  */
 export function mapLineToTableColumns(line, tableSpec) {
-    const nameWords = [];
-    const slotWords = {};
-    for (const col of tableSpec.cols) slotWords[col.key] = [];
+    const cols = tableSpec.cols || [];
+    const firstColCenter = cols.length > 0 ? cols[0].xCenter : tableSpec.nameMaxX;
+    const colSpanRef = cols.length >= 2 ? (cols[1].xCenter - cols[0].xCenter) : 40;
+    const strictNameMaxX = Math.min(tableSpec.nameMaxX, firstColCenter - Math.max(12, colSpanRef * 0.35));
 
-    // Filter out trailing UI chevron / dropdown arrow noise words (e.g. 'v', 'V', 'vv', '>')
-    const filteredWords = (line.words || []).filter((w, idx, arr) => {
+    const filteredWords = (line.words || []).filter((w) => {
         const t = String(w.text || '').trim();
-        if (/^[vV<>«»▾]$/.test(t) && w.xMid > tableSpec.nameMaxX) return false;
+        if (!t) return false;
+        if (/^[vV<>«»▾←→↑↓↔⇄•●♦|]+$/.test(t)) return false;
+        if (/^(IMPACT|IMP|SUB)$/i.test(t) && w.xMid < firstColCenter) return false;
         return true;
     });
 
+    const nameWords = [];
+    const statWords = [];
+
     for (const w of filteredWords) {
-        const isPureAlpha = /^[A-Za-z][A-Za-z.'-]*$/.test(w.text) && !/^[OoIl]$/.test(w.text);
-        if (w.xMid < tableSpec.nameMaxX || (isPureAlpha && w.bbox.x0 < tableSpec.nameMaxX + 14)) {
+        const t = String(w.text || '').trim();
+        const isNumLike = /^\d+(?:\.\d+)?$/.test(t) || (w.xMid >= strictNameMaxX && parseOcrNumber(t, { allowDecimal: true }).valid);
+
+        if (!isNumLike && (w.xMid < strictNameMaxX || (/^[A-Za-z][A-Za-z.'-]*$/.test(t) && w.bbox.x0 < firstColCenter - 8))) {
             nameWords.push(w);
             continue;
         }
+        if (isNumLike && w.xMid >= strictNameMaxX - 18) {
+            statWords.push(w);
+        }
+    }
 
-        let matchedCol = null;
-        for (const col of tableSpec.cols) {
-            if (w.xMid >= col.xMin && w.xMid < col.xMax) {
-                matchedCol = col;
-                break;
+    const mergedStatTokens = [];
+    const sortedStats = [...statWords].sort((a, b) => a.bbox.x0 - b.bbox.x0);
+    for (const w of sortedStats) {
+        const prev = mergedStatTokens[mergedStatTokens.length - 1];
+        const gap = prev ? (w.bbox.x0 - prev.bbox.x1) : 999;
+        const touchingFrag = prev &&
+            gap <= Math.max(3.5, Math.min(prev.height, w.height) * 0.35) &&
+            (prev.text.includes('.') || w.text.includes('.') || w.text === '.' || prev.text === '.');
+
+        if (touchingFrag) {
+            prev.text = `${prev.text}${w.text}`;
+            prev.bbox.x1 = Math.max(prev.bbox.x1, w.bbox.x1);
+            prev.xMid = (prev.bbox.x0 + prev.bbox.x1) / 2;
+            prev.confidence = Math.min(prev.confidence, w.confidence);
+        } else {
+            mergedStatTokens.push({
+                text: w.text,
+                confidence: w.confidence,
+                bbox: { ...w.bbox },
+                xMid: w.xMid,
+                height: w.height
+            });
+        }
+    }
+
+    const slotAssigned = {};
+    for (const col of cols) slotAssigned[col.key] = null;
+
+    if (cols.length >= 5 && mergedStatTokens.length === cols.length) {
+        const maxDev = mergedStatTokens.reduce((mx, tok, idx) => Math.max(mx, Math.abs(tok.xMid - cols[idx].xCenter)), 0);
+        if (maxDev <= Math.max(32, colSpanRef * 0.85)) {
+            for (let idx = 0; idx < cols.length; idx++) {
+                slotAssigned[cols[idx].key] = mergedStatTokens[idx];
             }
         }
-        if (matchedCol) {
-            slotWords[matchedCol.key].push(w);
-        } else if (w.xMid < tableSpec.cols[0].xMin) {
-            nameWords.push(w);
+    }
+
+    const assignedAny = Object.values(slotAssigned).some(Boolean);
+    if (!assignedAny) {
+        for (const tok of mergedStatTokens) {
+            let bestCol = null;
+            let bestDist = Infinity;
+            for (const col of cols) {
+                if (tok.xMid >= col.xMin && tok.xMid < col.xMax) {
+                    const dist = Math.abs(tok.xMid - col.xCenter);
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        bestCol = col;
+                    }
+                }
+            }
+            if (!bestCol && cols.length > 0) {
+                const d0 = Math.abs(tok.xMid - cols[0].xCenter);
+                if (d0 <= Math.max(24, colSpanRef * 0.65)) {
+                    bestCol = cols[0];
+                    bestDist = d0;
+                }
+            }
+            if (bestCol) {
+                const prevTok = slotAssigned[bestCol.key];
+                if (!prevTok || Math.abs(tok.xMid - bestCol.xCenter) < Math.abs(prevTok.xMid - bestCol.xCenter)) {
+                    slotAssigned[bestCol.key] = tok;
+                }
+            }
         }
     }
 
@@ -1713,60 +1892,49 @@ export function mapLineToTableColumns(line, tableSpec) {
     const fieldConfidence = { name: Math.round(nameConf) };
     let filledNumericSlots = 0;
 
-    for (const col of tableSpec.cols) {
-        const ws = slotWords[col.key];
-        if (!ws || ws.length === 0) {
+    for (const col of cols) {
+        const tok = slotAssigned[col.key];
+        if (!tok) {
             values[col.key] = null;
             fieldConfidence[col.key] = 0;
             continue;
         }
-        const joined = ws.map(w => w.text).join('');
         const allowDecimal = (col.key === 'sr' || col.key === 'er' || col.key === 'o');
-        const parsed = parseOcrNumber(joined, { allowDecimal });
-        const avgC = ws.reduce((s, w) => s + w.confidence, 0) / ws.length;
+        const parsed = parseOcrNumber(tok.text, { allowDecimal });
         if (parsed.valid) {
             values[col.key] = parsed.value;
-            values[`raw_${col.key}`] = joined;
-            fieldConfidence[col.key] = Math.round(parsed.corrected ? Math.max(40, avgC - 12) : avgC);
+            values[`raw_${col.key}`] = tok.text;
+            fieldConfidence[col.key] = Math.round(parsed.corrected ? Math.max(40, tok.confidence - 12) : tok.confidence);
             filledNumericSlots++;
         } else {
             values[col.key] = null;
-            values[`raw_${col.key}`] = joined;
-            fieldConfidence[col.key] = Math.round(Math.min(35, avgC));
+            values[`raw_${col.key}`] = tok.text;
+            fieldConfidence[col.key] = Math.round(Math.min(35, tok.confidence));
         }
     }
 
-    // Fallback positional recovery for bowling rows when OCR drops/merges O/M/R/W column headers
-    if (tableSpec.type === 'bowl' && filledNumericSlots < 4) {
-        const numTokens = [];
-        for (const w of filteredWords) {
-            if (w.xMid < tableSpec.nameMaxX * 0.85) continue;
-            const t = String(w.text || '').trim();
-            if (/^\d+(?:\.\d+)?$/.test(t)) {
-                numTokens.push({ text: t, conf: w.confidence || 70 });
+    if (filledNumericSlots < 4 && mergedStatTokens.length >= 4 && cols.length >= 4) {
+        const coreCols = cols.slice(0, Math.min(5, mergedStatTokens.length));
+        let okCount = 0;
+        const tempVals = {};
+        const tempRaw = {};
+        const tempConf = {};
+        for (let idx = 0; idx < coreCols.length; idx++) {
+            const cKey = coreCols[idx].key;
+            const tok = mergedStatTokens[idx];
+            const allowDec = (cKey === 'sr' || cKey === 'er' || cKey === 'o');
+            const parsed = parseOcrNumber(tok.text, { allowDecimal: allowDec });
+            if (parsed.valid) {
+                tempVals[cKey] = parsed.value;
+                tempRaw[`raw_${cKey}`] = tok.text;
+                tempConf[cKey] = Math.round(tok.confidence);
+                okCount++;
             }
         }
-        if (numTokens.length >= 4) {
-            const ovTok = parseCricketOvers(numTokens[0].text);
-            const mTok = parseOcrNumber(numTokens[1].text, { allowDecimal: false });
-            const rTok = parseOcrNumber(numTokens[2].text, { allowDecimal: false });
-            const wTok = parseOcrNumber(numTokens[3].text, { allowDecimal: false });
-            if (ovTok.valid && mTok.valid && rTok.valid && wTok.valid && wTok.value <= 10) {
-                values.o = ovTok.display;
-                values.raw_o = numTokens[0].text;
-                values.m = mTok.value;
-                values.r = rTok.value;
-                values.w = wTok.value;
-                if (numTokens[4]) {
-                    const erTok = parseOcrNumber(numTokens[4].text, { allowDecimal: true });
-                    if (erTok.valid) values.er = erTok.value;
-                }
-                fieldConfidence.o = Math.round(numTokens[0].conf);
-                fieldConfidence.m = Math.round(numTokens[1].conf);
-                fieldConfidence.r = Math.round(numTokens[2].conf);
-                fieldConfidence.w = Math.round(numTokens[3].conf);
-                filledNumericSlots = 4;
-            }
+        if (okCount >= 4) {
+            Object.assign(values, tempVals, tempRaw);
+            Object.assign(fieldConfidence, tempConf);
+            filledNumericSlots = okCount;
         }
     }
 
@@ -1782,10 +1950,6 @@ export function mapLineToTableColumns(line, tableSpec) {
     };
 }
 
-/**
- * Main Stage 4–7 Parser: Segment full-image spatial lines into structured Batting & Bowling tables,
- * attach dismissals safely without cross-row bleeding, and identify any visual rows that went unmatched.
- */
 export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLayout, scanMode = 'auto' }) {
     const dedupWords = deduplicateTileWords(words);
     const lines = groupWordsIntoLines(dedupWords);
@@ -1802,11 +1966,44 @@ export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLa
     let lastBatter = null;
     let lastSublineY1 = null;
 
-    // Pre-scan for headerless fallback if no explicit headers exist at all
-    const explicitHeaders = lines.map(ln => ({ ln, hdr: detectTableHeader(ln, imageWidth) })).filter(x => x.hdr);
+    const explicitHeaders = [];
+    for (let i = 0; i < lines.length; i++) {
+        const hdr = detectTableHeader(lines[i], imageWidth);
+        if (hdr) explicitHeaders.push({ lineIdx: i, ln: lines[i], hdr });
+    }
+
+    const refinedHeaderByLineIdx = new Map();
+    for (let h = 0; h < explicitHeaders.length; h++) {
+        const cur = explicitHeaders[h];
+        const nextHdrY = (h + 1 < explicitHeaders.length) ? explicitHeaders[h + 1].ln.bbox.y0 : imageHeight;
+        let sectionEndY = nextHdrY;
+        for (let k = cur.lineIdx + 1; k < lines.length; k++) {
+            if (lines[k].bbox.y0 >= nextHdrY) break;
+            const st = getSectionStopType(lines[k].text);
+            if (st === 'extras' || st === 'total' || st === 'yet_to_bat' || st === 'fow') {
+                sectionEndY = lines[k].bbox.y0;
+                break;
+            }
+        }
+        const lockedHdr = completeTableColumnsWithVisualGrid(
+            cur.hdr,
+            lines,
+            visualLayout,
+            imageWidth,
+            cur.ln.bbox.y0,
+            sectionEndY
+        );
+        cur.hdr = lockedHdr;
+        refinedHeaderByLineIdx.set(cur.lineIdx, lockedHdr);
+    }
+
+    const preHeaderLines = explicitHeaders.length > 0
+        ? lines.slice(0, explicitHeaders[0].lineIdx)
+        : lines;
+
     let headerlessSpec = null;
-    if (explicitHeaders.length === 0) {
-        headerlessSpec = inferHeaderlessTableLayout(lines, imageWidth, scanMode);
+    if (preHeaderLines.length > 0) {
+        headerlessSpec = inferHeaderlessTableLayout(preHeaderLines, imageWidth, scanMode, visualLayout);
         if (headerlessSpec) {
             activeTable = headerlessSpec;
             tables.push({
@@ -1845,14 +2042,12 @@ export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLa
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
 
-        // 1. Capture Innings Total banner anywhere above/around tables (e.g., "Gulf Giants 163/9 (19.5)")
         if (!inningsTotal) {
             const tot = parseInningsTotalLine(line.text);
             if (tot) inningsTotal = tot;
         }
 
-        // 2. Check for explicit Batting / Bowling table header
-        const hdr = detectTableHeader(line, imageWidth);
+        const hdr = refinedHeaderByLineIdx.get(i) || null;
         if (hdr) {
             activeTable = hdr;
             activeSectionStopped = false;
@@ -1870,7 +2065,6 @@ export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLa
             continue;
         }
 
-        // 3. Check section terminators (Extras, Yet to bat, Did not bat, FOW, Total)
         const stopType = getSectionStopType(line.text);
         if (stopType === 'extras') {
             extras = parseExtrasLine(line.text);
@@ -1896,11 +2090,8 @@ export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLa
 
         if (!activeTable || activeSectionStopped) continue;
 
-        // 4. Map line strictly to locked table columns
         const mapped = mapLineToTableColumns(line, activeTable);
 
-        // 5. Check if this line is a dismissal sub-line (or continuation of a wrapped dismissal)
-        // Strict rule: left-aligned (no stat columns filled) and sits cleanly below lastBatter with NO visual row in between!
         if (activeTable.type === 'bat' && mapped.filledNumericSlots === 0 && lastBatter) {
             const anchorY1 = lastSublineY1 ?? lastBatter.bbox.y1;
             const gapY = line.bbox.y0 - anchorY1;
@@ -1913,7 +2104,6 @@ export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLa
                     : line.text;
                 const dInfo = parseDismissal(candidateRaw);
 
-                // Attach if it parses as a dismissal OR continues an incomplete previous dismissal line (wrapped surname/closing paren)
                 const isContinuation = Boolean(
                     lastBatter._rawDismissalLines &&
                     lastBatter._rawDismissalLines.length > 0 &&
@@ -1940,7 +2130,6 @@ export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLa
                     continue;
                 }
             }
-            // If we encountered a non-dismissal left-column line far below, clear lastBatter to prevent accidental bleeding
             if (gapY > maxGap) {
                 lastBatter = null;
                 lastSublineY1 = null;
@@ -1948,10 +2137,8 @@ export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLa
             continue;
         }
 
-        // 6. Player Data Row Extraction (requires >= 3 populated stat columns and a valid name)
         const nameCheck = cleanPlayerName(mapped.rawName);
         if (!nameCheck.isValid || mapped.filledNumericSlots < 3) {
-            // If a numeric row failed to parse cleanly, CLEAR lastBatter so its dismissal line CANNOT bleed into previous player!
             if (mapped.filledNumericSlots >= 2) {
                 lastBatter = null;
                 lastSublineY1 = null;
@@ -1968,6 +2155,7 @@ export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLa
             const rawRec = {
                 type: 'bat',
                 tableId: currentTableMeta?.id || 'table_bat',
+                rowOrder: batters.length,
                 name: nameCheck.name,
                 rawName: mapped.rawName,
                 r: mapped.values.r,
@@ -1996,11 +2184,11 @@ export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLa
         } else if (activeTable.type === 'bowl') {
             if (scanMode === 'bat') continue;
 
-            const cleanBowlName = nameCheck.name.replace(/\s+\d+(?:\.\d+)?$/, '').trim() || nameCheck.name;
             const rawRec = {
                 type: 'bowl',
                 tableId: currentTableMeta?.id || 'table_bowl',
-                name: cleanBowlName,
+                rowOrder: bowlers.length,
+                name: nameCheck.name,
                 rawName: mapped.rawName,
                 o: mapped.values.o,
                 rawOvers: mapped.values.raw_o ?? mapped.values.o,
@@ -2025,13 +2213,10 @@ export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLa
         }
     }
 
-    // Post-process dismissals -> link bowlers to dismissed batters, and finalize validation
     const validatedBatters = batters.map((b) => {
-        // Clean internal temp array
         const rawDism = (b._rawDismissalLines || []).join(' ');
         delete b._rawDismissalLines;
 
-        // If batter had no dismissal text AND overlapped a Not-Out indicator bar, keep not_out
         if (!rawDism && b.hasNotOutBar) {
             b.dismissalMode = 'not_out';
             b.status = 'not_out';
@@ -2056,7 +2241,6 @@ export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLa
         return validateBowlerRecord(bw);
     });
 
-    // Identify visual multi-column rows that were NOT matched to any header or extracted player!
     const allExtractedBoxes = [
         ...tables.map(t => t.bbox),
         ...validatedBatters.map(b => b.bbox),
@@ -2064,18 +2248,18 @@ export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLa
     ].filter(Boolean);
 
     const unmatchedVisualRows = [];
+    const firstActiveY = tables.length > 0 ? Math.min(...tables.map(t => t.bbox.y0)) : 0;
     for (const vr of visualMultiRows) {
-        // Ignore bands above the first table header (app bar / scoreboard header)
-        if (tables.length > 0 && vr.y1 < tables[0].bbox.y0 - 4) continue;
-        // Ignore if this visual band overlaps any extracted header or player row
+        if (firstActiveY > 0 && vr.y1 < firstActiveY - 4) continue;
         const matched = allExtractedBoxes.some(box => !(vr.y1 < box.y0 - 4 || vr.y0 > box.y1 + 4));
         if (!matched) {
-            // Find which table owns this Y coordinate
             let ownerTable = null;
             for (const tbl of tables) {
                 if (tbl.bbox.y0 <= vr.y0) ownerTable = tbl;
             }
-            // Only flag if inside an active table region (above Extras/Yet to bat if batter table)
+            const lineAtVr = lines.find(ln => !(vr.y1 < ln.bbox.y0 - 3 || vr.y0 > ln.bbox.y1 + 3));
+            if (lineAtVr && getSectionStopType(lineAtVr.text)) continue;
+
             unmatchedVisualRows.push({
                 bandId: vr.id,
                 y0: vr.y0,
@@ -2088,6 +2272,10 @@ export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLa
         }
     }
 
+    const activeTableSpecs = [];
+    if (headerlessSpec) activeTableSpecs.push(headerlessSpec);
+    for (const eh of explicitHeaders) activeTableSpecs.push(eh.hdr);
+
     return {
         tables,
         batters: validatedBatters,
@@ -2096,7 +2284,7 @@ export function parseSpatialScorecard({ words, imageWidth, imageHeight, visualLa
         extras,
         unmatchedVisualRows,
         rawLines: lines.map(l => ({ text: l.text, bbox: l.bbox, confidence: l.avgConfidence })),
-        activeTableSpecs: explicitHeaders.map(x => x.hdr).concat(headerlessSpec ? [headerlessSpec] : [])
+        activeTableSpecs
     };
 }
 

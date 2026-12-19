@@ -3831,7 +3831,7 @@
         let cricketOcrApi = null;
         let cricketOcrLoadErr = '';
         try {
-            cricketOcrApi = await import("./cricket-ocr-bundle.js");
+            cricketOcrApi = await import("./cricket-ocr-bundle.js?v=102");
         } catch (ocrModErr) {
             cricketOcrLoadErr = ocrModErr?.message || String(ocrModErr);
             console.error("Advanced Cricket OCR module load error:", ocrModErr);
@@ -4728,8 +4728,10 @@
         function normalizePlayerKeyForHost(name) {
             return String(name || '')
                 .toLowerCase()
-                .replace(/\((c|wk|c&wk|sub|imp)\)/gi, '')
-                .replace(/[†*]/g, '')
+                .replace(/\((c|wk|c&wk|sub|imp|impact|ip)\)/gi, '')
+                .replace(/\b(?:impact|imp|sub)\b/gi, '')
+                .replace(/\d+(?:\.\d+)?/g, '')
+                .replace(/[†*←→•]/g, '')
                 .replace(/[^a-z]/g, '')
                 .trim();
         }
@@ -5232,6 +5234,57 @@
             const bw1 = collectNonEmptyBowlers('inn1BowlersRows');
             const b2 = collectNonEmptyBatters('inn2BattersRows');
             const bw2 = collectNonEmptyBowlers('inn2BowlersRows');
+
+            const preSaveIssues = [];
+            const checkBatList = (list, innLbl) => {
+                list.forEach((p, idx) => {
+                    if (/\d/.test(String(p.name || ''))) {
+                        preSaveIssues.push(`${innLbl} Batter #${idx + 1} ("${p.name}") contains digits`);
+                    }
+                    if (Number.isFinite(p.r) && Number.isFinite(p.fours) && Number.isFinite(p.sixes) && (p.fours * 4 + p.sixes * 6) > p.r) {
+                        preSaveIssues.push(`${innLbl} Batter #${idx + 1} (${p.name}): 4s/6s exceed total runs`);
+                    }
+                });
+            };
+            const checkBowlList = (list, innLbl) => {
+                list.forEach((bw, idx) => {
+                    if (/\d/.test(String(bw.name || ''))) {
+                        preSaveIssues.push(`${innLbl} Bowler #${idx + 1} ("${bw.name}") contains digits`);
+                    }
+                    const oNum = Number(bw.o);
+                    if (Number.isFinite(oNum)) {
+                        const ballPart = Math.round((oNum - Math.floor(oNum)) * 10);
+                        if (ballPart > 5 || oNum > 60) {
+                            preSaveIssues.push(`${innLbl} Bowler #${idx + 1} (${bw.name}): invalid overs "${bw.o}"`);
+                        }
+                    }
+                    if (Number.isFinite(bw.r) && bw.r > 200) {
+                        preSaveIssues.push(`${innLbl} Bowler #${idx + 1} (${bw.name}): unusual runs conceded (${bw.r})`);
+                    }
+                    if (Number.isFinite(bw.w) && bw.w > 10) {
+                        preSaveIssues.push(`${innLbl} Bowler #${idx + 1} (${bw.name}): wickets > 10 (${bw.w})`);
+                    }
+                });
+            };
+            checkBatList(b1, '1st Inn');
+            checkBowlList(bw1, '1st Inn');
+            checkBatList(b2, '2nd Inn');
+            checkBowlList(bw2, '2nd Inn');
+
+            if (preSaveIssues.length > 0) {
+                btn.disabled = false;
+                btn.textContent = "Save Full Match Players";
+                const proceed = await showModernDialog({
+                    title: "Verify Scorecard Before Saving",
+                    desc: `${preSaveIssues.slice(0, 4).join(' • ')}${preSaveIssues.length > 4 ? ` (+${preSaveIssues.length - 4} more)` : ''}. Fix these fields or tap Save Anyway.`,
+                    confirmText: "Save Anyway",
+                    cancelText: "Go Back & Fix",
+                    type: "primary"
+                });
+                if (!proceed) return;
+                btn.disabled = true;
+                btn.textContent = "Saving...";
+            }
 
             const sumBowlerWktsByType = (bwList, targetType) => bwList.reduce((acc, item) => {
                 const role = item?.bowlType === 'spin' ? 'spin' : 'pace';
