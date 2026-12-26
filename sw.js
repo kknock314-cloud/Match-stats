@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pitchstats-v100-player-roles';
-const OCR_ASSET_CACHE = 'pitchstats-v100-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v101-smart-profile-filter';
+const OCR_ASSET_CACHE = 'pitchstats-v101-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

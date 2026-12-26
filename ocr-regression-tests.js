@@ -318,3 +318,45 @@ export function runV100PlayerRoleSuite() {
     console.table(results);
     return { passed, total: results.length, results };
 }
+
+
+import {
+    PACE_BOWLING_STYLES,
+    SPIN_BOWLING_STYLES,
+    getBowlingStylesForType,
+    getProfileCompletionStatus,
+    sortPlayersIncompleteFirst
+} from './player-registry.js';
+
+export function runV101SmartProfileSuite() {
+    const results = [];
+    const chk = (name, exp, act) => {
+        const e = JSON.stringify(exp), a = JSON.stringify(act);
+        results.push({ name, pass: e === a, expected: e, actual: a });
+    };
+
+    // 1. Faster (pace) shows ONLY pace styles — zero spin options!
+    const paceList = getBowlingStylesForType('pace');
+    const spinList = getBowlingStylesForType('spin');
+    chk('Pace dropdown contains zero spin styles', true, paceList.length === PACE_BOWLING_STYLES.length && paceList.every(s => !/(offbreak|legbreak|orthodox|wrist|slow)/i.test(s)));
+    chk('Spin dropdown contains zero pace styles', true, spinList.length === SPIN_BOWLING_STYLES.length && spinList.every(s => !/(fast|medium)/i.test(s)));
+    chk('None bowlType returns empty style list', [], getBowlingStylesForType('none'));
+
+    // 2. Profile completion detection matching real user profiles
+    const gurbaz = { playerId: 1001, name: 'Rahmanullah Gurbaz', role: 'Wicketkeeper Batter', bowlType: 'none', batStyle: 'RHB', country: 'Afghanistan' };
+    const sagar = { playerId: 1003, name: 'Sagar Kalyan', role: 'Batsman', bowlType: 'none', batStyle: '', country: '', team: '' };
+    const omarzai = { playerId: 1004, name: 'Azmatullah Omarzai', role: 'All-Rounder', bowlType: 'pace', batStyle: 'RHB', country: 'Afghanistan', bowlStyle: '' };
+    const kerr = { playerId: 1030, name: 'Hayden Kerr', role: 'All-Rounder', bowlType: 'pace', batStyle: 'RHB', country: 'Australia', bowlStyle: 'Left-Arm Fast-Medium' };
+
+    chk('Gurbaz & Hayden Kerr marked complete', [true, true], [getProfileCompletionStatus(gurbaz).isComplete, getProfileCompletionStatus(kerr).isComplete]);
+    chk('Sagar Kalyan missing Bat Hand + Country/Team', ['Bat Hand', 'Country/Team'], getProfileCompletionStatus(sagar).missing);
+    chk('Azmatullah Omarzai missing Bowl Style', ['Bowl Style'], getProfileCompletionStatus(omarzai).missing);
+
+    // 3. Incomplete-first sorting brings Sagar (2 missing) -> Omarzai (1 missing) -> Gurbaz (0) -> Kerr (0)
+    const orderedIds = sortPlayersIncompleteFirst([gurbaz, kerr, omarzai, sagar]).map(p => p.playerId);
+    chk('sortPlayersIncompleteFirst orders most incomplete on top', [1003, 1004, 1001, 1030], orderedIds);
+
+    const passed = results.filter(r => r.pass).length;
+    console.table(results);
+    return { passed, total: results.length, results };
+}

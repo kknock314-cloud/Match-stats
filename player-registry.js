@@ -1,21 +1,19 @@
 /**
- * PitchStats Pro V100 — Permanent Numerical Main Player ID, Role Badges & Global Profile Sync Engine
+ * PitchStats Pro V101 — Permanent Numerical Player ID, Smart Incomplete-Profile Filter & Dynamic Bowling Options
  *
- * Upgrades in V100:
- * 1. Clean Cricket Primary Roles: `Batsman`, `Wicketkeeper Batter`, `All-Rounder`, `Bowler`.
- *    - Automatically normalizes legacy roles (`batter`, `fast_ar`, `spin_ar`, `Wicket-Keeper`, `Fast Bowler`, `Spin Bowler`)
- *      so dropdowns are NEVER blank!
- * 2. No Fake "Faster" Tag on Batters / Keepers:
- *    - `bowlType` supports `'none' | 'pace' | 'spin'`.
- *    - Pure Batsmen & Wicketkeeper Batters default to `bowlType: 'none'` and display their own role badge (`Batsman` / `WK-Batter`).
- *    - `Faster` / `Spinner` badges only appear for Bowlers, All-Rounders, or explicit part-time bowlers!
- * 3. Duplicate Numeric ID Deduplication & Auto-Cleanup:
- *    - Merges stray legacy Firestore docs sharing the same numeric `playerId` (so ID 1001 never appears twice!).
- *    - Automatically deletes stray duplicate docs in Firestore on Profile Save or Sync All Match IDs.
- * 4. Structured Secondary Details inside Profile Modal:
- *    - Batting Hand (RHB/LHB), Batting Order (Opener/Top/Middle/Finisher/Lower),
- *      Bowling Type (None/Faster/Spinner), Bowling Arm & Style presets, Bowling Phase Specialty,
- *      Team, Country, clean Aliases (never duplicates canonical name), and Bio Notes.
+ * Upgrades in V101:
+ * 1. Smart Profile Setup Filter & "Incomplete Top" Sorting:
+ *    - 1-tap filter bar in `👥 Players` tab:
+ *      `All`, `⬆ Incomplete Top` (moves un-set / incomplete profiles to the very top),
+ *      `⚠ Incomplete (N)` (shows only profiles missing core fields), and `✓ Complete (M)`.
+ *    - Shows clear amber `⚠ Missing: ...` tag on incomplete cards so you know immediately what needs to be set.
+ * 2. Strict Dynamic Bowling Style Dropdown (Zero Unnecessary Options):
+ *    - `Faster (Pace)` selected -> shows ONLY Pace arm & style options (Right/Left-Arm Fast, Fast-Medium, Medium) — ZERO spin options!
+ *    - `Spinner (Spin)` selected -> shows ONLY Spin arm & style options (Offbreak, Legbreak, Orthodox, Wrist Spin, Slow Left-Arm) — ZERO pace options!
+ *    - `Bowler` / `All-Rounder` role -> Bowling Type shows ONLY `Faster (Pace)` & `Spinner (Spin)` (no unnecessary `None` option).
+ *    - `Batsman` / `Wicketkeeper Batter` role -> Bowling Type defaults to `None (Does Not Bowl)` with optional Part-Time Pace/Spin.
+ * 3. Preserves all V100 guarantees:
+ *    - Clean roles (`Batsman`, `Wicketkeeper Batter`, `All-Rounder`, `Bowler`), duplicate numeric ID cleanup, global Firestore sync.
  */
 
 const PLAYERS_CACHE_KEY = 'pitchstats_players_registry_v2';
@@ -37,18 +35,26 @@ export const BATTING_POSITIONS = [
     'Lower Order'
 ];
 
-export const BOWLING_STYLES = [
+export const PACE_BOWLING_STYLES = [
     'Right-Arm Fast',
     'Right-Arm Fast-Medium',
     'Right-Arm Medium',
     'Left-Arm Fast',
     'Left-Arm Fast-Medium',
-    'Left-Arm Medium',
+    'Left-Arm Medium'
+];
+
+export const SPIN_BOWLING_STYLES = [
     'Right-Arm Offbreak',
     'Right-Arm Legbreak',
     'Left-Arm Orthodox',
     'Left-Arm Wrist Spin',
     'Slow Left-Arm'
+];
+
+export const BOWLING_STYLES = [
+    ...PACE_BOWLING_STYLES,
+    ...SPIN_BOWLING_STYLES
 ];
 
 export const BOWLING_PHASES = [
@@ -58,6 +64,12 @@ export const BOWLING_PHASES = [
     'Powerplay + Death',
     'All-Phase'
 ];
+
+export function getBowlingStylesForType(bowlType) {
+    if (bowlType === 'pace') return PACE_BOWLING_STYLES;
+    if (bowlType === 'spin') return SPIN_BOWLING_STYLES;
+    return [];
+}
 
 export function normalizeNameKey(raw) {
     return String(raw || '')
@@ -130,8 +142,6 @@ export function normalizeRoleAndBowlType(rawRole, rawBowlType, rawBowlStyle = ''
             bowlType = 'pace';
         }
     } else {
-        // Pure Batsman or Wicketkeeper Batter:
-        // Never inherit V99's fake default 'pace' unless explicitly set or bowling style is filled!
         if (btLow === 'none') {
             bowlType = 'none';
         } else if (bowlTypeExplicit && (btLow === 'pace' || btLow === 'spin')) {
@@ -166,13 +176,19 @@ export function cleanAliasesList(aliases, canonicalName) {
 export function normalizePlayerProfile(raw) {
     const numId = Number(raw?.playerId);
     const name = cleanDisplayName(raw?.name || '');
-    const bowlStyle = String(raw?.bowlStyle || '').trim();
+    const rawBowlStyle = String(raw?.bowlStyle || '').trim();
     const { role, bowlType } = normalizeRoleAndBowlType(
         raw?.role,
         raw?.bowlType,
-        bowlStyle,
+        rawBowlStyle,
         !!raw?.bowlTypeExplicit
     );
+
+    // Ensure saved bowlStyle never contradicts bowlType (e.g. spin style on pace bowler)
+    const inferredStyleType = inferBowlTypeFromStyle(rawBowlStyle);
+    const bowlStyle = (bowlType === 'none' || (inferredStyleType && inferredStyleType !== bowlType))
+        ? ''
+        : rawBowlStyle;
 
     return {
         playerId: numId,
@@ -184,13 +200,50 @@ export function normalizePlayerProfile(raw) {
         batStyle: String(raw?.batStyle || '').trim(),
         batPos: String(raw?.batPos || '').trim(),
         bowlStyle,
-        bowlPhase: String(raw?.bowlPhase || '').trim(),
+        bowlPhase: bowlType === 'none' ? '' : String(raw?.bowlPhase || '').trim(),
         team: String(raw?.team || '').trim(),
         country: String(raw?.country || '').trim(),
         bio: String(raw?.bio || '').trim(),
         createdAtMs: Number(raw?.createdAtMs) || Date.now(),
         updatedAtMs: Number(raw?.updatedAtMs) || 0
     };
+}
+
+/**
+ * Evaluates whether a player's core profile details are properly set.
+ * Core requirements:
+ * - Batting Hand (`RHB` / `LHB`)
+ * - Country or Team (at least one filled)
+ * - Bowling Arm & Style (required if Bowler, All-Rounder, or active part-time bowler)
+ */
+export function getProfileCompletionStatus(p) {
+    const missing = [];
+    if (!String(p?.batStyle || '').trim()) {
+        missing.push('Bat Hand');
+    }
+    if (!String(p?.country || '').trim() && !String(p?.team || '').trim()) {
+        missing.push('Country/Team');
+    }
+    const needsBowlingStyle = p?.role === 'Bowler' || p?.role === 'All-Rounder' || p?.bowlType === 'pace' || p?.bowlType === 'spin';
+    if (needsBowlingStyle && !String(p?.bowlStyle || '').trim()) {
+        missing.push('Bowl Style');
+    }
+    return {
+        isComplete: missing.length === 0,
+        missing,
+        missingCount: missing.length
+    };
+}
+
+export function sortPlayersIncompleteFirst(list = []) {
+    return [...list].sort((a, b) => {
+        const sa = getProfileCompletionStatus(a);
+        const sb = getProfileCompletionStatus(b);
+        if (sb.missingCount !== sa.missingCount) {
+            return sb.missingCount - sa.missingCount;
+        }
+        return Number(a.playerId) - Number(b.playerId);
+    });
 }
 
 export function getShortRoleLabel(role) {
@@ -226,10 +279,6 @@ export function getPlayerBadgeHtml(p) {
     return badges.join('');
 }
 
-/**
- * Merges two Firestore docs that share the same numeric playerId so each ID appears ONCE
- * and keeps the richest, cleanest metadata (e.g., Wicketkeeper Batter + Afghanistan beats legacy 'batter').
- */
 export function mergeDuplicatePlayerDocs(existingDoc, incomingDoc) {
     const scoreRichness = (d) => {
         let s = 0;
@@ -298,11 +347,11 @@ export function createPlayerRegistry({
     const byId = new Map();
     const byNormKey = new Map();
     const byAliasKey = new Map();
-    const strayDocsByPid = new Map(); // playerId -> Set of stray Firestore doc IDs != String(playerId)
+    const strayDocsByPid = new Map();
     let searchQuery = '';
     let roleFilter = 'All';
+    let profileStatusFilter = 'incomplete_top'; // 'incomplete_top' | 'incomplete_only' | 'complete_only' | 'all'
 
-    // Load offline localStorage cache immediately (migrating cleanly from v1 if present)
     try {
         const raw = localStorage.getItem(PLAYERS_CACHE_KEY) || localStorage.getItem(LEGACY_CACHE_KEY);
         if (raw) {
@@ -411,10 +460,6 @@ export function createPlayerRegistry({
         return null;
     }
 
-    /**
-     * Resolves a match batter/bowler entry against the live Player Registry.
-     * Only overrides bowler `bowlType` when profile has `'pace'` or `'spin'` (never leaks `'none'` into bowling card).
-     */
     function resolvePlayerEntry(entry) {
         if (!entry) return entry;
         const prof = findPlayer(entry);
@@ -474,12 +519,6 @@ export function createPlayerRegistry({
         return normalized;
     }
 
-    /**
-     * Ensures a player has a permanent numerical Player ID in Firestore `players` collection.
-     * - New batter -> role `Batsman`, `bowlType: 'none'` (NO fake Faster badge!)
-     * - New bowler -> role `Bowler`, `bowlType: 'pace' | 'spin'`
-     * - If an existing Batsman is later seen bowling in a match -> upgrades cleanly or preserves their profile!
-     */
     async function ensurePlayerProfile(entry, extraMeta = {}) {
         const cleanName = cleanDisplayName(entry?.name || '');
         if (!cleanName || cleanName === 'Batter' || cleanName === 'Bowler') return null;
@@ -502,10 +541,8 @@ export function createPlayerRegistry({
             const nextTeam = (!existing.team && extraMeta.team) ? String(extraMeta.team).trim() : existing.team;
             if (nextTeam !== existing.team) dirty = true;
 
-            // If profile had legacy unnormalized role or stray duplicate doc, clean it up when admin saves
             if (strayDocsByPid.get(existing.playerId)?.size > 0) dirty = true;
 
-            // If an existing pure Batsman is actually recorded as a Bowler and has no bowlType set, attach bowlType cleanly
             let nextBowlType = existing.bowlType;
             if (isBowler && existing.bowlType === 'none' && !existing.bowlTypeExplicit) {
                 nextBowlType = incomingBowlType;
@@ -673,11 +710,6 @@ export function createPlayerRegistry({
         return updatedMatchesCount;
     }
 
-    /**
-     * Scans ALL existing players & matches:
-     * 1. Cleans up any duplicate Firestore docs sharing the same numeric `playerId` and normalizes legacy roles (`batter`, `fast_ar`, etc.).
-     * 2. Creates permanent numeric Player IDs for every unlinked player and links `playerId` back onto every match!
-     */
     async function syncAllMatchesWithPermanentIds() {
         if (!getIsAdmin?.()) {
             showToast?.('Admin login required to sync Player IDs');
@@ -685,7 +717,6 @@ export function createPlayerRegistry({
         }
         showToast?.('Syncing Player IDs & cleaning duplicates...');
 
-        // Step 1: Normalize all existing profiles & delete stray duplicate Firestore docs
         let cleanedDuplicates = 0;
         for (const p of [...players]) {
             const hadStray = (strayDocsByPid.get(p.playerId)?.size || 0) > 0;
@@ -696,7 +727,6 @@ export function createPlayerRegistry({
             }
         }
 
-        // Step 2: Link every match player to their permanent numeric ID
         const matches = getAllMatches?.() || [];
         let createdCount = 0;
         let linkedMatches = 0;
@@ -817,8 +847,59 @@ export function createPlayerRegistry({
     const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
     // =========================================================================
-    // PROFILE MODAL EDITOR (CLEAN PRIMARY ROLE + STRUCTURED SECONDARY DETAILS)
+    // PROFILE MODAL EDITOR (DYNAMIC PACE-ONLY / SPIN-ONLY BOWLING OPTIONS)
     // =========================================================================
+    function populateBowlTypeOptions(modal, roleVal, preferredBowlType = 'none') {
+        const btSel = modal.querySelector('#ppBowlType');
+        if (!btSel) return 'none';
+
+        const isBowlingRole = roleVal === 'Bowler' || roleVal === 'All-Rounder';
+        if (isBowlingRole) {
+            btSel.innerHTML = `
+                <option value="pace">Faster (Pace)</option>
+                <option value="spin">Spinner (Spin)</option>
+            `;
+            btSel.value = preferredBowlType === 'spin' ? 'spin' : 'pace';
+        } else {
+            btSel.innerHTML = `
+                <option value="none">None (Does Not Bowl)</option>
+                <option value="pace">Faster (Pace) — Part-Time</option>
+                <option value="spin">Spinner (Spin) — Part-Time</option>
+            `;
+            btSel.value = (preferredBowlType === 'pace' || preferredBowlType === 'spin') ? preferredBowlType : 'none';
+        }
+        return btSel.value;
+    }
+
+    function populateBowlStyleOptions(modal, bowlTypeVal, preferredStyle = '') {
+        const bsSel = modal.querySelector('#ppBowlStyle');
+        const bsLbl = modal.querySelector('#ppBowlStyleLabel');
+        if (!bsSel) return;
+
+        const allowedList = getBowlingStylesForType(bowlTypeVal);
+        if (bsLbl) {
+            bsLbl.textContent = bowlTypeVal === 'pace'
+                ? 'Pace Arm & Style'
+                : (bowlTypeVal === 'spin' ? 'Spin Arm & Style' : 'Bowling Arm & Style');
+        }
+
+        const opts = ['<option value="">Not Set</option>'];
+        for (const st of allowedList) {
+            opts.push(`<option value="${esc(st)}">${esc(st)}</option>`);
+        }
+
+        const cleanPref = String(preferredStyle || '').trim();
+        const prefInferred = inferBowlTypeFromStyle(cleanPref);
+        const prefCompatible = cleanPref && bowlTypeVal !== 'none' && (!prefInferred || prefInferred === bowlTypeVal);
+
+        if (prefCompatible && !allowedList.includes(cleanPref)) {
+            opts.push(`<option value="${esc(cleanPref)}" data-custom="1">${esc(cleanPref)}</option>`);
+        }
+
+        bsSel.innerHTML = opts.join('');
+        bsSel.value = prefCompatible ? cleanPref : '';
+    }
+
     function syncModalBowlingVisibility(modal) {
         const roleVal = modal.querySelector('#ppRole').value;
         const bowlTypeSel = modal.querySelector('#ppBowlType');
@@ -832,14 +913,16 @@ export function createPlayerRegistry({
             bowlExtrasRow.style.display = (isBowlingRole || hasBowling) ? 'grid' : 'none';
         }
         if (bowlHint) {
-            if (isBowlingRole) {
-                bowlHint.textContent = roleVal === 'Bowler'
-                    ? 'Primary Bowler — Faster / Spinner automatically match cards me sync hoga'
-                    : 'All-Rounder — Batting + Bowling dono details set karein';
+            if (bowlTypeSel.value === 'pace') {
+                bowlHint.textContent = isBowlingRole
+                    ? 'Faster (Pace) selected — niche sirf Pace styles show honge'
+                    : 'Part-Time Faster active — sirf Pace styles show honge';
                 bowlHint.style.color = '#7dd3fc';
-            } else if (hasBowling) {
-                bowlHint.textContent = 'Part-Time Bowler active — agar bowling nahi karta to "None" rakhein';
-                bowlHint.style.color = '#fde68a';
+            } else if (bowlTypeSel.value === 'spin') {
+                bowlHint.textContent = isBowlingRole
+                    ? 'Spinner (Spin) selected — niche sirf Spin styles show honge'
+                    : 'Part-Time Spinner active — sirf Spin styles show honge';
+                bowlHint.style.color = '#f0abfc';
             } else {
                 bowlHint.textContent = 'Pure Batter / WK — "Faster" badge nahi dikhega (part-time ke liye select karein)';
                 bowlHint.style.color = '#94a3b8';
@@ -861,7 +944,7 @@ export function createPlayerRegistry({
                     <h3 id="ppModalTitle">Player Profile</h3>
                     <button type="button" class="modal-close" id="closePpModalBtn">&times;</button>
                 </div>
-                <form id="ppProfileForm">
+                <form id="ppProfileForm" autocomplete="off">
                     <div class="row-2" style="margin-top:0;">
                         <div class="form-group">
                             <label>🔒 Permanent ID (Numeric)</label>
@@ -877,12 +960,12 @@ export function createPlayerRegistry({
 
                     <div class="form-group full-width" style="margin-top:10px;">
                         <label>Full Canonical Name</label>
-                        <input type="text" id="ppName" required placeholder="e.g. Rahmanullah Gurbaz">
+                        <input type="text" id="ppName" required placeholder="e.g. Rahmanullah Gurbaz" autocomplete="off">
                     </div>
 
                     <div class="form-group full-width" style="margin-top:9px;">
                         <label>Aliases / Short Names (comma separated)</label>
-                        <input type="text" id="ppAliases" placeholder="e.g. R Gurbaz, S A Abbott">
+                        <input type="text" id="ppAliases" placeholder="e.g. R Gurbaz, S A Abbott" autocomplete="off">
                     </div>
 
                     <div class="form-divider" style="margin-top:13px;"><span>🏏 Batting Details</span></div>
@@ -917,10 +1000,9 @@ export function createPlayerRegistry({
 
                     <div class="row-2" id="ppBowlExtrasRow" style="margin-top:8px;">
                         <div class="form-group">
-                            <label>Bowling Arm & Style</label>
+                            <label id="ppBowlStyleLabel">Bowling Arm & Style</label>
                             <select id="ppBowlStyle">
                                 <option value="">Not Set</option>
-                                ${BOWLING_STYLES.map(s => `<option value="${s}">${s}</option>`).join('')}
                             </select>
                         </div>
                         <div class="form-group">
@@ -936,11 +1018,11 @@ export function createPlayerRegistry({
                     <div class="row-2" style="margin-top:6px;">
                         <div class="form-group">
                             <label>Team / Franchise</label>
-                            <input type="text" id="ppTeam" placeholder="e.g. Sydney Sixers">
+                            <input type="text" id="ppTeam" placeholder="e.g. Sydney Sixers" autocomplete="off">
                         </div>
                         <div class="form-group">
                             <label>Country</label>
-                            <input type="text" id="ppCountry" placeholder="e.g. Afghanistan">
+                            <input type="text" id="ppCountry" placeholder="e.g. Afghanistan" autocomplete="off">
                         </div>
                     </div>
 
@@ -958,40 +1040,34 @@ export function createPlayerRegistry({
         modal.querySelector('#closePpModalBtn').addEventListener('click', () => { modal.style.display = 'none'; });
         modal.addEventListener('click', (e) => { if (e.target === modal) modal.style.display = 'none'; });
 
-        // Primary Role change -> smartly sync Bowling Type without glitching
+        // Primary Role change -> rebuild Bowling Type & Pace/Spin-only Style options cleanly!
         modal.querySelector('#ppRole').addEventListener('change', (e) => {
-            const val = e.target.value;
-            const btSel = modal.querySelector('#ppBowlType');
-            const bsSel = modal.querySelector('#ppBowlStyle');
-            const bpSel = modal.querySelector('#ppBowlPhase');
-            if (val === 'Bowler' || val === 'All-Rounder') {
-                if (btSel.value === 'none') {
-                    const inferred = inferBowlTypeFromStyle(bsSel.value);
-                    btSel.value = inferred || 'pace';
-                }
-            } else {
-                // Batsman or Wicketkeeper Batter -> default back to None (user can still pick Pace/Spin for part-timers)
-                btSel.value = 'none';
-                bsSel.value = '';
-                bpSel.value = '';
-            }
-            syncModalBowlingVisibility(modal);
-        });
+            const roleVal = e.target.value;
+            const prevBt = modal.querySelector('#ppBowlType').value;
+            const prevStyle = modal.querySelector('#ppBowlStyle').value;
+            const isBowlingRole = roleVal === 'Bowler' || roleVal === 'All-Rounder';
 
-        modal.querySelector('#ppBowlType').addEventListener('change', (e) => {
-            if (e.target.value === 'none') {
-                modal.querySelector('#ppBowlStyle').value = '';
+            const desiredBt = isBowlingRole
+                ? (prevBt === 'spin' ? 'spin' : 'pace')
+                : 'none';
+
+            const activeBt = populateBowlTypeOptions(modal, roleVal, desiredBt);
+            populateBowlStyleOptions(modal, activeBt, activeBt === 'none' ? '' : prevStyle);
+            if (activeBt === 'none') {
                 modal.querySelector('#ppBowlPhase').value = '';
             }
             syncModalBowlingVisibility(modal);
         });
 
-        modal.querySelector('#ppBowlStyle').addEventListener('change', (e) => {
-            const inferred = inferBowlTypeFromStyle(e.target.value);
-            if (inferred) {
-                modal.querySelector('#ppBowlType').value = inferred;
-                syncModalBowlingVisibility(modal);
+        // Bowling Type change -> IMMEDIATELY filter Bowling Arm & Style to ONLY Pace or ONLY Spin!
+        modal.querySelector('#ppBowlType').addEventListener('change', (e) => {
+            const btVal = e.target.value;
+            const prevStyle = modal.querySelector('#ppBowlStyle').value;
+            populateBowlStyleOptions(modal, btVal, btVal === 'none' ? '' : prevStyle);
+            if (btVal === 'none') {
+                modal.querySelector('#ppBowlPhase').value = '';
             }
+            syncModalBowlingVisibility(modal);
         });
 
         modal.querySelector('#ppProfileForm').addEventListener('submit', async (e) => {
@@ -1065,31 +1141,16 @@ export function createPlayerRegistry({
         modal.querySelector('#ppName').value = existing?.name || (typeof playerOrId === 'string' && !isValidNumericPlayerId(playerOrId) ? playerOrId : '');
         modal.querySelector('#ppAliases').value = (existing?.aliases || []).join(', ');
 
-        // Ensure role is strictly valid (NEVER blank!)
-        const roleSel = modal.querySelector('#ppRole');
-        roleSel.value = PLAYER_ROLES.includes(existing?.role) ? existing.role : 'Batsman';
+        const roleVal = PLAYER_ROLES.includes(existing?.role) ? existing.role : 'Batsman';
+        modal.querySelector('#ppRole').value = roleVal;
 
-        // Ensure bowlType is strictly valid ('none' | 'pace' | 'spin')
-        const btSel = modal.querySelector('#ppBowlType');
-        btSel.value = ['none', 'pace', 'spin'].includes(existing?.bowlType) ? existing.bowlType : 'none';
+        // Dynamically build Bowling Type & Bowling Style options strictly matching Role + Pace/Spin!
+        const activeBt = populateBowlTypeOptions(modal, roleVal, existing?.bowlType || 'none');
+        populateBowlStyleOptions(modal, activeBt, existing?.bowlStyle || '');
 
         modal.querySelector('#ppBatStyle').value = existing?.batStyle || '';
         modal.querySelector('#ppBatPos').value = existing?.batPos || '';
-
-        // Preserve any previously saved custom bowling style text cleanly so dropdown never blanks
-        const bsSel = modal.querySelector('#ppBowlStyle');
-        bsSel.querySelectorAll('option[data-custom="1"]').forEach(o => o.remove());
-        const savedStyle = existing?.bowlStyle || '';
-        if (savedStyle && !BOWLING_STYLES.includes(savedStyle)) {
-            const opt = document.createElement('option');
-            opt.value = savedStyle;
-            opt.textContent = savedStyle;
-            opt.dataset.custom = '1';
-            bsSel.appendChild(opt);
-        }
-        bsSel.value = savedStyle;
-
-        modal.querySelector('#ppBowlPhase').value = existing?.bowlPhase || '';
+        modal.querySelector('#ppBowlPhase').value = activeBt === 'none' ? '' : (existing?.bowlPhase || '');
         modal.querySelector('#ppTeam').value = existing?.team || '';
         modal.querySelector('#ppCountry').value = existing?.country || '';
         modal.querySelector('#ppBio').value = existing?.bio || '';
@@ -1107,8 +1168,19 @@ export function createPlayerRegistry({
         const isAdminUser = !!getIsAdmin?.();
         const statsMap = computeCareerStatsMap();
 
+        // Compute global incomplete/complete counts across current DB
+        let incompleteTotal = 0;
+        let completeTotal = 0;
+        const completionMap = new Map();
+        for (const p of players) {
+            const st = getProfileCompletionStatus(p);
+            completionMap.set(p.playerId, st);
+            if (st.isComplete) completeTotal++;
+            else incompleteTotal++;
+        }
+
         const q = searchQuery.trim().toLowerCase();
-        const filtered = players.filter(p => {
+        let filtered = players.filter(p => {
             if (roleFilter === 'All-Rounder (Faster)') {
                 if (p.role !== 'All-Rounder' || p.bowlType !== 'pace') return false;
             } else if (roleFilter === 'All-Rounder (Spinner)') {
@@ -1120,17 +1192,28 @@ export function createPlayerRegistry({
             } else if (roleFilter !== 'All' && p.role !== roleFilter) {
                 return false;
             }
+
+            const cStat = completionMap.get(p.playerId) || getProfileCompletionStatus(p);
+            if (profileStatusFilter === 'incomplete_only' && cStat.isComplete) return false;
+            if (profileStatusFilter === 'complete_only' && !cStat.isComplete) return false;
+
             if (!q) return true;
             const hay = `${p.playerId} ${p.name} ${(p.aliases || []).join(' ')} ${p.team} ${p.role} ${p.batStyle} ${p.batPos} ${p.bowlStyle} ${p.bowlPhase} ${p.country} ${p.bio}`.toLowerCase();
             return hay.includes(q);
         });
 
+        // Sort incomplete profiles right to the top when 'incomplete_top' or 'incomplete_only' is active!
+        if (profileStatusFilter === 'incomplete_top' || profileStatusFilter === 'incomplete_only') {
+            filtered = sortPlayersIncompleteFirst(filtered);
+        }
+
         const activeElId = document.activeElement?.id || null;
         const selPos = document.activeElement?.selectionStart ?? null;
 
         const listHtml = filtered.length > 0
-            ? filtered.slice(0, 100).map(p => {
+            ? filtered.slice(0, 250).map(p => {
                 const st = statsMap.get(p.playerId);
+                const cStat = completionMap.get(p.playerId) || getProfileCompletionStatus(p);
                 const mCnt = st ? st.matches.size : 0;
                 const sr = (st && st.balls > 0) ? ((st.runs / st.balls) * 100).toFixed(1) : '-';
                 const econ = (st && st.bowlBalls > 0) ? (st.bowlRuns / (st.bowlBalls / 6)).toFixed(2) : '-';
@@ -1148,8 +1231,12 @@ export function createPlayerRegistry({
                     p.country ? `🌍 ${esc(p.country)}` : null
                 ].filter(Boolean);
 
+                const missingBanner = !cStat.isComplete
+                    ? `<div class="pl-missing-tag">⚠ Needs: ${esc(cStat.missing.join(', '))}</div>`
+                    : '';
+
                 return `
-                    <div class="pr-saved-item" data-open-pid="${p.playerId}" style="cursor:pointer;">
+                    <div class="pr-saved-item ${!cStat.isComplete ? 'is-incomplete' : ''}" data-open-pid="${p.playerId}" style="cursor:pointer;">
                         <div class="pr-saved-top" style="align-items:flex-start;flex-wrap:wrap;gap:4px;">
                             <span style="display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;">
                                 <span style="display:inline-block;background:rgba(250,204,21,0.16);color:#fde047;border:1px solid rgba(250,204,21,0.4);border-radius:6px;padding:1px 6px;font-size:10px;font-weight:900;">ID ${p.playerId}</span>
@@ -1157,6 +1244,7 @@ export function createPlayerRegistry({
                                 ${badgesHtml}
                             </span>
                         </div>
+                        ${missingBanner}
                         ${secTraits.length ? `<div style="font-size:10px;color:#94a3b8;margin-top:4px;font-weight:700;">${secTraits.map(t => esc(t)).join(' • ')}</div>` : ''}
                         <div style="font-size:10.5px;color:#cbd5e1;margin-top:4px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;">
                             <span>${locParts.length ? locParts.join(' • ') : 'Team / Country: Not Set'}</span>
@@ -1167,7 +1255,7 @@ export function createPlayerRegistry({
                     </div>
                 `;
             }).join('')
-            : `<div class="pr-empty">${players.length === 0 ? 'Abhi koi Player Profile nahi hai. "🔄 Sync All Match IDs" dabaiye ya scorecard save karein — sabhi players ka permanent numeric ID automatically ban jayega!' : 'Is filter/search se koi player match nahi hua.'}</div>`;
+            : `<div class="pr-empty">${players.length === 0 ? 'Abhi koi Player Profile nahi hai. "🔄 Sync All Match IDs" dabaiye ya scorecard save karein — sabhi players ka permanent numeric ID automatically ban jayega!' : (profileStatusFilter === 'incomplete_only' ? '🎉 Sabhi filtered players ka profile complete set hai!' : 'Is filter/search se koi player match nahi hua.')}</div>`;
 
         containerEl.innerHTML = `
             <div class="pr-card">
@@ -1200,6 +1288,13 @@ export function createPlayerRegistry({
                     </div>
                 </div>
 
+                <div class="pl-status-pills" role="group" aria-label="Profile completion filter">
+                    <button type="button" class="pl-status-pill ${profileStatusFilter === 'incomplete_top' ? 'active' : ''}" data-pl-status="incomplete_top">⬆ Incomplete Top</button>
+                    <button type="button" class="pl-status-pill is-warn ${profileStatusFilter === 'incomplete_only' ? 'active' : ''}" data-pl-status="incomplete_only">⚠ Incomplete (${incompleteTotal})</button>
+                    <button type="button" class="pl-status-pill ${profileStatusFilter === 'complete_only' ? 'active' : ''}" data-pl-status="complete_only">✓ Set (${completeTotal})</button>
+                    <button type="button" class="pl-status-pill ${profileStatusFilter === 'all' ? 'active' : ''}" data-pl-status="all">ID Order</button>
+                </div>
+
                 ${isAdminUser ? `
                     <div class="pr-actions-row" style="margin-top:9px;">
                         <button type="button" class="pr-btn-primary" id="plSyncAllBtn">🔄 Sync All Match IDs</button>
@@ -1207,7 +1302,7 @@ export function createPlayerRegistry({
                     </div>
                 ` : ''}
 
-                <div class="pr-saved-list" style="margin-top:10px;max-height:440px;overflow-y:auto;">
+                <div class="pr-saved-list" style="margin-top:10px;max-height:460px;overflow-y:auto;">
                     ${listHtml}
                 </div>
             </div>
@@ -1217,6 +1312,13 @@ export function createPlayerRegistry({
         const rSel = containerEl.querySelector('#plRegRole');
         if (sInp) sInp.addEventListener('input', (e) => { searchQuery = e.target.value; render(); });
         if (rSel) rSel.addEventListener('change', (e) => { roleFilter = e.target.value; render(); });
+
+        containerEl.querySelectorAll('[data-pl-status]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                profileStatusFilter = btn.getAttribute('data-pl-status') || 'incomplete_top';
+                render();
+            });
+        });
 
         const syncBtn = containerEl.querySelector('#plSyncAllBtn');
         if (syncBtn) syncBtn.addEventListener('click', syncAllMatchesWithPermanentIds);
@@ -1239,7 +1341,6 @@ export function createPlayerRegistry({
         }
     }
 
-    // Subscribe to Firestore `players` collection with automatic numeric-ID deduplication & legacy normalization!
     let unsub = null;
     if (db && collection && onSnapshot) {
         try {
