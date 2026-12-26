@@ -263,3 +263,58 @@ export function runV99VerificationSuite() {
     console.table(results);
     return { passed, total: results.length, results };
 }
+
+
+import {
+    normalizeRoleAndBowlType,
+    normalizePlayerProfile,
+    mergeDuplicatePlayerDocs,
+    getPlayerBadgeHtml,
+    PLAYER_ROLES
+} from './player-registry.js';
+
+export function runV100PlayerRoleSuite() {
+    const results = [];
+    const chk = (name, exp, act) => {
+        const e = JSON.stringify(exp), a = JSON.stringify(act);
+        results.push({ name, pass: e === a, expected: e, actual: a });
+    };
+
+    // 1. Legacy lowercase 'batter' with V99 fake 'pace' -> Batsman + bowlType:'none' (NO Faster badge!)
+    const batNorm = normalizePlayerProfile({ playerId: 1002, name: 'Ibrahim Zadran', role: 'batter', bowlType: 'pace', aliases: ['Ibrahim Zadran'] });
+    chk('Legacy batter cleaned -> Batsman, bowlType=none, self-alias stripped, NO Faster badge',
+        { role: 'Batsman', bowlType: 'none', aliases: [], hasFaster: false },
+        { role: batNorm.role, bowlType: batNorm.bowlType, aliases: batNorm.aliases, hasFaster: getPlayerBadgeHtml(batNorm).includes('Faster') }
+    );
+
+    // 2. Legacy 'fast_ar' -> All-Rounder + pace (shows All-Rounder + Faster)
+    const arNorm = normalizePlayerProfile({ playerId: 1004, name: 'Azmatullah Omarzai', role: 'fast_ar', bowlType: 'pace' });
+    chk('Legacy fast_ar -> All-Rounder + pace + All-Rounder & Faster badges',
+        { role: 'All-Rounder', bowlType: 'pace', hasAR: true, hasFaster: true },
+        { role: arNorm.role, bowlType: arNorm.bowlType, hasAR: getPlayerBadgeHtml(arNorm).includes('All-Rounder'), hasFaster: getPlayerBadgeHtml(arNorm).includes('Faster') }
+    );
+
+    // 3. Duplicate ID 1001 Rahmanullah Gurbaz (Wicket-Keeper + Afganistan doc vs legacy batter doc) -> merged cleanly into ONE WK-Batter with bowlType=none!
+    const d1 = { ...normalizePlayerProfile({ playerId: 1001, name: 'Rahmanullah Gurbaz', role: 'Wicket-Keeper', batStyle: 'RHB', country: 'Afghanistan', bowlType: 'pace' }), _isCanonicalDocId: true, _rawRole: 'Wicket-Keeper' };
+    const d2 = { ...normalizePlayerProfile({ playerId: 1001, name: 'Rahmanullah Gurbaz', role: 'batter', aliases: ['Rahmanullah Gurbaz'], bowlType: 'pace' }), _isCanonicalDocId: false, _rawRole: 'batter' };
+    const merged = mergeDuplicatePlayerDocs(d2, d1);
+    chk('Duplicate ID 1001 merged -> Wicketkeeper Batter, RHB, Afghanistan, bowlType=none, NO Faster badge',
+        { role: 'Wicketkeeper Batter', batStyle: 'RHB', country: 'Afghanistan', bowlType: 'none', aliases: [], hasFaster: false, hasWk: true },
+        { role: merged.role, batStyle: merged.batStyle, country: merged.country, bowlType: merged.bowlType, aliases: merged.aliases, hasFaster: getPlayerBadgeHtml(merged).includes('Faster'), hasWk: getPlayerBadgeHtml(merged).includes('WK-Batter') }
+    );
+
+    // 4. Spin Bowler -> Bowler + Spinner badge
+    const spNorm = normalizePlayerProfile({ playerId: 1010, name: 'Jafer Chohan', role: 'Spin Bowler', bowlType: 'spin', bowlStyle: 'Right-Arm Legbreak' });
+    chk('Spin Bowler -> Bowler + spin + Spinner badge',
+        { role: 'Bowler', bowlType: 'spin', hasBowl: true, hasSpin: true },
+        { role: spNorm.role, bowlType: spNorm.bowlType, hasBowl: getPlayerBadgeHtml(spNorm).includes('Bowler'), hasSpin: getPlayerBadgeHtml(spNorm).includes('Spinner') }
+    );
+
+    // 5. All normalized roles strictly belong to PLAYER_ROLES (never blank dropdown!)
+    const allInRoles = [batNorm, arNorm, merged, spNorm].every(p => PLAYER_ROLES.includes(p.role));
+    chk('All normalized roles strictly valid in dropdown (zero blank selects)', true, allInRoles);
+
+    const passed = results.filter(r => r.pass).length;
+    console.table(results);
+    return { passed, total: results.length, results };
+}
