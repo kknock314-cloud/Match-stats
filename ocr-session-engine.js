@@ -299,14 +299,22 @@ export function calculateInningsSessionPhases(sessionRows = [], inningsMeta = {}
     }
 
     let finalPartialPhase = null;
+    const hasPlayedBeyondLastPass = actualBalls !== null && actualBalls > prevOver * 6;
+    const hasRunsBeyondLastPass = sortedMilestones.length > 0 && actualRuns !== null && actualRuns > prevCum;
     const lastPassEqualsTotal = sortedMilestones.length > 0 && actualRuns !== null && prevCum === actualRuns &&
         (actualBalls === null || actualBalls <= prevOver * 6);
 
-    if (!lastPassEqualsTotal && actualRuns !== null && actualBalls !== null && actualBalls > prevOver * 6) {
-        const endLabel = formatPhaseEndOver(actualBalls);
+    // Fix V99: Derive missing final session (especially 2nd Innings 16-20 ov when CREX omits 20 Overs row)
+    // whenever totalRuns > lastPass OR overs played > lastPass over — even if actualBalls was not parsed!
+    if (!lastPassEqualsTotal && actualRuns !== null && sortedMilestones.length > 0 && (hasPlayedBeyondLastPass || hasRunsBeyondLastPass)) {
+        const allottedOvers = Number(inningsMeta?.allottedOvers) || 20;
+        const endLabel = hasPlayedBeyondLastPass
+            ? formatPhaseEndOver(actualBalls)
+            : String(Math.max(prevOver + 1, allottedOvers));
+        const effEndBalls = hasPlayedBeyondLastPass ? actualBalls : Math.max((prevOver + 1) * 6, allottedOvers * 6);
         const startOv = prevOver + 1;
         const derivedRuns = actualRuns - prevCum;
-        const skippedStandards = [6, 10, 15].filter(m => m > prevOver && m * 6 < actualBalls);
+        const skippedStandards = [6, 10, 15].filter(m => m > prevOver && m * 6 < effEndBalls);
         const isMerged = skippedStandards.length > 0;
 
         let derivedWkts = null;
@@ -325,22 +333,23 @@ export function calculateInningsSessionPhases(sessionRows = [], inningsMeta = {}
             finalPartialPhase = {
                 phase: `${startOv}-${endLabel}`,
                 startOver: startOv,
-                endOver: oversPlayedStr,
+                endOver: oversPlayedStr || endLabel,
                 runs: derivedRuns,
                 wickets: derivedWkts,
                 cumulativeStart: prevCum,
                 cumulativeEnd: actualRuns,
                 source: 'derived_from_total',
                 split_available: !isMerged,
-                overs_played: oversPlayedStr,
-                isPartial: actualBalls < 120,
+                overs_played: oversPlayedStr || endLabel,
+                isPartial: effEndBalls < 120,
                 status: 'derived_final_bracket',
                 confidence: 95
             };
             brackets.push(finalPartialPhase);
 
             if (startOv === 16 && !isMerged) pitchStatsPhaseRuns.ov20 = derivedRuns;
-            else if (startOv === 11 && actualBalls === 90 && !isMerged) pitchStatsPhaseRuns.ov15 = derivedRuns;
+            else if (startOv === 11 && effEndBalls <= 90 && !isMerged) pitchStatsPhaseRuns.ov15 = derivedRuns;
+            else if (startOv === 7 && effEndBalls <= 60 && !isMerged) pitchStatsPhaseRuns.ov10 = derivedRuns;
         } else {
             errors.push(`Actual total (${actualRuns}) < last Pass (${prevOver}o=${prevCum})`);
         }
@@ -382,4 +391,61 @@ export function calculateInningsSessionPhases(sessionRows = [], inningsMeta = {}
         errors,
         warnings
     };
+}
+
+
+/**
+ * V99 Auto-Derivation Helper:
+ * If 1-6, 7-10, 11-15 phase runs exist and 16-20 (`ov20`) is blank/missing while `runs > (ov6 + ov10 + ov15)`,
+ * automatically calculates `ov20 = runs - (ov6 + ov10 + ov15)` (never leaves 2nd innings last session blank!).
+ * Also auto-derives missing `ov20Wkt` when earlier phase wickets exist and `wkts >= sum`.
+ */
+export function fillMissingFinalSessionFromTotal(innObj) {
+    if (!innObj || typeof innObj !== 'object') return innObj;
+    const toPos = (v) => (v !== null && v !== undefined && v !== '' && !Number.isNaN(Number(v))) ? Number(v) : null;
+
+    const totalRuns = toPos(innObj.runs);
+    const r6 = toPos(innObj.ov6);
+    const r10 = toPos(innObj.ov10);
+    const r15 = toPos(innObj.ov15);
+    const r20 = toPos(innObj.ov20);
+    const oversNum = toPos(innObj.overs);
+
+    if (totalRuns !== null && totalRuns > 0) {
+        if (r6 !== null && r10 !== null && r15 !== null && (r20 === null || r20 === 0)) {
+            const sum15 = r6 + r10 + r15;
+            const rem = totalRuns - sum15;
+            if (rem > 0 || (rem === 0 && oversNum !== null && oversNum > 15)) {
+                innObj.ov20 = rem;
+                const endLbl = oversNum !== null && oversNum > 15 && oversNum < 20 ? String(oversNum) : '20';
+                if (!Array.isArray(innObj.partialSessions)) innObj.partialSessions = [];
+                if (!innObj.partialSessions.some(p => p?.startOver === 16)) {
+                    innObj.partialSessions.push({
+                        phase: `16-${endLbl}`,
+                        startOver: 16,
+                        endOver: endLbl,
+                        runs: rem,
+                        source: 'derived_from_total',
+                        split_available: true
+                    });
+                }
+            }
+        } else if (r6 !== null && r10 !== null && r15 === null && r20 === null && oversNum !== null && oversNum > 10 && oversNum <= 15) {
+            const rem = totalRuns - (r6 + r10);
+            if (rem >= 0) innObj.ov15 = rem;
+        }
+    }
+
+    const totalWkts = toPos(innObj.wkts);
+    const w6 = toPos(innObj.ov6Wkt);
+    const w10 = toPos(innObj.ov10Wkt);
+    const w15 = toPos(innObj.ov15Wkt);
+    const w20 = toPos(innObj.ov20Wkt);
+    if (totalWkts !== null && w6 !== null && w10 !== null && w15 !== null && w20 === null) {
+        const remW = totalWkts - (w6 + w10 + w15);
+        if (remW >= 0 && (innObj.ov20 !== null && innObj.ov20 !== undefined)) {
+            innObj.ov20Wkt = remW;
+        }
+    }
+    return innObj;
 }

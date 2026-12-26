@@ -3176,7 +3176,8 @@
                 <button type="button" class="stats-tab-btn active" data-stat-tab="core">⚡ Core</button>
                 <button type="button" class="stats-tab-btn" data-stat-tab="deep">📊 Edge</button>
                 <button type="button" class="stats-tab-btn" data-stat-tab="ai">🧠 AI</button>
-                <button type="button" class="stats-tab-btn" data-stat-tab="pitch">📋 Pitch Lab</button>
+                <button type="button" class="stats-tab-btn" data-stat-tab="pitch">📋 Pitch</button>
+                <button type="button" class="stats-tab-btn" data-stat-tab="players">👥 Players</button>
             </div>
         </div>
 
@@ -3328,6 +3329,9 @@
         <!-- TAB 4: Pitch Report Reader, Self-Learning & Ground Characteristics Lab -->
         <div class="tab-pane" id="tabPanePitch"></div>
 
+        <!-- TAB 5: Permanent Numerical Main Player ID & Global Profile Hub -->
+        <div class="tab-pane" id="tabPanePlayers"></div>
+
         <section class="history-section">
             <h2>SAVED SCORECARDS <span id="liveStatus" class="live-dot">Live</span></h2>
             <div class="match-list" id="matchList">
@@ -3378,7 +3382,7 @@
                     </select>
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V98 Lossless Full-Res CREX Engine (Mode-Isolated • Auto-Warm) • Memory only</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V99 Offline CREX/Cricbuzz + Permanent Numeric Player ID • Memory only</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -3395,6 +3399,10 @@
                     <div class="crex-player-rows" id="inn1BattersRows"></div>
                     <div style="display:flex;justify-content:flex-end;margin-top:8px;">
                         <button type="button" class="crex-add-row-btn" data-crex-add="inn1-bat">+ Add Batter</button>
+                    </div>
+                    <div style="margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,0.08);display:grid;grid-template-columns:86px 1fr;gap:6px;align-items:center;">
+                        <input type="number" id="inn1ExtrasInput" min="0" max="150" placeholder="Extras" title="1st Inn Extras Runs" style="padding:6px 8px;font-size:12px;text-align:center;border-radius:8px;">
+                        <input type="text" id="inn1ExtrasDetailInput" placeholder="Extras detail (e.g. b 0, lb 3, w 5, nb 0)" style="padding:6px 9px;font-size:11.5px;border-radius:8px;">
                     </div>
                 </div>
                 <div class="crex-block">
@@ -3421,6 +3429,10 @@
                     <div class="crex-player-rows" id="inn2BattersRows"></div>
                     <div style="display:flex;justify-content:flex-end;margin-top:8px;">
                         <button type="button" class="crex-add-row-btn" data-crex-add="inn2-bat">+ Add Batter</button>
+                    </div>
+                    <div style="margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,0.08);display:grid;grid-template-columns:86px 1fr;gap:6px;align-items:center;">
+                        <input type="number" id="inn2ExtrasInput" min="0" max="150" placeholder="Extras" title="2nd Inn Extras Runs" style="padding:6px 8px;font-size:12px;text-align:center;border-radius:8px;">
+                        <input type="text" id="inn2ExtrasDetailInput" placeholder="Extras detail (e.g. b 0, lb 3, w 5, nb 0)" style="padding:6px 9px;font-size:11.5px;border-radius:8px;">
                     </div>
                 </div>
                 <div class="crex-block">
@@ -3682,7 +3694,7 @@
 
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, setDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
         import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
         let createAIDashboard = (el) => {
             if (!el) return { update: () => {} };
@@ -3719,6 +3731,30 @@
             }
         } catch (prModErr) {
             console.warn("Pitch Report UI module fallback:", prModErr);
+        }
+        let fillMissingFinalSessionFromTotal = (inn) => inn;
+        try {
+            const sessMod = await import("./ocr-session-engine.js");
+            if (typeof sessMod.fillMissingFinalSessionFromTotal === "function") {
+                fillMissingFinalSessionFromTotal = sessMod.fillMissingFinalSessionFromTotal;
+            }
+        } catch (e) {}
+        let createPlayerRegistry = () => ({
+            getAllPlayers: () => [],
+            getById: () => null,
+            findPlayer: () => null,
+            resolvePlayerEntry: (x) => x,
+            ensurePlayerProfile: async () => null,
+            openProfileModal: () => {},
+            refresh: () => {}
+        });
+        try {
+            const plMod = await import("./player-registry.js");
+            if (typeof plMod.createPlayerRegistry === "function") {
+                createPlayerRegistry = plMod.createPlayerRegistry;
+            }
+        } catch (plErr) {
+            console.warn("Player Registry module fallback:", plErr);
         }
 
         const firebaseConfig = {
@@ -3770,6 +3806,21 @@
             showToast,
             onChange: () => applyFiltersAndRender()
         });
+        const playerRegistry = createPlayerRegistry({
+            containerEl: document.getElementById('tabPanePlayers'),
+            db,
+            collection,
+            doc,
+            setDoc,
+            updateDoc,
+            onSnapshot,
+            serverTimestamp,
+            getIsAdmin: () => isAdmin,
+            getAllMatches: () => allMatches,
+            showToast,
+            onPlayersChanged: () => applyFiltersAndRender()
+        });
+        window.openPlayerProfileById = (pidOrName) => playerRegistry.openProfileModal(pidOrName);
 
         const addModal = document.getElementById('addModal');
         const loginModal = document.getElementById('loginModal');
@@ -4159,8 +4210,10 @@
             return Array.from(namesSet).sort((a, b) => a.localeCompare(b));
         }
 
-        function findBowlerRecordedType(playerName) {
-            const pLow = String(playerName || '').trim().toLowerCase();
+        function findBowlerRecordedType(playerNameOrObj) {
+            const prof = playerRegistry.findPlayer(playerNameOrObj);
+            if (prof?.bowlType === 'spin' || prof?.bowlType === 'pace') return prof.bowlType;
+            const pLow = String(typeof playerNameOrObj === 'object' ? (playerNameOrObj?.name || '') : (playerNameOrObj || '')).trim().toLowerCase();
             if (!pLow) return null;
             for (let i = allMatches.length - 1; i >= 0; i--) {
                 const m = allMatches[i];
@@ -4182,26 +4235,61 @@
             const renderSuggestions = () => {
                 const query = inputEl.value.trim().toLowerCase();
                 const teamName = getTeamNameFn();
-                const pool = getTeamSuggestedPlayers(teamName, roleKind);
-                const matches = query
-                    ? pool.filter(nm => nm.toLowerCase().includes(query))
-                    : pool.slice(0, 8);
+                const teamPool = getTeamSuggestedPlayers(teamName, roleKind);
+                const regPlayers = playerRegistry.getAllPlayers() || [];
 
-                if (matches.length === 0) {
+                const items = [];
+                const seen = new Set();
+                // 1. Prioritize Permanent Registry Players matching query (by numeric ID, name, or alias)
+                for (const p of regPlayers) {
+                    const hay = `${p.playerId} ${p.name} ${(p.aliases || []).join(' ')} ${p.team || ''}`.toLowerCase();
+                    const teamMatch = teamName && String(p.team || '').toLowerCase() === teamName.toLowerCase();
+                    if ((query && hay.includes(query)) || (!query && teamMatch)) {
+                        const k = p.name.toLowerCase();
+                        if (!seen.has(k)) {
+                            seen.add(k);
+                            items.push({ name: p.name, playerId: p.playerId, bowlType: p.bowlType, role: p.role });
+                        }
+                    }
+                }
+                // 2. Supplement from team match history
+                for (const nm of teamPool) {
+                    const k = nm.toLowerCase();
+                    if (seen.has(k)) continue;
+                    if (!query || k.includes(query)) {
+                        const prof = playerRegistry.findPlayer(nm);
+                        seen.add(k);
+                        items.push({ name: prof?.name || nm, playerId: prof?.playerId || null, bowlType: prof?.bowlType || null, role: prof?.role || '' });
+                    }
+                }
+                // 3. Fallback global registry if empty
+                if (!query && items.length === 0) {
+                    for (const p of regPlayers.slice(0, 8)) {
+                        items.push({ name: p.name, playerId: p.playerId, bowlType: p.bowlType, role: p.role });
+                    }
+                }
+
+                const topItems = items.slice(0, 10);
+                if (topItems.length === 0) {
                     listEl.style.display = 'none';
                     listEl.innerHTML = '';
                     return;
                 }
 
-                listEl.innerHTML = matches.map(nm => `<li data-val="${nm.replace(/"/g, '&quot;')}">${nm.replace(/</g, '&lt;')}</li>`).join('');
+                listEl.innerHTML = topItems.map(it => {
+                    const idTag = it.playerId ? ` <span style="margin-left:auto;font-size:9.5px;color:#fde047;font-weight:800;">#${it.playerId}${it.bowlType === 'spin' ? ' • Spin' : (roleKind === 'bowl' ? ' • Fast' : '')}</span>` : '';
+                    return `<li data-val="${it.name.replace(/"/g, '&quot;')}" data-pid="${it.playerId || ''}">${it.name.replace(/</g, '&lt;')}${idTag}</li>`;
+                }).join('');
+
                 listEl.querySelectorAll('li').forEach(li => {
                     li.addEventListener('mousedown', (e) => {
                         e.preventDefault();
                         const chosen = li.getAttribute('data-val') || '';
+                        const pid = li.getAttribute('data-pid') || '';
                         inputEl.value = chosen;
                         listEl.style.display = 'none';
                         if (typeof onSelectCallback === 'function') {
-                            onSelectCallback(chosen);
+                            onSelectCallback(chosen, pid ? Number(pid) : null);
                         }
                     });
                 });
@@ -4266,9 +4354,11 @@
             return { label: 'Out', cls: 'is-out', sub: 'Live calculated', subColor: '#64748b', status: 'out', runOut: false, retiredHurt: false };
         }
 
-        function createBatterRowEl(data = {}, getTeamNameFn = () => '') {
+        function createBatterRowEl(rawData = {}, getTeamNameFn = () => '') {
+            const data = playerRegistry.resolvePlayerEntry(rawData) || rawData;
             const card = document.createElement('div');
             card.className = 'crex-player-card crex-bat-row';
+            if (data.playerId) card.dataset.playerId = String(data.playerId);
             const initMode = normalizeBatterDismissalMode(data);
             const initMeta = getBatterModeMeta(initMode);
             const initDismissedBy = String(data.dismissedBy || '').trim();
@@ -4306,7 +4396,7 @@
                     <input type="number" class="c-bat-6s" min="0" placeholder="6s" title="Sixes" value="${data.sixes ?? ''}">
                 </div>
                 <div class="crex-live-metric">
-                    <span>SR: <strong class="c-bat-sr">-</strong></span>
+                    <span>SR: <strong class="c-bat-sr">-</strong> <span class="c-pid-chip" style="margin-left:5px;font-size:9px;color:#94a3b8;font-weight:800;">${data.playerId ? `ID ${data.playerId}` : 'New ID'}</span></span>
                     <span class="c-bat-mode-lbl" style="color:${initMeta.subColor};font-size:9.5px;font-weight:700;">${autoOutLabel.replace(/</g, '&lt;')}</span>
                 </div>
             `;
@@ -4341,15 +4431,29 @@
 
             card.querySelectorAll('.c-bat-r, .c-bat-b').forEach(inp => inp.addEventListener('input', refreshSR));
             card.querySelector('.crex-remove-btn').addEventListener('click', () => card.remove());
-            attachYtSearchSuggest(card.querySelector('.c-bat-name'), card.querySelector('.yt-suggest-list'), getTeamNameFn, 'bat');
+            const syncBatPid = (nm, pidOverride = null) => {
+                const prof = pidOverride ? playerRegistry.getById(pidOverride) : playerRegistry.findPlayer(nm);
+                const chip = card.querySelector('.c-pid-chip');
+                if (prof) {
+                    card.dataset.playerId = String(prof.playerId);
+                    if (chip) { chip.textContent = `ID ${prof.playerId}`; chip.style.color = '#fde047'; }
+                } else {
+                    delete card.dataset.playerId;
+                    if (chip) { chip.textContent = 'New ID'; chip.style.color = '#94a3b8'; }
+                }
+            };
+            card.querySelector('.c-bat-name').addEventListener('change', (e) => syncBatPid(e.target.value));
+            attachYtSearchSuggest(card.querySelector('.c-bat-name'), card.querySelector('.yt-suggest-list'), getTeamNameFn, 'bat', (chosen, pid) => syncBatPid(chosen, pid));
             refreshSR();
             return card;
         }
 
-        function createBowlerRowEl(data = {}, getTeamNameFn = () => '', batContainerId = 'inn1BattersRows') {
+        function createBowlerRowEl(rawData = {}, getTeamNameFn = () => '', batContainerId = 'inn1BattersRows') {
+            const data = playerRegistry.resolvePlayerEntry(rawData) || rawData;
             const card = document.createElement('div');
             card.className = 'crex-player-card crex-bowl-row';
             card.dataset.batContainerId = batContainerId;
+            if (data.playerId) card.dataset.playerId = String(data.playerId);
             const bType = data.bowlType === 'spin' ? 'spin' : 'pace';
             card.dataset.bowlType = bType;
             const typeLabel = bType === 'spin' ? 'Spinner' : 'Faster';
@@ -4374,8 +4478,8 @@
                 </div>
 
                 <div class="crex-live-metric">
-                    <span>Econ: <strong class="c-bowl-econ">-</strong></span>
-                    <span style="color:#64748b;font-size:9.5px;">Live calculated</span>
+                    <span>Econ: <strong class="c-bowl-econ">-</strong> <span class="c-pid-chip" style="margin-left:5px;font-size:9px;color:#94a3b8;font-weight:800;">${data.playerId ? `ID ${data.playerId}` : 'New ID'}</span></span>
+                    <span style="color:#64748b;font-size:9.5px;">Auto-Profile Sync</span>
                 </div>
             `;
 
@@ -4404,10 +4508,16 @@
                 card.querySelector('.yt-suggest-list'),
                 getTeamNameFn,
                 'bowl',
-                (chosenName) => {
-                    const detected = findBowlerRecordedType(chosenName);
-                    if (detected) {
-                        applyBowlRole(detected);
+                (chosenName, pidOverride = null) => {
+                    const prof = pidOverride ? playerRegistry.getById(pidOverride) : playerRegistry.findPlayer(chosenName);
+                    const chip = card.querySelector('.c-pid-chip');
+                    if (prof) {
+                        card.dataset.playerId = String(prof.playerId);
+                        if (chip) { chip.textContent = `ID ${prof.playerId}`; chip.style.color = '#fde047'; }
+                        applyBowlRole(prof.bowlType);
+                    } else {
+                        const detected = findBowlerRecordedType(chosenName);
+                        if (detected) applyBowlRole(detected);
                     }
                 }
             );
@@ -4835,6 +4945,10 @@
                         scanMode,
                         targetInnings: targetInningsNum,
                         format: m?.format || 'T20',
+                        existingMatchMeta: {
+                            1: { team: m?.team1 || null, runs: m?.inn1?.runs || 0, wkts: m?.inn1?.wkts ?? null, overs: m?.inn1?.overs || 0 },
+                            2: { team: m?.team2 || null, runs: m?.inn2?.runs || 0, wkts: m?.inn2?.wkts ?? null, overs: m?.inn2?.overs || 0 }
+                        },
                         existingBatKeys,
                         existingBowlKeys,
                         onStatus: (msg) => {
@@ -4871,24 +4985,34 @@
                         const allowedNewBats = Math.max(0, 11 - currentBatCount);
                         const battersToAppend = (result.batters || []).slice(0, allowedNewBats);
                         battersToAppend.forEach(item => {
-                            const rowEl = createBatterRowEl(item, () => batTeam);
+                            const resolvedItem = playerRegistry.resolvePlayerEntry(item);
+                            const rowEl = createBatterRowEl(resolvedItem, () => batTeam);
                             batHost.appendChild(rowEl);
                             attachReorderControls(rowEl, targetBatHostId);
                             appendedBats++;
                         });
-                        // Same-image re-upload: merge into existing rows by key instead of rejecting!
                         (result.updatedBatters || []).forEach(item => {
-                            if (mergeIntoExistingBatRow(batHost, item)) mergedBats++;
+                            const resolvedItem = playerRegistry.resolvePlayerEntry(item);
+                            if (mergeIntoExistingBatRow(batHost, resolvedItem)) mergedBats++;
                         });
                         if (appendedBats > 0) renumberCrexOrder(targetBatHostId);
+
+                        // Populate Extras input immediately when detected or derived!
+                        if (result.extras && result.extras.total != null) {
+                            const extInp = document.getElementById(isInn2 ? 'inn2ExtrasInput' : 'inn1ExtrasInput');
+                            const extDet = document.getElementById(isInn2 ? 'inn2ExtrasDetailInput' : 'inn1ExtrasDetailInput');
+                            if (extInp) extInp.value = result.extras.total;
+                            if (extDet && result.extras.detail) extDet.value = result.extras.detail;
+                        }
                     }
 
                     let appendedBowls = 0, mergedBowls = 0;
                     if (allowBowlWrite && bowlHost) {
                         (result.bowlers || []).forEach(item => {
-                            const recordedRole = findBowlerRecordedType(item.name);
-                            if (recordedRole) item.bowlType = recordedRole;
-                            const rowEl = createBowlerRowEl(item, () => bowlTeam, targetBatHostId);
+                            const resolvedItem = playerRegistry.resolvePlayerEntry(item);
+                            const recordedRole = findBowlerRecordedType(resolvedItem);
+                            if (recordedRole) resolvedItem.bowlType = recordedRole;
+                            const rowEl = createBowlerRowEl(resolvedItem, () => bowlTeam, targetBatHostId);
                             bowlHost.appendChild(rowEl);
                             attachReorderControls(rowEl, targetBowlHostId);
                             appendedBowls++;
@@ -4992,6 +5116,14 @@
 
         function hydrateCrexContainers(m) {
             resetCrexContainers();
+            const e1 = document.getElementById('inn1ExtrasInput');
+            const ed1 = document.getElementById('inn1ExtrasDetailInput');
+            const e2 = document.getElementById('inn2ExtrasInput');
+            const ed2 = document.getElementById('inn2ExtrasDetailInput');
+            if (e1) e1.value = (m.inn1?.extras !== null && m.inn1?.extras !== undefined) ? m.inn1.extras : '';
+            if (ed1) ed1.value = m.inn1?.extrasDetail || '';
+            if (e2) e2.value = (m.inn2?.extras !== null && m.inn2?.extras !== undefined) ? m.inn2.extras : '';
+            if (ed2) ed2.value = m.inn2?.extrasDetail || '';
             const t1 = m.team1 || '';
             const t2 = m.team2 || '';
             const map = [
@@ -5027,7 +5159,9 @@
                 const meta = getBatterModeMeta(dMode);
                 const dBy = String(row.dataset.dismissedBy || '').trim();
                 const dTxt = String(row.dataset.dismissalText || '').trim();
+                const pidNum = row.dataset.playerId && /^\d+$/.test(row.dataset.playerId) ? Number(row.dataset.playerId) : null;
                 const entry = {
+                    ...(pidNum ? { playerId: pidNum } : {}),
                     name: name || 'Batter',
                     dismissalMode: dMode,
                     status: meta.status,
@@ -5059,7 +5193,8 @@
                 const bt = row.dataset.bowlType === 'spin' ? 'spin' : 'pace';
                 let dism = [];
                 try { dism = JSON.parse(row.dataset.dismissals || '[]'); } catch (e) {}
-                const entry = { name: name || 'Bowler', bowlType: bt, ...(Array.isArray(dism) && dism.length ? { dismissals: dism } : {}) };
+                const pidNum = row.dataset.playerId && /^\d+$/.test(row.dataset.playerId) ? Number(row.dataset.playerId) : null;
+                const entry = { ...(pidNum ? { playerId: pidNum } : {}), name: name || 'Bowler', bowlType: bt, ...(Array.isArray(dism) && dism.length ? { dismissals: dism } : {}) };
                 if (oRaw !== '') entry.o = Math.max(0, parseFloat(oRaw) || 0);
                 if (mRaw !== '') entry.m = Math.max(0, parseInt(mRaw, 10) || 0);
                 if (rRaw !== '') entry.r = Math.max(0, parseInt(rRaw, 10) || 0);
@@ -5070,8 +5205,8 @@
         }
 
         function buildCrexPreviewTables(inn) {
-            const batters = Array.isArray(inn?.batters) ? inn.batters : [];
-            const bowlers = Array.isArray(inn?.bowlers) ? inn.bowlers : [];
+            const batters = Array.isArray(inn?.batters) ? inn.batters.map(b => playerRegistry.resolvePlayerEntry(b)) : [];
+            const bowlers = Array.isArray(inn?.bowlers) ? inn.bowlers.map(bw => playerRegistry.resolvePlayerEntry(bw)) : [];
             if (batters.length === 0 && bowlers.length === 0) return '';
 
             const bowlerNames = bowlers
@@ -5147,8 +5282,9 @@
                                     } else {
                                         statusSub = `<div style="font-size:9px;color:#94a3b8;font-weight:700;">OUT</div>`;
                                     }
+                                    const pidTag = b.playerId ? `<span onclick="event.stopPropagation(); openPlayerProfileById(${b.playerId});" style="font-size:8.5px;color:#facc15;margin-left:4px;cursor:pointer;opacity:0.85;" title="View/Edit Player Profile">#${b.playerId}</span>` : '';
                                     return `<tr>
-                                        <td>${rawBatName.replace(/</g, '&lt;')}${isNotOut ? statusSub : ''}${!isNotOut ? statusSub : ''}</td>
+                                        <td><span onclick="event.stopPropagation(); openPlayerProfileById('${b.playerId || rawBatName.replace(/'/g, "\\'")}');" style="cursor:pointer;">${rawBatName.replace(/</g, '&lt;')}</span>${pidTag}${isNotOut ? statusSub : ''}${!isNotOut ? statusSub : ''}</td>
                                         <td class="crex-hi">${rDisp}</td>
                                         <td>${bDisp}</td>
                                         <td>${f4Disp}</td>
@@ -5156,6 +5292,18 @@
                                         <td>${srDisp}</td>
                                     </tr>`;
                                 }).join('')}
+                                ${(() => {
+                                    const batSum = batters.reduce((s, x) => s + (Number(x.r) || 0), 0);
+                                    const explicitExt = (inn?.extras !== null && inn?.extras !== undefined && inn?.extras !== '') ? Number(inn.extras) : null;
+                                    const derivedExt = (explicitExt === null && Number(inn?.runs) > batSum) ? (Number(inn.runs) - batSum) : null;
+                                    const extVal = explicitExt !== null ? explicitExt : derivedExt;
+                                    if (extVal === null) return '';
+                                    const det = inn?.extrasDetail ? ` (${String(inn.extrasDetail).replace(/</g, '&lt;')})` : (derivedExt !== null ? ' (auto)' : '');
+                                    return `<tr style="background:rgba(250,204,21,0.06);">
+                                        <td colspan="5" style="color:#fde68a;font-size:10.5px;font-weight:700;">Extras${det}</td>
+                                        <td class="crex-hi">${extVal}</td>
+                                    </tr>`;
+                                })()}
                             </tbody>
                         </table>
                     </div>
@@ -5179,8 +5327,9 @@
                                     const wDisp = (bw.w !== undefined && bw.w !== null) ? bw.w : '-';
                                     const econDisp = calcEconomy(bw.r, bw.o);
                                     const roleBadge = bw.bowlType === 'spin' ? '<span class="crex-role-tag is-spin">Spinner</span>' : '<span class="crex-role-tag is-fast">Faster</span>';
+                                    const bPidTag = bw.playerId ? `<span onclick="event.stopPropagation(); openPlayerProfileById(${bw.playerId});" style="font-size:8.5px;color:#facc15;margin-left:3px;cursor:pointer;opacity:0.85;">#${bw.playerId}</span>` : '';
                                     return `<tr>
-                                        <td>${String(bw.name || 'Bowler').replace(/</g, '&lt;')}${roleBadge}</td>
+                                        <td><span onclick="event.stopPropagation(); openPlayerProfileById('${bw.playerId || String(bw.name || '').replace(/'/g, "\\'")}');" style="cursor:pointer;">${String(bw.name || 'Bowler').replace(/</g, '&lt;')}</span>${bPidTag}${roleBadge}</td>
                                         <td>${oDisp}</td>
                                         <td>${mDisp}</td>
                                         <td>${rDisp}</td>
@@ -5287,10 +5436,45 @@
             btn.disabled = true;
             btn.textContent = "Saving...";
 
-            const b1 = collectNonEmptyBatters('inn1BattersRows');
-            const bw1 = collectNonEmptyBowlers('inn1BowlersRows');
-            const b2 = collectNonEmptyBatters('inn2BattersRows');
-            const bw2 = collectNonEmptyBowlers('inn2BowlersRows');
+            const rawB1 = collectNonEmptyBatters('inn1BattersRows');
+            const rawBw1 = collectNonEmptyBowlers('inn1BowlersRows');
+            const rawB2 = collectNonEmptyBatters('inn2BattersRows');
+            const rawBw2 = collectNonEmptyBowlers('inn2BowlersRows');
+
+            // Permanent Numerical Main Player ID binding & Firestore `players` auto-creation!
+            const bindPermanentIds = async (list, kind, teamName) => {
+                const bound = [];
+                for (const item of list) {
+                    const prof = await playerRegistry.ensurePlayerProfile(item, { kind, team: teamName });
+                    if (prof) {
+                        bound.push({
+                            ...item,
+                            playerId: prof.playerId,
+                            name: prof.name,
+                            ...(kind === 'bowl' ? { bowlType: prof.bowlType } : {})
+                        });
+                    } else {
+                        bound.push(item);
+                    }
+                }
+                return bound;
+            };
+
+            const b1 = await bindPermanentIds(rawB1, 'bat', m.team1 || '');
+            const bw1 = await bindPermanentIds(rawBw1, 'bowl', m.team2 || '');
+            const b2 = await bindPermanentIds(rawB2, 'bat', m.team2 || '');
+            const bw2 = await bindPermanentIds(rawBw2, 'bowl', m.team1 || '');
+
+            const readExtrasUi = (numId, detId, prevInn, ocrMeta) => {
+                const rawVal = document.getElementById(numId)?.value?.trim() ?? '';
+                const detVal = document.getElementById(detId)?.value?.trim() ?? '';
+                const num = rawVal !== '' ? Math.max(0, parseInt(rawVal, 10) || 0)
+                    : (ocrMeta?.extras?.total ?? (prevInn?.extras != null ? Number(prevInn.extras) : null));
+                const det = detVal || ocrMeta?.extras?.detail || prevInn?.extrasDetail || '';
+                return { total: num, detail: det };
+            };
+            const ext1 = readExtrasUi('inn1ExtrasInput', 'inn1ExtrasDetailInput', m.inn1, pendingOcrInnMeta.inn1);
+            const ext2 = readExtrasUi('inn2ExtrasInput', 'inn2ExtrasDetailInput', m.inn2, pendingOcrInnMeta.inn2);
 
             const sumBowlerWktsByType = (bwList, targetType) => bwList.reduce((acc, item) => {
                 const role = item?.bowlType === 'spin' ? 'spin' : 'pace';
@@ -5332,43 +5516,58 @@
                 return Number(`${Math.floor(totalBalls / 6)}.${totalBalls % 6}`);
             };
 
-            // Rule R2: Header is the authoritative source of truth for runs, wickets & overs.
-            // Player rows NEVER overwrite header totals or overs!
-            const reconcileAndApplyInn = (innObj, batList, bowlList, ocrMeta) => {
-                if (ocrMeta?.extras) innObj.extras = ocrMeta.extras.total;
+            // V99 Reconciliation:
+            // - Header totalMeta is authoritative when present.
+            // - Always counts Extras into total runs (`batSum + extras`) so `134` + `8` = `142`!
+            // - Fixes `wkts === 0` bug (`!(Number(innObj.wkts) > 0)`) so `134/0` becomes `142/6`!
+            // - Auto-derives missing final session (`ov20`) from `runs - (ov6 + ov10 + ov15)`!
+            const reconcileAndApplyInn = (innObj, batList, bowlList, ocrMeta, extInfo) => {
+                if (extInfo?.total !== null && extInfo?.total !== undefined) {
+                    innObj.extras = Number(extInfo.total);
+                }
+                if (extInfo?.detail) {
+                    innObj.extrasDetail = extInfo.detail;
+                }
+
+                const batSum = batList.reduce((s, p) => s + (Number(p.r) || 0), 0);
+                const extNum = Number(innObj.extras) || 0;
+                const batPlusExtras = batSum + extNum;
 
                 if (ocrMeta?.totalMeta?.runs != null) {
                     innObj.runs = Number(ocrMeta.totalMeta.runs);
-                } else if (batList.length > 0 && !(Number(innObj.runs) > 0)) {
-                    const batSum = batList.reduce((s, p) => s + (Number(p.r) || 0), 0);
-                    const ext = Number(innObj.extras) || 0;
-                    if (batSum + ext > 0) innObj.runs = batSum + ext;
+                    if (innObj.extras == null && batList.length > 0 && innObj.runs > batSum && (innObj.runs - batSum) <= 45) {
+                        innObj.extras = innObj.runs - batSum;
+                        if (!innObj.extrasDetail) innObj.extrasDetail = 'auto';
+                    }
+                } else if (batList.length > 0) {
+                    const curRuns = Number(innObj.runs) || 0;
+                    if (curRuns === 0 || (extNum > 0 && curRuns === batSum)) {
+                        innObj.runs = batPlusExtras;
+                    }
                 }
 
                 if (ocrMeta?.totalMeta?.wkts != null) {
                     innObj.wkts = Math.min(10, Math.max(0, Number(ocrMeta.totalMeta.wkts)));
-                } else if (batList.length > 0 && (innObj.wkts === null || innObj.wkts === undefined)) {
+                } else if (batList.length > 0 && !(Number(innObj.wkts) > 0)) {
                     const calcWkts = batList.filter(p => p.status !== 'not_out' && p.status !== 'retired_hurt').length;
-                    innObj.wkts = Math.min(10, calcWkts);
+                    if (calcWkts > 0) innObj.wkts = Math.min(10, calcWkts);
                 }
 
                 if (ocrMeta?.totalMeta?.overs != null && Number(ocrMeta.totalMeta.overs) > 0) {
                     innObj.overs = Number(ocrMeta.totalMeta.overs);
+                } else if (bowlList.length > 0 && !(Number(innObj.overs) > 0)) {
+                    const cOv = sumOversCricket(bowlList);
+                    if (cOv > 0 && cOv <= 50) innObj.overs = cOv;
                 }
 
-                // Apply validated FOW phase wickets & Session Pass phase runs (including derived 16-17 / 16-18.2 final bracket)
                 if (ocrMeta?.phaseWkts) {
                     ['ov6Wkt', 'ov10Wkt', 'ov15Wkt', 'ov20Wkt'].forEach(k => {
-                        if (ocrMeta.phaseWkts[k] != null) {
-                            innObj[k] = ocrMeta.phaseWkts[k];
-                        }
+                        if (ocrMeta.phaseWkts[k] != null) innObj[k] = ocrMeta.phaseWkts[k];
                     });
                 }
                 if (ocrMeta?.phaseRuns) {
                     ['ov6', 'ov10', 'ov15', 'ov20'].forEach(k => {
-                        if (ocrMeta.phaseRuns[k] != null) {
-                            innObj[k] = ocrMeta.phaseRuns[k];
-                        }
+                        if (ocrMeta.phaseRuns[k] != null) innObj[k] = ocrMeta.phaseRuns[k];
                     });
                 }
                 if (Array.isArray(ocrMeta?.fow) && ocrMeta.fow.length > 0) {
@@ -5377,13 +5576,16 @@
                 if (Array.isArray(ocrMeta?.partialSessions) && ocrMeta.partialSessions.length > 0) {
                     innObj.partialSessions = ocrMeta.partialSessions;
                 }
+
+                // Auto-derive missing final session (e.g. 2nd Inn 16-20 ov = totalRuns - (ov6+ov10+ov15))!
+                fillMissingFinalSessionFromTotal(innObj);
             };
 
-            if (b1.length > 0 || bw1.length > 0 || pendingOcrInnMeta.inn1) {
-                reconcileAndApplyInn(nextInn1, b1, bw1, pendingOcrInnMeta.inn1);
+            if (b1.length > 0 || bw1.length > 0 || pendingOcrInnMeta.inn1 || ext1.total !== null) {
+                reconcileAndApplyInn(nextInn1, b1, bw1, pendingOcrInnMeta.inn1, ext1);
             }
-            if (b2.length > 0 || bw2.length > 0 || pendingOcrInnMeta.inn2) {
-                reconcileAndApplyInn(nextInn2, b2, bw2, pendingOcrInnMeta.inn2);
+            if (b2.length > 0 || bw2.length > 0 || pendingOcrInnMeta.inn2 || ext2.total !== null) {
+                reconcileAndApplyInn(nextInn2, b2, bw2, pendingOcrInnMeta.inn2, ext2);
             }
 
             // Persist parsed Match Result banner so UI never stays "Result Pending" when a banner matched!
@@ -5635,6 +5837,9 @@
                 winner: winner
             };
 
+            fillMissingFinalSessionFromTotal(payload.inn1);
+            fillMissingFinalSessionFromTotal(payload.inn2);
+
             try {
                 if (currentEditId) {
                     await updateDoc(doc(db, "matches", currentEditId), payload);
@@ -5740,7 +5945,8 @@
                 document.getElementById('tabPaneDeep').classList.toggle('active', target === 'deep');
                 document.getElementById('tabPaneAI').classList.toggle('active', target === 'ai');
                 document.getElementById('tabPanePitch').classList.toggle('active', target === 'pitch');
-                if (target === 'ai' || target === 'pitch') {
+                document.getElementById('tabPanePlayers').classList.toggle('active', target === 'players');
+                if (target === 'ai' || target === 'pitch' || target === 'players') {
                     applyFiltersAndRender();
                 }
             });
@@ -6099,6 +6305,7 @@
             updateStats(filtered);
             renderList(filtered);
             try { pitchReportTool.refresh(); } catch (e) {}
+            try { playerRegistry.refresh(); } catch (e) {}
             aiDashboard.update({
                 allMatches,
                 filteredMatches: filtered,
@@ -6195,8 +6402,9 @@
                 w1 += m.inn1?.wkts || 0; w2 += m.inn2?.wkts || 0;
                 const getInnPaceSpin = (inn) => {
                     if (Array.isArray(inn?.bowlers) && inn.bowlers.length > 0) {
-                        const pSum = inn.bowlers.reduce((acc, b) => acc + ((b?.bowlType !== 'spin' && Number(b?.w) > 0) ? Number(b.w) : 0), 0);
-                        const sSum = inn.bowlers.reduce((acc, b) => acc + ((b?.bowlType === 'spin' && Number(b?.w) > 0) ? Number(b.w) : 0), 0);
+                        const resolved = inn.bowlers.map(b => playerRegistry.resolvePlayerEntry(b));
+                        const pSum = resolved.reduce((acc, b) => acc + ((b?.bowlType !== 'spin' && Number(b?.w) > 0) ? Number(b.w) : 0), 0);
+                        const sSum = resolved.reduce((acc, b) => acc + ((b?.bowlType === 'spin' && Number(b?.w) > 0) ? Number(b.w) : 0), 0);
                         return { p: pSum, s: sSum };
                     }
                     return { p: (inn?.pacers || 0), s: (inn?.spinners || 0) };
@@ -6417,8 +6625,8 @@ function fmtSessVal(val) {
                     </div>
                     ${buildSessGrid(m.inn1)}
                     <div class="preview-bowl-line">
-                        <span>Pacers Wkts: <strong>${Array.isArray(m.inn1?.bowlers) && m.inn1.bowlers.length ? m.inn1.bowlers.reduce((s, b) => s + ((b.bowlType !== 'spin' && Number(b.w) > 0) ? Number(b.w) : 0), 0) : (m.inn1?.pacers ?? 0)}</strong></span>
-                        <span>Spinners Wkts: <strong>${Array.isArray(m.inn1?.bowlers) && m.inn1.bowlers.length ? m.inn1.bowlers.reduce((s, b) => s + ((b.bowlType === 'spin' && Number(b.w) > 0) ? Number(b.w) : 0), 0) : (m.inn1?.spinners ?? 0)}</strong></span>
+                        <span>Pacers Wkts: <strong>${Array.isArray(m.inn1?.bowlers) && m.inn1.bowlers.length ? m.inn1.bowlers.map(x => playerRegistry.resolvePlayerEntry(x)).reduce((s, b) => s + ((b.bowlType !== 'spin' && Number(b.w) > 0) ? Number(b.w) : 0), 0) : (m.inn1?.pacers ?? 0)}</strong></span>
+                        <span>Spinners Wkts: <strong>${Array.isArray(m.inn1?.bowlers) && m.inn1.bowlers.length ? m.inn1.bowlers.map(x => playerRegistry.resolvePlayerEntry(x)).reduce((s, b) => s + ((b.bowlType === 'spin' && Number(b.w) > 0) ? Number(b.w) : 0), 0) : (m.inn1?.spinners ?? 0)}</strong></span>
                     </div>
                     ${buildCrexPreviewTables(m.inn1)}
                 </div>
@@ -6430,8 +6638,8 @@ function fmtSessVal(val) {
                     </div>
                     ${buildSessGrid(m.inn2)}
                     <div class="preview-bowl-line">
-                        <span>Pacers Wkts: <strong>${Array.isArray(m.inn2?.bowlers) && m.inn2.bowlers.length ? m.inn2.bowlers.reduce((s, b) => s + ((b.bowlType !== 'spin' && Number(b.w) > 0) ? Number(b.w) : 0), 0) : (m.inn2?.pacers ?? 0)}</strong></span>
-                        <span>Spinners Wkts: <strong>${Array.isArray(m.inn2?.bowlers) && m.inn2.bowlers.length ? m.inn2.bowlers.reduce((s, b) => s + ((b.bowlType === 'spin' && Number(b.w) > 0) ? Number(b.w) : 0), 0) : (m.inn2?.spinners ?? 0)}</strong></span>
+                        <span>Pacers Wkts: <strong>${Array.isArray(m.inn2?.bowlers) && m.inn2.bowlers.length ? m.inn2.bowlers.map(x => playerRegistry.resolvePlayerEntry(x)).reduce((s, b) => s + ((b.bowlType !== 'spin' && Number(b.w) > 0) ? Number(b.w) : 0), 0) : (m.inn2?.pacers ?? 0)}</strong></span>
+                        <span>Spinners Wkts: <strong>${Array.isArray(m.inn2?.bowlers) && m.inn2.bowlers.length ? m.inn2.bowlers.map(x => playerRegistry.resolvePlayerEntry(x)).reduce((s, b) => s + ((b.bowlType === 'spin' && Number(b.w) > 0) ? Number(b.w) : 0), 0) : (m.inn2?.spinners ?? 0)}</strong></span>
                     </div>
                     ${buildCrexPreviewTables(m.inn2)}
                 </div>

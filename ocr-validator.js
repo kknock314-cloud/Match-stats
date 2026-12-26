@@ -311,7 +311,21 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
     const fowByInnings = { 1: [], 2: [] };
     const fowStageLogs = [];
     const sessionRowsByInnings = { 1: [], 2: [] };
-    const inningsHeaderMeta = { 1: {}, 2: {} };
+    const existingMatchMeta = options.existingMatchMeta || {};
+    const inningsHeaderMeta = {
+        1: {
+            team: existingMatchMeta[1]?.team || null,
+            totalRuns: existingMatchMeta[1]?.runs > 0 ? Number(existingMatchMeta[1].runs) : null,
+            wickets: existingMatchMeta[1]?.wkts != null && existingMatchMeta[1]?.runs > 0 ? Number(existingMatchMeta[1].wkts) : null,
+            overs: existingMatchMeta[1]?.overs > 0 ? String(existingMatchMeta[1].overs) : null
+        },
+        2: {
+            team: existingMatchMeta[2]?.team || null,
+            totalRuns: existingMatchMeta[2]?.runs > 0 ? Number(existingMatchMeta[2].runs) : null,
+            wickets: existingMatchMeta[2]?.wkts != null && existingMatchMeta[2]?.runs > 0 ? Number(existingMatchMeta[2].wkts) : null,
+            overs: existingMatchMeta[2]?.overs > 0 ? String(existingMatchMeta[2].overs) : null
+        }
+    };
     const powerplay = [];
     const ppKeySet = new Set();
     const didNotBatSet = new Set();
@@ -532,6 +546,15 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
 
     if (allowBat && batters.length > 0) {
         const batRunsSum = batters.reduce((s, b) => s + (Number(b.r) || 0), 0);
+        if (!extras && effTotalRuns !== null && effTotalRuns > batRunsSum) {
+            const gap = effTotalRuns - batRunsSum;
+            const outCount = batters.filter(b => b.status !== 'not_out' && b.status !== 'retired_hurt').length;
+            const likelyFullCard = (effTotalWkts !== null && outCount >= effTotalWkts) || batters.length >= 6;
+            if (likelyFullCard && gap > 0 && gap <= 45) {
+                extras = { total: gap, b: 0, lb: 0, w: 0, nb: 0, p: 0, detail: 'Derived (Total - Batters)', source: 'derived_from_total', partsValid: true, partsSum: gap };
+                repairs.push(`Extras derived from Total (${effTotalRuns}) - Batters (${batRunsSum}) = ${gap}`);
+            }
+        }
         const extrasRuns = extras ? (Number(extras.total) || 0) : 0;
         const computedTotalRuns = batRunsSum + extrasRuns;
         if (effTotalRuns !== null) {

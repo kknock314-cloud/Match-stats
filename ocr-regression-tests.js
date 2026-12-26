@@ -225,3 +225,41 @@ export function runV98AddendumV3Suite() {
     console.table(results);
     return { passed, total: results.length, results };
 }
+
+
+import { calculateInningsSessionPhases, fillMissingFinalSessionFromTotal } from './ocr-session-engine.js';
+import { isValidNumericPlayerId, canonicalAliasKey as regAliasKey } from './player-registry.js';
+
+export function runV99VerificationSuite() {
+    const results = [];
+    const chk = (name, exp, act) => {
+        const e = JSON.stringify(exp), a = JSON.stringify(act);
+        results.push({ name, pass: e === a, expected: e, actual: a });
+    };
+
+    // 1. BRH 2nd innings 142-6 (20.0): CREX Summary only has 6, 10, 15 overs (36, 71, 103) — NO 20 Overs row!
+    // Even if overs wasn't parsed (overs: null), totalRuns=142 MUST auto-derive 16-20 = 142 - 103 = 39!
+    const brhNoOvers = calculateInningsSessionPhases(
+        [{ over: 6, pass: 36 }, { over: 10, pass: 71 }, { over: 15, pass: 103 }],
+        { totalRuns: 142, wickets: 6, overs: null },
+        null, 2
+    );
+    chk('BRH 2nd Inn missing 20o row auto-derived (overs=null): 36,35,32,39', { ov6: 36, ov10: 35, ov15: 32, ov20: 39 }, brhNoOvers.pitchStatsPhaseRuns);
+
+    // 2. Direct fillMissingFinalSessionFromTotal helper on match doc
+    const docInn2 = { runs: 142, wkts: 6, overs: 20, ov6: 36, ov10: 35, ov15: 32, ov20: null, ov6Wkt: 2, ov10Wkt: 0, ov15Wkt: 2, ov20Wkt: null };
+    fillMissingFinalSessionFromTotal(docInn2);
+    chk('fillMissingFinalSessionFromTotal fills ov20=39 & ov20Wkt=2', { ov20: 39, ov20Wkt: 2 }, { ov20: docInn2.ov20, ov20Wkt: docInn2.ov20Wkt });
+
+    // 3. Cricbuzz Extras line "Extras   8   b 0, lb 3, w 5, nb 0, p 0"
+    const ext = parseExtrasRow('Extras   8   b 0, lb 3, w 5, nb 0, p 0');
+    chk('Cricbuzz Extras 8 parsed + detail "lb 3, w 5"', { total: 8, lb: 3, w: 5, detail: 'lb 3, w 5', valid: true }, { total: ext?.total, lb: ext?.lb, w: ext?.w, detail: ext?.detail, valid: ext?.partsValid });
+
+    // 4. Permanent Numerical Player ID validation & alias resolution
+    chk('Player ID strictly numerical (1001 valid, "P1001" invalid)', [true, false, false], [isValidNumericPlayerId(1001), isValidNumericPlayerId('P1001'), isValidNumericPlayerId('abc')]);
+    chk('Permanent profile alias resolution (Sean Anthony Abbott == S A Abbott == Sean Abbott)', true, regAliasKey('Sean Anthony Abbott') === regAliasKey('S A Abbott') && regAliasKey('S A Abbott') === regAliasKey('Sean Abbott'));
+
+    const passed = results.filter(r => r.pass).length;
+    console.table(results);
+    return { passed, total: results.length, results };
+}

@@ -441,6 +441,7 @@ export function scanScorecardScreenshots(files, options = {}) {
             scanMode = 'auto',
             targetInnings = 1,
             format = 'T20',
+            existingMatchMeta = null,
             existingBatKeys = new Set(),
             existingBowlKeys = new Set(),
             onStatus = null
@@ -473,7 +474,7 @@ export function scanScorecardScreenshots(files, options = {}) {
         }
 
         const merged = mergeAndValidateExtractions(frames, existingBatKeys, existingBowlKeys, {
-            scanMode, targetInnings, format
+            scanMode, targetInnings, format, existingMatchMeta
         });
 
         const primaryProfile = frames[0]?.visualProfile || {};

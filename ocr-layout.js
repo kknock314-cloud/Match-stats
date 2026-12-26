@@ -542,12 +542,19 @@ export function isLikelyDismissalRow(row, provider = 'crex-dark') {
  */
 export function parseExtrasRow(rawText) {
     // Strip "Catch Drops (N)" on the right before parsing extras parts
-    const clean = String(rawText || '').replace(/catch\s+drops?\s*\(\s*\d+\s*\)/gi, '').trim();
-    const em = clean.match(/extras[:\s]*(\d{1,3})\b/i);
+    const clean = String(rawText || '')
+        .replace(/catch\s+drops?\s*\(\s*\d+\s*\)/gi, '')
+        .replace(/[|]/g, '1')
+        .trim();
+    const em = clean.match(/extras[:\s\-]*([0-9oO]{1,3})\b/i);
     if (!em) return null;
 
-    const extTotal = parseInt(em[1], 10);
-    const rest = clean.slice(clean.toLowerCase().indexOf(em[0].toLowerCase()) + em[0].length);
+    const extTotal = parseInt(em[1].replace(/[oO]/g, '0'), 10);
+    if (Number.isNaN(extTotal) || extTotal < 0 || extTotal > 120) return null;
+
+    const rest = clean.slice(clean.toLowerCase().indexOf(em[0].toLowerCase()) + em[0].length)
+        .replace(/\b([bwl]|lb|wd|nb|pen|p)\s*[oO]\b/gi, '$1 0');
+
     const bM = rest.match(/(?:\bb\s*(\d+)|(\d+)\s*b\b)/i);
     const lbM = rest.match(/(?:\blb\s*(\d+)|(\d+)\s*lb\b)/i);
     const wM = rest.match(/(?:\b(?:w|wd)\s*(\d+)|(\d+)\s*(?:w|wd)\b)/i);
@@ -562,9 +569,19 @@ export function parseExtrasRow(rawText) {
     const partsSum = b + lb + w + nb + p;
     const hasParts = /\b(b|lb|w|wd|nb|p|pen)\b/i.test(rest);
 
+    const nonZeroParts = [];
+    if (b > 0) nonZeroParts.push(`b ${b}`);
+    if (lb > 0) nonZeroParts.push(`lb ${lb}`);
+    if (w > 0) nonZeroParts.push(`w ${w}`);
+    if (nb > 0) nonZeroParts.push(`nb ${nb}`);
+    if (p > 0) nonZeroParts.push(`p ${p}`);
+    const detail = nonZeroParts.length > 0 ? nonZeroParts.join(', ') : (hasParts ? 'b 0, lb 0, w 0, nb 0, p 0' : '');
+
     return {
         total: extTotal,
         b, lb, w, nb, p,
+        detail,
+        source: 'ocr_extras_row',
         partsValid: !hasParts || partsSum === extTotal,
         partsSum
     };

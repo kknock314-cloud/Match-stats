@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pitchstats-v98-crex-v3';
-const OCR_ASSET_CACHE = 'pitchstats-v98-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v99-playerid-sync';
+const OCR_ASSET_CACHE = 'pitchstats-v99-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const PRECACHE_ASSETS = [
   './ai-engine.js',
   './pitch-intelligence.js',
   './pitch-report-ui.js',
+  './player-registry.js',
   './ocr-vision.js',
   './ocr-layout.js',
   './ocr-session-engine.js',
