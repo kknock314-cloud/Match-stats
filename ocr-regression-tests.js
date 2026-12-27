@@ -360,3 +360,58 @@ export function runV101SmartProfileSuite() {
     console.table(results);
     return { passed, total: results.length, results };
 }
+
+
+export function runV102CleanCompleteSuite() {
+    const results = [];
+    const chk = (name, exp, act) => {
+        const e = JSON.stringify(exp), a = JSON.stringify(act);
+        results.push({ name, pass: e === a, expected: e, actual: a });
+    };
+
+    // 1. Matiullah Khan (from user screenshot): Bowler + RHB + Lower Order + Faster + Right-Arm Medium, NO Country/Team/Phase/Bio -> COMPLETE!
+    const matiullah = {
+        playerId: 1010, name: 'Matiullah Khan', role: 'Bowler', bowlType: 'pace',
+        batStyle: 'RHB', batPos: 'Lower Order', bowlStyle: 'Right-Arm Medium',
+        bowlPhase: '', team: '', country: '', bio: ''
+    };
+    chk('Bowler with Role+BatHand+BatOrder+BowlType+BowlStyle (no Team/Country/Phase) -> Complete',
+        { isComplete: true, missing: [] },
+        { isComplete: getProfileCompletionStatus(matiullah).isComplete, missing: getProfileCompletionStatus(matiullah).missing }
+    );
+
+    // 2. Pure Batsman / WK-Batter with BatHand + BatOrder (no Team/Country) -> COMPLETE!
+    const klaasen = {
+        playerId: 1005, name: 'Heinrich Klaasen', role: 'Wicketkeeper Batter', bowlType: 'none',
+        batStyle: 'RHB', batPos: 'Middle Order', team: '', country: ''
+    };
+    chk('WK-Batter with BatHand+BatOrder (no Team/Country) -> Complete',
+        { isComplete: true, missing: [] },
+        { isComplete: getProfileCompletionStatus(klaasen).isComplete, missing: getProfileCompletionStatus(klaasen).missing }
+    );
+
+    // 3. Player missing Bat Order only -> Incomplete (Needs: Bat Order, NOT Country/Team!)
+    const gurbazNoOrder = {
+        playerId: 1001, name: 'Rahmanullah Gurbaz', role: 'Wicketkeeper Batter', bowlType: 'none',
+        batStyle: 'RHB', batPos: '', team: '', country: ''
+    };
+    chk('Missing Bat Order -> Needs only ["Bat Order"]', ['Bat Order'], getProfileCompletionStatus(gurbazNoOrder).missing);
+
+    // 4. All-Rounder missing Bat Order + Bowl Style -> Needs ["Bat Order", "Bowl Style"] (no Country/Team!)
+    const omarzai = {
+        playerId: 1004, name: 'Azmatullah Omarzai', role: 'All-Rounder', bowlType: 'pace',
+        batStyle: 'RHB', batPos: '', bowlStyle: '', team: '', country: ''
+    };
+    chk('All-Rounder missing Bat Order & Bowl Style -> Needs ["Bat Order", "Bowl Style"]',
+        ['Bat Order', 'Bowl Style'],
+        getProfileCompletionStatus(omarzai).missing
+    );
+
+    // 5. Incomplete-first sorting places most missing at top and Complete at bottom
+    const sortedIds = sortPlayersIncompleteFirst([matiullah, klaasen, gurbazNoOrder, omarzai]).map(p => p.playerId);
+    chk('Incomplete-first sort: Omarzai(2) -> Gurbaz(1) -> Klaasen(0) -> Matiullah(0)', [1004, 1001, 1005, 1010], sortedIds);
+
+    const passed = results.filter(r => r.pass).length;
+    console.table(results);
+    return { passed, total: results.length, results };
+}

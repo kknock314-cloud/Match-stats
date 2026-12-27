@@ -1,5 +1,5 @@
 /**
- * PitchStats Pro V101 — Permanent Numerical Player ID, Smart Incomplete-Profile Filter & Dynamic Bowling Options
+ * PitchStats Pro V102 — Permanent Numerical Player ID, Core-Only Completion Filter (Optional Team/Country) & Dynamic Bowling Options
  *
  * Upgrades in V101:
  * 1. Smart Profile Setup Filter & "Incomplete Top" Sorting:
@@ -210,19 +210,22 @@ export function normalizePlayerProfile(raw) {
 }
 
 /**
- * Evaluates whether a player's core profile details are properly set.
- * Core requirements:
+ * Evaluates whether a player's core cricket profile details are set.
+ * Required for Complete (`✓ Set`):
  * - Batting Hand (`RHB` / `LHB`)
- * - Country or Team (at least one filled)
- * - Bowling Arm & Style (required if Bowler, All-Rounder, or active part-time bowler)
+ * - Batting Order (`Opener`, `Top Order`, `Middle Order`, `Finisher`, `Lower Order`)
+ * - Bowling Arm & Style (ONLY if `Bowler`, `All-Rounder`, or active part-time bowler)
+ *
+ * Strictly Optional (never blocks Complete status):
+ * - Country, Team / Franchise, Bowling Phase, Aliases, Bio / Matchup Notes
  */
 export function getProfileCompletionStatus(p) {
     const missing = [];
     if (!String(p?.batStyle || '').trim()) {
         missing.push('Bat Hand');
     }
-    if (!String(p?.country || '').trim() && !String(p?.team || '').trim()) {
-        missing.push('Country/Team');
+    if (!String(p?.batPos || '').trim()) {
+        missing.push('Bat Order');
     }
     const needsBowlingStyle = p?.role === 'Bowler' || p?.role === 'All-Rounder' || p?.bowlType === 'pace' || p?.bowlType === 'spin';
     if (needsBowlingStyle && !String(p?.bowlStyle || '').trim()) {
@@ -974,8 +977,8 @@ export function createPlayerRegistry({
                             <label>Batting Hand</label>
                             <select id="ppBatStyle">
                                 <option value="">Not Set</option>
-                                <option value="RHB">Right-Hand Bat (RHB)</option>
-                                <option value="LHB">Left-Hand Bat (LHB)</option>
+                                <option value="RHB">RHB (Right-Hand)</option>
+                                <option value="LHB">LHB (Left-Hand)</option>
                             </select>
                         </div>
                         <div class="form-group">
@@ -1006,7 +1009,7 @@ export function createPlayerRegistry({
                             </select>
                         </div>
                         <div class="form-group">
-                            <label>Bowling Phase</label>
+                            <label>Bowling Phase (Opt.)</label>
                             <select id="ppBowlPhase">
                                 <option value="">Not Set</option>
                                 ${BOWLING_PHASES.map(ph => `<option value="${ph}">${ph}</option>`).join('')}
@@ -1014,7 +1017,7 @@ export function createPlayerRegistry({
                         </div>
                     </div>
 
-                    <div class="form-divider" style="margin-top:13px;"><span>🌍 Team, Country & Bio</span></div>
+                    <div class="form-divider" style="margin-top:13px;"><span>🌍 Team, Country & Bio (Optional)</span></div>
                     <div class="row-2" style="margin-top:6px;">
                         <div class="form-group">
                             <label>Team / Franchise</label>
@@ -1247,7 +1250,7 @@ export function createPlayerRegistry({
                         ${missingBanner}
                         ${secTraits.length ? `<div style="font-size:10px;color:#94a3b8;margin-top:4px;font-weight:700;">${secTraits.map(t => esc(t)).join(' • ')}</div>` : ''}
                         <div style="font-size:10.5px;color:#cbd5e1;margin-top:4px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;">
-                            <span>${locParts.length ? locParts.join(' • ') : 'Team / Country: Not Set'}</span>
+                            <span>${locParts.length ? locParts.join(' • ') : ''}</span>
                             <span style="color:#fde047;font-weight:700;">${mCnt}M • ${st?.runs || 0}R (SR ${sr})${(st?.wkts || 0) > 0 || p.role === 'Bowler' || p.role === 'All-Rounder' ? ` • ${st?.wkts || 0}W (Eco ${econ})` : ''}</span>
                         </div>
                         ${p.aliases?.length ? `<div style="font-size:9.5px;color:#94a3b8;margin-top:2px;">Aliases: ${esc(p.aliases.join(', '))}</div>` : ''}
