@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pitchstats-v102-clean-complete';
-const OCR_ASSET_CACHE = 'pitchstats-v102-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v103-optional-bat-order';
+const OCR_ASSET_CACHE = 'pitchstats-v103-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

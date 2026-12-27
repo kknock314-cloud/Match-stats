@@ -1,5 +1,5 @@
 /**
- * PitchStats Pro V102 — Permanent Numerical Player ID, Core-Only Completion Filter (Optional Team/Country) & Dynamic Bowling Options
+ * PitchStats Pro V103 — Permanent Numerical Player ID, Optional Batting Order/Team/Country Completion Filter & Dynamic Bowling Options
  *
  * Upgrades in V101:
  * 1. Smart Profile Setup Filter & "Incomplete Top" Sorting:
@@ -210,22 +210,18 @@ export function normalizePlayerProfile(raw) {
 }
 
 /**
- * Evaluates whether a player's core cricket profile details are set.
+ * Evaluates whether a player's essential cricket profile details are set.
  * Required for Complete (`✓ Set`):
  * - Batting Hand (`RHB` / `LHB`)
- * - Batting Order (`Opener`, `Top Order`, `Middle Order`, `Finisher`, `Lower Order`)
  * - Bowling Arm & Style (ONLY if `Bowler`, `All-Rounder`, or active part-time bowler)
  *
  * Strictly Optional (never blocks Complete status):
- * - Country, Team / Franchise, Bowling Phase, Aliases, Bio / Matchup Notes
+ * - Batting Order, Country, Team / Franchise, Bowling Phase, Aliases, Bio / Matchup Notes
  */
 export function getProfileCompletionStatus(p) {
     const missing = [];
     if (!String(p?.batStyle || '').trim()) {
         missing.push('Bat Hand');
-    }
-    if (!String(p?.batPos || '').trim()) {
-        missing.push('Bat Order');
     }
     const needsBowlingStyle = p?.role === 'Bowler' || p?.role === 'All-Rounder' || p?.bowlType === 'pace' || p?.bowlType === 'spin';
     if (needsBowlingStyle && !String(p?.bowlStyle || '').trim()) {
@@ -982,7 +978,7 @@ export function createPlayerRegistry({
                             </select>
                         </div>
                         <div class="form-group">
-                            <label>Batting Order</label>
+                            <label>Batting Order (Opt.)</label>
                             <select id="ppBatPos">
                                 <option value="">Not Set</option>
                                 ${BATTING_POSITIONS.map(p => `<option value="${p}">${p}</option>`).join('')}

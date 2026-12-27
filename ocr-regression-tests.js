@@ -415,3 +415,60 @@ export function runV102CleanCompleteSuite() {
     console.table(results);
     return { passed, total: results.length, results };
 }
+
+
+export function runV103OptionalBatOrderSuite() {
+    const results = [];
+    const chk = (name, exp, act) => {
+        const e = JSON.stringify(exp), a = JSON.stringify(act);
+        results.push({ name, pass: e === a, expected: e, actual: a });
+    };
+
+    // 1. Akeal Hosein (from user screenshot): Bowler + Spinner + LHB + Left-Arm Orthodox, NO Bat Order -> COMPLETE!
+    const akeal = {
+        playerId: 1008, name: 'Akeal Hosein', role: 'Bowler', bowlType: 'spin',
+        batStyle: 'LHB', batPos: '', bowlStyle: 'Left-Arm Orthodox', country: 'West Indies'
+    };
+    chk('Bowler without Bat Order -> Complete',
+        { isComplete: true, missing: [] },
+        { isComplete: getProfileCompletionStatus(akeal).isComplete, missing: getProfileCompletionStatus(akeal).missing }
+    );
+
+    // 2. Hayden Kerr / Karim Janat: All-Rounder + Faster + RHB + Bowl Style, NO Bat Order -> COMPLETE!
+    const kerr = {
+        playerId: 1030, name: 'Hayden Kerr', role: 'All-Rounder', bowlType: 'pace',
+        batStyle: 'RHB', batPos: '', bowlStyle: 'Left-Arm Fast-Medium', country: 'Australia'
+    };
+    chk('All-Rounder without Bat Order -> Complete',
+        { isComplete: true, missing: [] },
+        { isComplete: getProfileCompletionStatus(kerr).isComplete, missing: getProfileCompletionStatus(kerr).missing }
+    );
+
+    // 3. Pure Batsman / WK-Batter with only Bat Hand (no Bat Order, no Team/Country) -> COMPLETE!
+    const gurbaz = {
+        playerId: 1001, name: 'Rahmanullah Gurbaz', role: 'Wicketkeeper Batter', bowlType: 'none',
+        batStyle: 'RHB', batPos: '', team: '', country: ''
+    };
+    chk('Pure WK-Batter with Bat Hand only -> Complete',
+        { isComplete: true, missing: [] },
+        { isComplete: getProfileCompletionStatus(gurbaz).isComplete, missing: getProfileCompletionStatus(gurbaz).missing }
+    );
+
+    // 4. Bowler missing Bowl Style -> Incomplete (Needs only ["Bowl Style"])
+    const missingBowl = {
+        playerId: 1042, name: 'David Payne', role: 'Bowler', bowlType: 'pace',
+        batStyle: 'RHB', batPos: '', bowlStyle: ''
+    };
+    chk('Bowler missing Bowl Style -> Needs ["Bowl Style"]', ['Bowl Style'], getProfileCompletionStatus(missingBowl).missing);
+
+    // 5. Batsman missing Bat Hand -> Incomplete (Needs only ["Bat Hand"])
+    const missingBat = {
+        playerId: 1011, name: 'Wahidullah Zadran', role: 'Batsman', bowlType: 'none',
+        batStyle: '', batPos: ''
+    };
+    chk('Batsman missing Bat Hand -> Needs ["Bat Hand"]', ['Bat Hand'], getProfileCompletionStatus(missingBat).missing);
+
+    const passed = results.filter(r => r.pass).length;
+    console.table(results);
+    return { passed, total: results.length, results };
+}
