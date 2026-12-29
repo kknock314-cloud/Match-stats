@@ -3470,7 +3470,7 @@
                     </select>
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V104 Offline CREX/Cricbuzz + Dedupe/Total/Wickets & Full Dismissals • Memory only</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V105 Offline CREX/Cricbuzz + Strict Innings Isolation, Squad Guard & Save Validation • Memory only</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -3827,6 +3827,17 @@
                 fillMissingFinalSessionFromTotal = sessMod.fillMissingFinalSessionFromTotal;
             }
         } catch (e) {}
+        let dedupeInningsPlayers = (list) => ({ list: Array.isArray(list) ? list : [], removedCount: 0, dedupeLog: [] });
+        let validateSquadMembership = (batters) => ({ validBatters: Array.isArray(batters) ? batters : [], rejectedPlayers: [] });
+        let validateInningsIntegrity = () => ({ ok: true, errors: [], warnings: [] });
+        try {
+            const valMod = await import("./ocr-validator.js");
+            if (typeof valMod.dedupeInningsPlayers === "function") dedupeInningsPlayers = valMod.dedupeInningsPlayers;
+            if (typeof valMod.validateSquadMembership === "function") validateSquadMembership = valMod.validateSquadMembership;
+            if (typeof valMod.validateInningsIntegrity === "function") validateInningsIntegrity = valMod.validateInningsIntegrity;
+        } catch (valErr) {
+            console.warn("OCR Validator module fallback:", valErr);
+        }
         let createPlayerRegistry = () => ({
             getAllPlayers: () => [],
             getById: () => null,
@@ -4528,7 +4539,10 @@
                 applyBatterMode(nextMode);
             });
 
-            card.querySelectorAll('.c-bat-r, .c-bat-b').forEach(inp => inp.addEventListener('input', refreshSR));
+            card.querySelectorAll('.c-bat-r, .c-bat-b, .c-bat-4s, .c-bat-6s, .c-bat-name').forEach(inp => inp.addEventListener('input', () => {
+                if (card.dataset.needsReview === '1') { delete card.dataset.needsReview; card.style.borderColor = ''; }
+                refreshSR();
+            }));
             card.querySelector('.crex-remove-btn').addEventListener('click', () => card.remove());
             const syncBatPid = (nm, pidOverride = null) => {
                 const prof = pidOverride ? playerRegistry.getById(pidOverride) : playerRegistry.findPlayer(nm);
@@ -4939,6 +4953,23 @@
                         }
                     }
                     row.querySelector('.c-bat-sr').textContent = calcStrikeRate(rInp.value, bInp.value);
+                    for (const dupRow of [...batHost.querySelectorAll('.crex-bat-row')]) {
+                        if (dupRow === row) continue;
+                        const dName = dupRow.querySelector('.c-bat-name')?.value || '';
+                        const dPid = dupRow.dataset.playerId || (playerRegistry.findPlayer(dName)?.playerId ? String(playerRegistry.findPlayer(dName).playerId) : null);
+                        const dk = normalizePlayerKeyForHost(dName);
+                        const dak = canonicalBowlerAliasForHost(dName);
+                        if ((targetPid && dPid && dPid === targetPid) || dk === targetK || (targetAk && dak === targetAk)) {
+                            const dupDism = String(dupRow.dataset.dismissalText || '').trim();
+                            const keepDism = String(row.dataset.dismissalText || '').trim();
+                            if (dupDism && (!keepDism || /^out$/i.test(keepDism) || dupDism.length > keepDism.length)) {
+                                row.dataset.dismissalText = dupDism;
+                                const lbl = row.querySelector('.c-bat-mode-lbl');
+                                if (lbl && !hasConflict) lbl.textContent = dupDism;
+                            }
+                            dupRow.remove();
+                        }
+                    }
                     return true;
                 }
             }
@@ -5119,25 +5150,54 @@
                 if (ocrStatusEl) ocrStatusEl.textContent = `Scanning ${files.length} SS (${scanMode.toUpperCase()}) at full native resolution...`;
 
                 try {
-                    const existingBatKeys = getExistingKeysInHost(targetBatHostId);
-                    const existingBowlKeys = getExistingKeysInHost(targetBowlHostId);
-                    const existingBatRows = getExistingRowsInHost(targetBatHostId);
-                    const existingBowlRows = getExistingRowsInHost(targetBowlHostId);
+                    const existingBatKeysByInn = {
+                        1: getExistingKeysInHost('inn1BattersRows'),
+                        2: getExistingKeysInHost('inn2BattersRows')
+                    };
+                    const existingBowlKeysByInn = {
+                        1: getExistingKeysInHost('inn1BowlersRows'),
+                        2: getExistingKeysInHost('inn2BowlersRows')
+                    };
+                    const existingBatRowsByInn = {
+                        1: getExistingRowsInHost('inn1BattersRows'),
+                        2: getExistingRowsInHost('inn2BattersRows')
+                    };
+                    const existingBowlRowsByInn = {
+                        1: getExistingRowsInHost('inn1BowlersRows'),
+                        2: getExistingRowsInHost('inn2BowlersRows')
+                    };
+                    const existingSquadMeta = {
+                        1: { batters: existingBatRowsByInn[1], bowlers: existingBowlRowsByInn[1] },
+                        2: { batters: existingBatRowsByInn[2], bowlers: existingBowlRowsByInn[2] }
+                    };
 
                     const result = await ocrEngineModule.scanScorecardScreenshots(files, {
                         scanMode,
                         targetInnings: targetInningsNum,
                         targetTeam: batTeam,
+                        matchTeams: { 1: m?.team1 || '', 2: m?.team2 || '' },
                         format: m?.format || 'T20',
                         existingMatchMeta: {
                             1: { team: m?.team1 || null, runs: m?.inn1?.runs || 0, wkts: m?.inn1?.wkts ?? null, overs: m?.inn1?.overs || 0 },
                             2: { team: m?.team2 || null, runs: m?.inn2?.runs || 0, wkts: m?.inn2?.wkts ?? null, overs: m?.inn2?.overs || 0 }
                         },
-                        existingBatKeys,
-                        existingBowlKeys,
-                        existingBatRows,
-                        existingBowlRows,
+                        existingSquadMeta,
+                        existingBatKeys: existingBatKeysByInn[targetInningsNum],
+                        existingBowlKeys: existingBowlKeysByInn[targetInningsNum],
+                        existingBatKeysByInn,
+                        existingBowlKeysByInn,
+                        existingBatRows: existingBatRowsByInn[targetInningsNum],
+                        existingBowlRows: existingBowlRowsByInn[targetInningsNum],
+                        existingBatRowsByInn,
+                        existingBowlRowsByInn,
                         resolvePlayerId: (nm) => playerRegistry.findPlayer(nm)?.playerId || null,
+                        resolvePlayerProfile: (entry) => {
+                            if (entry?.playerId) {
+                                const byId = playerRegistry.getById?.(entry.playerId);
+                                if (byId) return byId;
+                            }
+                            return playerRegistry.findPlayer?.(entry?.name || '') || null;
+                        },
                         onStatus: (msg) => {
                             if (ocrStatusEl) ocrStatusEl.textContent = msg;
                         }
@@ -5150,7 +5210,6 @@
                         return;
                     }
 
-                    // Strict single-section isolation: if requested section not found, change NOTHING!
                     if (result.sectionNotFound) {
                         renderOcrDiagnostics(result);
                         if (ocrStatusEl) ocrStatusEl.textContent = `${result.sectionNotFoundMessage} (SS discarded from RAM)`;
@@ -5158,97 +5217,112 @@
                         return;
                     }
 
-                    // Header result banner is written ONLY in Auto mode!
                     if (allowHeaderWrite && result.matchResult && (result.matchResult.winner || result.matchResult.margin_type)) {
                         pendingMatchResult = result.matchResult;
                     }
 
-                    const batHost = document.getElementById(targetBatHostId);
-                    const bowlHost = document.getElementById(targetBowlHostId);
+                    if (result.inningsAutoRouted && (result.detectedInnings === 1 || result.detectedInnings === 2)) {
+                        setPscInningsTab(result.detectedInnings);
+                    }
 
                     let appendedBats = 0, mergedBats = 0;
-                    if (allowBatWrite && batHost) {
-                        (result.updatedBatters || []).forEach(item => {
-                            const resolvedItem = playerRegistry.resolvePlayerEntry(item);
-                            if (mergeIntoExistingBatRow(batHost, resolvedItem)) mergedBats++;
-                        });
-                        (result.batters || []).forEach(item => {
-                            const resolvedItem = playerRegistry.resolvePlayerEntry(item);
-                            // Double-guard: merge by playerId/alias if already present in DOM (never append duplicate!)
-                            if (mergeIntoExistingBatRow(batHost, resolvedItem)) {
-                                mergedBats++;
-                                return;
-                            }
-                            if ((batHost.querySelectorAll('.crex-bat-row').length || 0) >= 11) return;
-                            const rowEl = createBatterRowEl(resolvedItem, () => batTeam);
-                            if (resolvedItem.needs_review) {
-                                rowEl.style.borderColor = 'rgba(245, 158, 11, 0.85)';
-                                rowEl.dataset.needsReview = '1';
-                            }
-                            batHost.appendChild(rowEl);
-                            attachReorderControls(rowEl, targetBatHostId);
-                            appendedBats++;
-                        });
-                        if (appendedBats > 0) renumberCrexOrder(targetBatHostId);
-
-                        // Populate Extras input immediately when detected!
-                        if (result.extras && result.extras.total != null) {
-                            const extInp = document.getElementById(isInn2 ? 'inn2ExtrasInput' : 'inn1ExtrasInput');
-                            const extDet = document.getElementById(isInn2 ? 'inn2ExtrasDetailInput' : 'inn1ExtrasDetailInput');
-                            if (extInp) extInp.value = result.extras.total;
-                            if (extDet && result.extras.detail) extDet.value = result.extras.detail;
-                        }
-                    }
-
                     let appendedBowls = 0, mergedBowls = 0;
-                    if (allowBowlWrite && bowlHost) {
-                        (result.updatedBowlers || []).forEach(item => {
-                            const resolvedItem = playerRegistry.resolvePlayerEntry(item);
-                            if (mergeIntoExistingBowlRow(bowlHost, resolvedItem)) mergedBowls++;
-                        });
-                        (result.bowlers || []).forEach(item => {
-                            const resolvedItem = playerRegistry.resolvePlayerEntry(item);
-                            if (mergeIntoExistingBowlRow(bowlHost, resolvedItem)) {
-                                mergedBowls++;
-                                return;
-                            }
-                            const recordedRole = findBowlerRecordedType(resolvedItem);
-                            if (recordedRole) resolvedItem.bowlType = recordedRole;
-                            const rowEl = createBowlerRowEl(resolvedItem, () => bowlTeam, targetBatHostId);
-                            if (resolvedItem.needs_review) {
-                                rowEl.style.borderColor = 'rgba(245, 158, 11, 0.85)';
-                                rowEl.dataset.needsReview = '1';
-                            }
-                            bowlHost.appendChild(rowEl);
-                            attachReorderControls(rowEl, targetBowlHostId);
-                            appendedBowls++;
-                        });
-                        if (appendedBowls > 0) renumberCrexOrder(targetBowlHostId);
-                    }
 
-                    // Mode-isolated persistence for Session Phases, FOW Wickets, and (Auto-only) Header Totals!
+                    [1, 2].forEach((innNo) => {
+                        const slot = result.byInnings?.[innNo];
+                        if (!slot) return;
+                        const innIs2 = innNo === 2;
+                        const innBatHostId = innIs2 ? 'inn2BattersRows' : 'inn1BattersRows';
+                        const innBowlHostId = innIs2 ? 'inn2BowlersRows' : 'inn1BowlersRows';
+                        const innBatTeam = innIs2 ? (m?.team2 || '') : (m?.team1 || '');
+                        const innBowlTeam = innIs2 ? (m?.team1 || '') : (m?.team2 || '');
+                        const innBatHost = document.getElementById(innBatHostId);
+                        const innBowlHost = document.getElementById(innBowlHostId);
+
+                        if (allowBatWrite && innBatHost && ((slot.updatedBatters?.length || 0) > 0 || (slot.batters?.length || 0) > 0 || slot.extras)) {
+                            let addedThisInn = 0;
+                            (slot.updatedBatters || []).forEach(item => {
+                                const resolvedItem = playerRegistry.resolvePlayerEntry(item);
+                                if (mergeIntoExistingBatRow(innBatHost, resolvedItem)) mergedBats++;
+                            });
+                            (slot.batters || []).forEach(item => {
+                                const resolvedItem = playerRegistry.resolvePlayerEntry(item);
+                                if (mergeIntoExistingBatRow(innBatHost, resolvedItem)) {
+                                    mergedBats++;
+                                    return;
+                                }
+                                if ((innBatHost.querySelectorAll('.crex-bat-row').length || 0) >= 11) return;
+                                const rowEl = createBatterRowEl(resolvedItem, () => innBatTeam);
+                                if (resolvedItem.needs_review) {
+                                    rowEl.style.borderColor = 'rgba(245, 158, 11, 0.85)';
+                                    rowEl.dataset.needsReview = '1';
+                                }
+                                innBatHost.appendChild(rowEl);
+                                attachReorderControls(rowEl, innBatHostId);
+                                appendedBats++;
+                                addedThisInn++;
+                            });
+                            if (addedThisInn > 0) renumberCrexOrder(innBatHostId);
+
+                            if (slot.extras && slot.extras.total != null) {
+                                const extInp = document.getElementById(innIs2 ? 'inn2ExtrasInput' : 'inn1ExtrasInput');
+                                const extDet = document.getElementById(innIs2 ? 'inn2ExtrasDetailInput' : 'inn1ExtrasDetailInput');
+                                if (extInp) extInp.value = slot.extras.total;
+                                if (extDet && slot.extras.detail) extDet.value = slot.extras.detail;
+                            }
+                        }
+
+                        if (allowBowlWrite && innBowlHost && ((slot.updatedBowlers?.length || 0) > 0 || (slot.bowlers?.length || 0) > 0)) {
+                            let addedBowlInn = 0;
+                            (slot.updatedBowlers || []).forEach(item => {
+                                const resolvedItem = playerRegistry.resolvePlayerEntry(item);
+                                if (mergeIntoExistingBowlRow(innBowlHost, resolvedItem)) mergedBowls++;
+                            });
+                            (slot.bowlers || []).forEach(item => {
+                                const resolvedItem = playerRegistry.resolvePlayerEntry(item);
+                                if (mergeIntoExistingBowlRow(innBowlHost, resolvedItem)) {
+                                    mergedBowls++;
+                                    return;
+                                }
+                                const recordedRole = findBowlerRecordedType(resolvedItem);
+                                if (recordedRole) resolvedItem.bowlType = recordedRole;
+                                const rowEl = createBowlerRowEl(resolvedItem, () => innBowlTeam, innBatHostId);
+                                if (resolvedItem.needs_review) {
+                                    rowEl.style.borderColor = 'rgba(245, 158, 11, 0.85)';
+                                    rowEl.dataset.needsReview = '1';
+                                }
+                                innBowlHost.appendChild(rowEl);
+                                attachReorderControls(rowEl, innBowlHostId);
+                                appendedBowls++;
+                                addedBowlInn++;
+                            });
+                            if (addedBowlInn > 0) renumberCrexOrder(innBowlHostId);
+                        }
+                    });
+
                     [1, 2].forEach((innNo) => {
                         const k = innNo === 2 ? 'inn2' : 'inn1';
                         const prev = pendingOcrInnMeta[k] || {};
+                        const slot = result.byInnings?.[innNo] || {};
                         const sessCalc = result.sessionsByInnings?.[innNo];
                         const fowCalc = result.fowByInnings?.[innNo];
                         const hdrMeta = result.inningsHeaderMeta?.[innNo];
 
                         const hasSess = allowSessionWrite && sessCalc && sessCalc.rawSessionRows?.length > 0;
                         const hasFow = allowFowWrite && fowCalc && fowCalc.hasEvents;
-                        const hasHdr = allowHeaderWrite && hdrMeta && hdrMeta.totalRuns != null;
-                        const isTarget = innNo === targetInningsNum;
-                        const hasExtras = allowBatWrite && isTarget && !!result.extras;
+                        const hasFreshHdr = allowHeaderWrite && hdrMeta && hdrMeta.totalRuns != null && hdrMeta.source !== 'existing_match';
+                        const hasSlotTot = allowHeaderWrite && slot.totalMeta && slot.totalMeta.runs != null && slot.totalMeta.source !== 'existing_match';
+                        const hasExtras = allowBatWrite && !!slot.extras;
 
-                        if (hasSess || hasFow || hasHdr || hasExtras || (allowHeaderWrite && isTarget && result.totalMeta)) {
-                            const nextTotalMeta = allowHeaderWrite
-                                ? (isTarget
-                                    ? (result.totalMeta || (hasHdr ? { runs: hdrMeta.totalRuns, wkts: hdrMeta.wickets, overs: parseFloat(hdrMeta.overs) } : prev.totalMeta || null))
-                                    : (hasHdr ? { runs: hdrMeta.totalRuns, wkts: hdrMeta.wickets, overs: parseFloat(hdrMeta.overs) } : prev.totalMeta || null))
-                                : (prev.totalMeta || null);
+                        if (hasSess || hasFow || hasFreshHdr || hasSlotTot || hasExtras) {
+                            const nextTotalMeta = hasSlotTot
+                                ? slot.totalMeta
+                                : (hasFreshHdr
+                                    ? { runs: hdrMeta.totalRuns, wkts: hdrMeta.wickets, overs: hdrMeta.overs != null ? parseFloat(hdrMeta.overs) : null, oversStr: hdrMeta.overs, source: hdrMeta.source }
+                                    : (prev.totalMeta || null));
 
                             pendingOcrInnMeta[k] = {
-                                extras: hasExtras ? result.extras : (prev.extras || null),
+                                extras: hasExtras ? slot.extras : (prev.extras || null),
                                 totalMeta: nextTotalMeta,
                                 phaseRuns: hasSess ? sessCalc.pitchStatsPhaseRuns : (prev.phaseRuns || null),
                                 partialSessions: hasSess ? sessCalc.partialSessions : (prev.partialSessions || []),
@@ -5329,11 +5403,42 @@
             if (ed2) ed2.value = m.inn2?.extrasDetail || '';
             const t1 = m.team1 || '';
             const t2 = m.team2 || '';
+            const resolvePid = (nm) => playerRegistry.findPlayer(nm)?.playerId || null;
+            const resolveProf = (entry) => (entry?.playerId ? playerRegistry.getById?.(entry.playerId) : null) || playerRegistry.findPlayer?.(entry?.name || '') || null;
+
+            const cleanB1Dedup = dedupeInningsPlayers(m.inn1?.batters || [], 'bat', resolvePid, 1);
+            const cleanBw1Dedup = dedupeInningsPlayers(m.inn1?.bowlers || [], 'bowl', resolvePid, 1);
+            const cleanB2Dedup = dedupeInningsPlayers(m.inn2?.batters || [], 'bat', resolvePid, 2);
+            const cleanBw2Dedup = dedupeInningsPlayers(m.inn2?.bowlers || [], 'bowl', resolvePid, 2);
+
+            const sq1 = validateSquadMembership(cleanB1Dedup.list, {
+                battingTeam: t1, opposingTeam: t2,
+                opposingBatters: cleanB2Dedup.list,
+                sameInningsBowlers: cleanBw1Dedup.list,
+                resolvePlayerProfile: resolveProf, resolvePlayerId: resolvePid
+            });
+            const sq2 = validateSquadMembership(cleanB2Dedup.list, {
+                battingTeam: t2, opposingTeam: t1,
+                opposingBatters: sq1.validBatters,
+                sameInningsBowlers: cleanBw2Dedup.list,
+                resolvePlayerProfile: resolveProf, resolvePlayerId: resolvePid
+            });
+
+            const totalDupCleaned = cleanB1Dedup.removedCount + cleanBw1Dedup.removedCount + cleanB2Dedup.removedCount + cleanBw2Dedup.removedCount;
+            const totalWrongSquad = sq1.rejectedPlayers.length + sq2.rejectedPlayers.length;
+            if (totalDupCleaned > 0 || totalWrongSquad > 0) {
+                const notes = [];
+                if (totalDupCleaned > 0) notes.push(`Cleaned ${totalDupCleaned} saved duplicate row(s)`);
+                if (totalWrongSquad > 0) notes.push(`Removed ${totalWrongSquad} wrong-squad batter(s)`);
+                const statusEl = document.getElementById('ocrStatusText');
+                if (statusEl) statusEl.textContent = `Auto-cleanup ready: ${notes.join(' • ')} — click Save to persist.`;
+            }
+
             const map = [
-                ['inn1BattersRows', m.inn1?.batters, 'bat', () => t1, 'inn1BattersRows'],
-                ['inn1BowlersRows', m.inn1?.bowlers, 'bowl', () => t2, 'inn1BattersRows'],
-                ['inn2BattersRows', m.inn2?.batters, 'bat', () => t2, 'inn2BattersRows'],
-                ['inn2BowlersRows', m.inn2?.bowlers, 'bowl', () => t1, 'inn2BattersRows']
+                ['inn1BattersRows', sq1.validBatters, 'bat', () => t1, 'inn1BattersRows'],
+                ['inn1BowlersRows', cleanBw1Dedup.list, 'bowl', () => t2, 'inn1BattersRows'],
+                ['inn2BattersRows', sq2.validBatters, 'bat', () => t2, 'inn2BattersRows'],
+                ['inn2BowlersRows', cleanBw2Dedup.list, 'bowl', () => t1, 'inn2BattersRows']
             ];
             map.forEach(([containerId, arr, kind, getTm, batCont]) => {
                 const host = document.getElementById(containerId);
@@ -5365,6 +5470,7 @@
                 const pidNum = row.dataset.playerId && /^\d+$/.test(row.dataset.playerId) ? Number(row.dataset.playerId) : null;
                 const entry = {
                     ...(pidNum ? { playerId: pidNum } : {}),
+                    ...(row.dataset.needsReview === '1' ? { needs_review: true } : {}),
                     name: name || 'Batter',
                     dismissalMode: dMode,
                     status: meta.status,
@@ -5666,10 +5772,18 @@
                 return bound;
             };
 
-            const b1 = await bindPermanentIds(rawB1, 'bat', m.team1 || '');
-            const bw1 = await bindPermanentIds(rawBw1, 'bowl', m.team2 || '');
-            const b2 = await bindPermanentIds(rawB2, 'bat', m.team2 || '');
-            const bw2 = await bindPermanentIds(rawBw2, 'bowl', m.team1 || '');
+            const resolvePidSave = (nm) => playerRegistry.findPlayer(nm)?.playerId || null;
+            const resolveProfSave = (entry) => (entry?.playerId ? playerRegistry.getById?.(entry.playerId) : null) || playerRegistry.findPlayer?.(entry?.name || '') || null;
+
+            const b1Bound = await bindPermanentIds(rawB1, 'bat', m.team1 || '');
+            const bw1Bound = await bindPermanentIds(rawBw1, 'bowl', m.team2 || '');
+            const b2Bound = await bindPermanentIds(rawB2, 'bat', m.team2 || '');
+            const bw2Bound = await bindPermanentIds(rawBw2, 'bowl', m.team1 || '');
+
+            const b1 = dedupeInningsPlayers(b1Bound, 'bat', resolvePidSave, 1).list;
+            const bw1 = dedupeInningsPlayers(bw1Bound, 'bowl', resolvePidSave, 1).list;
+            const b2 = dedupeInningsPlayers(b2Bound, 'bat', resolvePidSave, 2).list;
+            const bw2 = dedupeInningsPlayers(bw2Bound, 'bowl', resolvePidSave, 2).list;
 
             const readExtrasUi = (numId, detId, prevInn, ocrMeta) => {
                 const rawVal = document.getElementById(numId)?.value?.trim() ?? '';
@@ -5722,11 +5836,10 @@
                 return Number(`${Math.floor(totalBalls / 6)}.${totalBalls % 6}`);
             };
 
-            // V104 Strict Reconciliation:
-            // - Total & Wickets come strictly from scanned "Total 142-6 (20.0)" / Innings Header (never from batter runs alone!).
-            // - Validates batters + extras == total and FOW == battersOut == totalWkts; warns on mismatch.
-            const saveValidationWarnings = [];
-            const reconcileAndApplyInn = (innObj, batList, bowlList, ocrMeta, extInfo, innLabel = '') => {
+            // V105 Strict Reconciliation & Save-Blocking Integrity Gate:
+            // - Total & Wickets come strictly from scanned "Total" row or Innings Header (never summed from batter runs!).
+            // - Blocks saving with a visible warning if ANY validation check fails.
+            const reconcileAndApplyInn = (innObj, batList, bowlList, ocrMeta, extInfo) => {
                 if (extInfo?.total !== null && extInfo?.total !== undefined) {
                     innObj.extras = Number(extInfo.total);
                 }
@@ -5734,30 +5847,11 @@
                     innObj.extrasDetail = extInfo.detail;
                 }
 
-                const batSum = batList.reduce((s, p) => s + (Number(p.r) || 0), 0);
-                const hasExplicitExtras = innObj.extras !== null && innObj.extras !== undefined && innObj.extras !== '';
-                const extNum = hasExplicitExtras ? Number(innObj.extras) : 0;
-
                 if (ocrMeta?.totalMeta?.runs != null) {
                     innObj.runs = Number(ocrMeta.totalMeta.runs);
-                } else if (batList.length > 0 && hasExplicitExtras) {
-                    const curRuns = Number(innObj.runs) || 0;
-                    if (curRuns === 0 || curRuns === batSum) {
-                        innObj.runs = batSum + extNum;
-                    }
                 }
-
-                if (batList.length > 0 && Number(innObj.runs) > 0 && hasExplicitExtras && (batSum + extNum) !== Number(innObj.runs)) {
-                    saveValidationWarnings.push(`${innLabel} total mismatch: Batters(${batSum}) + Extras(${extNum}) = ${batSum + extNum} != Total(${innObj.runs})`);
-                }
-
                 if (ocrMeta?.totalMeta?.wkts != null) {
                     innObj.wkts = Math.min(10, Math.max(0, Number(ocrMeta.totalMeta.wkts)));
-                } else if (Array.isArray(ocrMeta?.fow) && ocrMeta.fow.length > 0 && !(Number(innObj.wkts) > 0)) {
-                    innObj.wkts = Math.min(10, ocrMeta.fow.length);
-                } else if (batList.length > 0 && !(Number(innObj.wkts) > 0)) {
-                    const calcWkts = batList.filter(p => p.status !== 'not_out' && p.status !== 'retired_hurt').length;
-                    if (calcWkts > 0) innObj.wkts = Math.min(10, calcWkts);
                 }
 
                 if (ocrMeta?.totalMeta?.overs != null && Number(ocrMeta.totalMeta.overs) > 0) {
@@ -5824,13 +5918,46 @@
                 };
             }
 
+            const v1 = validateInningsIntegrity(nextInn1, {
+                inningsLabel: `1st Inn (${m.team1 || 'Team 1'})`,
+                battingTeam: m.team1 || '',
+                opposingTeam: m.team2 || '',
+                opposingBatters: b2,
+                resolvePlayerId: resolvePidSave,
+                resolvePlayerProfile: resolveProfSave
+            });
+            const v2 = validateInningsIntegrity(nextInn2, {
+                inningsLabel: `2nd Inn (${m.team2 || 'Team 2'})`,
+                battingTeam: m.team2 || '',
+                opposingTeam: m.team1 || '',
+                opposingBatters: b1,
+                resolvePlayerId: resolvePidSave,
+                resolvePlayerProfile: resolveProfSave
+            });
+            const blockingErrors = [...v1.errors, ...v2.errors];
+            if (blockingErrors.length > 0) {
+                renderOcrDiagnostics({
+                    scanModeLabel: 'Save Blocked — Fix Validation Errors',
+                    checks: blockingErrors.map(e => ({ ok: false, label: e })),
+                    warnings: blockingErrors,
+                    repairs: [],
+                    dedupeLog: []
+                });
+                const statusEl = document.getElementById('ocrStatusText');
+                if (statusEl) statusEl.textContent = `Save blocked (${blockingErrors.length} issue${blockingErrors.length === 1 ? '' : 's'}): ${blockingErrors[0]}`;
+                showToast(`Save blocked: ${blockingErrors[0]}`);
+                btn.disabled = false;
+                btn.textContent = "Save Full Match Players";
+                return;
+            }
+
             try {
                 await updateDoc(doc(db, "matches", activePlayerMatchId), {
                     inn1: nextInn1,
                     inn2: nextInn2,
                     ...autoInnUpdate
                 });
-                showToast(saveValidationWarnings.length ? `Saved with warning: ${saveValidationWarnings[0]}` : "Full match player scorecard saved");
+                showToast("Full match player scorecard saved");
                 document.getElementById('playerScorecardModal').style.display = 'none';
             } catch (err) {
                 showToast("Save failed: " + err.message);

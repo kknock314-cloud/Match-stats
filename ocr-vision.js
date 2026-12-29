@@ -655,3 +655,61 @@ export function classifyWordBoxColor(probeImageData, normBox, visualProfile) {
 
     return { tag, hueDeg, satPct, valPct, contrastDelta: Math.round(medDist), localBgLum: Math.round(localBgLum) };
 }
+
+
+/**
+ * Probes the rightmost accordion chevron (x = 0.91..0.98) of a team header row.
+ * Returns 'up' ('^' = expanded innings), 'down' ('v' = collapsed innings), or null.
+ */
+export function probeRowChevronDirection(probeImageData, nyc) {
+    if (!probeImageData || !Number.isFinite(nyc) || nyc <= 0.05 || nyc >= 0.95) return null;
+    const { width: w, height: h, data } = probeImageData;
+    const y0 = Math.max(0, Math.floor((nyc - 0.014) * h));
+    const y1 = Math.min(h - 1, Math.ceil((nyc + 0.014) * h));
+    const x0 = Math.max(0, Math.floor(0.91 * w));
+    const x1 = Math.min(w - 1, Math.ceil(0.98 * w));
+    if (y1 <= y0 + 2 || x1 <= x0 + 2) return null;
+
+    const lums = [];
+    for (let y = y0; y <= y1; y++) {
+        const ro = y * w;
+        for (let x = x0; x <= x1; x++) {
+            const idx = (ro + x) << 2;
+            lums.push(0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]);
+        }
+    }
+    lums.sort((a, b) => a - b);
+    const bgLum = lums[lums.length >> 1] ?? 30;
+
+    const pts = [];
+    for (let y = y0; y <= y1; y++) {
+        const ro = y * w;
+        for (let x = x0; x <= x1; x++) {
+            const idx = (ro + x) << 2;
+            const lum = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+            if (Math.abs(lum - bgLum) >= 24) pts.push({ x, y });
+        }
+    }
+    if (pts.length < 8) return null;
+
+    let minY = Infinity, maxY = -Infinity;
+    for (const p of pts) {
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+    }
+    if (maxY - minY < 2) return null;
+    const midY = (minY + maxY) * 0.5;
+    const topXs = pts.filter(p => p.y <= midY).map(p => p.x);
+    const botXs = pts.filter(p => p.y > midY).map(p => p.x);
+    if (topXs.length < 3 || botXs.length < 3) return null;
+
+    const std = (arr) => {
+        const m = arr.reduce((a, b) => a + b, 0) / arr.length;
+        return Math.sqrt(arr.reduce((s, v) => s + (v - m) ** 2, 0) / arr.length);
+    };
+    const topStd = std(topXs);
+    const botStd = std(botXs);
+    if (botStd > topStd * 1.18) return 'up';
+    if (topStd > botStd * 1.18) return 'down';
+    return null;
+}

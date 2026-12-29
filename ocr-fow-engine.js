@@ -133,41 +133,57 @@ export function parseFallOfWicketRow(row, options = {}) {
     const formatHint = options.scoreOrder || '';
     const inConfirmedFowSection = !!options.inConfirmedFowSection;
 
-    let cleanedLine = rawTxt.replace(/\s+[vVyY<>^~\\\/]+$/, '').trim();
+    const sanitizeNamePart = (s) => String(s || '')
+        .replace(/\(\s*(?:c\s*&\s*wk|c|wk|sub|imp)\s*\)/gi, '')
+        .replace(/[→←↓↑•*<>«»✓✔†]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    let cleanedLine = sanitizeNamePart(rawTxt.replace(/\s+[vVyY<>^~\\\/]+$/, ''));
     const words = Array.isArray(row?.words) ? row.words : null;
 
     if (words && words.length >= 2) {
         const nameTokens = words.filter(w => w.nxc < 0.56).map(w => w.text);
-        // Expanded upper X bound from 0.95 -> 0.962 so right-aligned overs (~0.926) are NEVER dropped!
         const rightTokens = words
-            .filter(w => w.nxc >= 0.56 && w.nxc <= 0.962)
+            .filter(w => w.nxc >= 0.56 && w.nxc <= 0.975)
             .filter(w => !(w.nxc > 0.945 && /^[vVyY<>^~]+$/.test(String(w.text || '').trim())))
             .map(w =>
                 String(w.text || '')
                     .replace(/[oO]/g, '0')
                     .replace(/[lI|]/g, '1')
+                    .replace(/[sS]/g, '5')
                     .replace(/[,:]/g, '.')
                     .replace(/[–—_~]/g, '-')
             );
-        if (nameTokens.length > 0 && rightTokens.length >= 2) {
-            cleanedLine = `${nameTokens.join(' ')} ${rightTokens.join(' ')}`
+        const cleanNameJoin = sanitizeNamePart(nameTokens.join(' '));
+        if (cleanNameJoin && rightTokens.length >= 2) {
+            cleanedLine = `${cleanNameJoin} ${rightTokens.join(' ')}`
                 .replace(/\s*-\s*/g, '-')
                 .replace(/\s*\.\s*/g, '.')
                 .trim();
         }
     } else {
-        cleanedLine = cleanedLine.replace(/(\s+)([0-9oOlI|]{1,3})\s*[-–—\/~]\s*([0-9oOlI|]{1,3})\s+([0-9oOlI|]{1,2})\s*[.,:]\s*([1-6oOlI|])\b/, (_, sp, a, b, ox, oy) => {
+        cleanedLine = cleanedLine.replace(/(\s+)([0-9oOlI|]{1,3})\s*[-–—\/~]\s*([0-9oOlI|]{1,3})\s+([0-9oOlI|]{1,2})\s*[.,:]\s*([0-6oOlI|])\b/, (_, sp, a, b, ox, oy) => {
             const fixD = (s) => s.replace(/[oO]/g, '0').replace(/[lI|]/g, '1');
             return `${sp}${fixD(a)}-${fixD(b)} ${fixD(ox)}.${fixD(oy)}`;
         });
     }
 
-    // Primary pattern: "<Name> <NumA>-<NumB> <Over.Ball>" (e.g., "Oliver Davies 1-8 0.4", "Jack Edwards 5-132 14.1")
-    let m = cleanedLine.match(/^([A-Za-z][A-Za-z .'-]{1,34}?)\s+(\d{1,3})\s*[-–\/]\s*(\d{1,3})\s+(\d{1,2}\.[0-6])\b/);
+    let m = cleanedLine.match(/^([A-Za-z][A-Za-z .'-]{1,34}?)\s+(\d{1,3})\s*[-–\/]\s*(\d{1,3})\s+(\d{1,2}(?:\.[0-6])?)\b/);
 
-    // Fallback when in confirmed FOW section and OCR dropped the thin '-' between wicket & score (e.g. "5 132 14.1")
     if (!m && inConfirmedFowSection) {
-        m = cleanedLine.match(/^([A-Za-z][A-Za-z .'-]{1,34}?)\s+(\d{1,2})\s+(\d{1,3})\s+(\d{1,2}\.[1-6])\b/);
+        m = cleanedLine.match(/^([A-Za-z][A-Za-z .'-]{1,34}?)\s+(\d{1,3})\s+(\d{1,3})\s+(\d{1,2}\.[0-6])\b/);
+    }
+    if (!m && inConfirmedFowSection) {
+        const mNoDot = cleanedLine.match(/^([A-Za-z][A-Za-z .'-]{1,34}?)\s+(\d{1,3})\s*[-–\/]\s*(\d{1,3})\s+(\d{2,3})\b/);
+        if (mNoDot) {
+            const ovDigits = mNoDot[4];
+            const ballD = parseInt(ovDigits.slice(-1), 10);
+            const wholeD = parseInt(ovDigits.slice(0, -1), 10);
+            if (ballD >= 1 && ballD <= 6 && wholeD >= 0 && wholeD <= 50) {
+                m = [mNoDot[0], mNoDot[1], mNoDot[2], mNoDot[3], `${wholeD}.${ballD}`];
+            }
+        }
     }
     if (!m) return null;
 
@@ -176,21 +192,27 @@ export function parseFallOfWicketRow(row, options = {}) {
 
     const nA = parseInt(m[2], 10);
     const nB = parseInt(m[3], 10);
-    const overParsed = parseCricketOverBall(m[4], { allowBallSix: true });
+    const overToken = m[4].includes('.') ? m[4] : `${m[4]}.0`;
+    const overParsed = parseCricketOverBall(overToken, { allowBallSix: true });
     if (!overParsed || overParsed.overNumber === null) return null;
 
     let wicket, score;
-    if (formatHint === 'wkt_first' || provider === 'crex-dark' || provider === 'crex-light') {
-        wicket = nA;
-        score = nB;
+    if (nA === 0 && nB >= 1 && nB <= 10) {
+        score = 0; wicket = nB;
+    } else if (nB === 0 && nA >= 1 && nA <= 10) {
+        wicket = nA; score = 0;
+    } else if (nA > 10 && nB >= 1 && nB <= 10) {
+        score = nA; wicket = nB;
+    } else if (nB > 10 && nA >= 1 && nA <= 10) {
+        wicket = nA; score = nB;
     } else if (formatHint === 'score_first' || provider === 'cricbuzz-dark' || provider === 'cricbuzz-light') {
-        score = nA;
-        wicket = nB;
+        score = nA; wicket = nB;
+    } else if (formatHint === 'wkt_first' || provider === 'crex-dark' || provider === 'crex-light') {
+        wicket = nA; score = nB;
+    } else if (nA <= nB && nA >= 1 && nA <= 10) {
+        wicket = nA; score = nB;
     } else {
-        if (nA >= 1 && nA <= 10 && nB > 10) { wicket = nA; score = nB; }
-        else if (nB >= 1 && nB <= 10 && nA > 10) { score = nA; wicket = nB; }
-        else if (nA <= nB && nA >= 1 && nA <= 10) { wicket = nA; score = nB; }
-        else { score = nA; wicket = nB; }
+        score = nA; wicket = nB;
     }
 
     if (wicket < 1 || wicket > 10 || score < 0 || score > 500) return null;

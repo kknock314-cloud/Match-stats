@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pitchstats-v104-scorecard-fixes';
-const OCR_ASSET_CACHE = 'pitchstats-v104-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v105-sys-brh-fixes';
+const OCR_ASSET_CACHE = 'pitchstats-v105-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

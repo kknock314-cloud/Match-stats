@@ -2,7 +2,7 @@
  * PitchStats Pro V98 — Strict Mode-Isolated Cricket Validator, Alias Resolver & Per-Type Dedupe Engine
  */
 
-import { normalizePlayerKey, cleanPlayerName, isNonPlayerLine, SCAN_MODE_LABELS } from './ocr-layout.js';
+import { normalizePlayerKey, cleanPlayerName, isNonPlayerLine, SCAN_MODE_LABELS, teamsReferToSameSquad } from './ocr-layout.js';
 import { calculateInningsSessionPhases } from './ocr-session-engine.js';
 import { classifyWicketsByPhase, crossCheckFowWithBatters, parseCricketOverBall } from './ocr-fow-engine.js';
 
@@ -333,12 +333,299 @@ export function linkDismissalsToBowlers(batters, bowlers) {
     }
 }
 
-/**
- * Mode-isolated merger & validator (Addendum v3 Section 1):
- * - Deduplicates STRICTLY per record type with logged reasons (`dedupeLog`).
- * - Single-section modes (`bat`, `bowl`, `session`, `fow`) return ONLY their own record type and ONLY their own checks!
- * - Re-uploading the same image re-scans and merges by key instead of rejecting the image.
- */
+
+function isGenericDismissalText(txt) {
+    const s = String(txt || '').trim();
+    return !s || /^out$/i.test(s);
+}
+
+function dismissalRichnessScore(bat) {
+    const txt = String(bat?.dismissalText || '').trim();
+    const mode = bat?.dismissalMode || '';
+    if (mode === 'not_out' || /\bnot\s*out\b/i.test(txt)) return 3;
+    if (mode === 'retired_hurt' || /\bretired\s*hurt\b/i.test(txt)) return 3;
+    if (/\b(?:c\s+.+\s+b\s+|c\s*&\s*b|lbw\s+b\s+|st\s+.+\s+b\s+|run\s*out)/i.test(txt)) return 5;
+    if (/\bb\s+[A-Za-z]{2,}/i.test(txt)) return 4;
+    if (!isGenericDismissalText(txt)) return 2;
+    if (bat?.dismissedBy) return 1;
+    return 0;
+}
+
+export function dedupeInningsPlayers(list = [], kind = 'bat', resolvePlayerId = null, inningsNo = 1) {
+    const out = [];
+    const idxByKey = new Map();
+    const dedupeLog = [];
+    let removedCount = 0;
+
+    for (const raw of (Array.isArray(list) ? list : [])) {
+        if (!raw) continue;
+        const item = { ...raw };
+        const keyInfo = buildPlayerDedupeKeys(item, inningsNo, kind, resolvePlayerId);
+        if (!keyInfo.primaryKey) continue;
+        if (keyInfo.pid && !item.playerId) item.playerId = keyInfo.pid;
+
+        let existingIdx = null;
+        for (const lk of keyInfo.lookupKeys) {
+            if (idxByKey.has(lk)) { existingIdx = idxByKey.get(lk); break; }
+        }
+
+        if (existingIdx !== null) {
+            removedCount++;
+            const existing = out[existingIdx];
+            const diffs = kind === 'bat' ? getBatterStatDiffs(existing, item) : getBowlerStatDiffs(existing, item);
+            if (diffs.length > 0) {
+                existing.needs_review = true;
+                existing.conflictDetails = `Duplicate ${kind === 'bat' ? 'batter' : 'bowler'} conflict (${item.name}): ${diffs.join(', ')}`;
+            }
+            if (!existing.playerId && item.playerId) existing.playerId = item.playerId;
+
+            if (kind === 'bat') {
+                if (!existing.dismissedBy && item.dismissedBy) existing.dismissedBy = item.dismissedBy;
+                if (dismissalRichnessScore(item) > dismissalRichnessScore(existing)) {
+                    existing.dismissalText = item.dismissalText;
+                    existing.dismissalMode = item.dismissalMode || existing.dismissalMode;
+                    existing.status = item.status || existing.status;
+                    if (item.runOut) existing.runOut = true;
+                    if (item.retiredHurt) existing.retiredHurt = true;
+                    if (item.dismissedBy) existing.dismissedBy = item.dismissedBy;
+                }
+                if (item.isCaptain) existing.isCaptain = true;
+                if (item.isKeeper) existing.isKeeper = true;
+                for (const fld of ['r', 'b', 'fours', 'sixes']) {
+                    if (existing[fld] == null && item[fld] != null) existing[fld] = item[fld];
+                }
+            } else {
+                if (diffs.length === 0 && (item.confidence || 0) > (existing.confidence || 0)) {
+                    out[existingIdx] = { ...existing, ...item, playerId: existing.playerId || item.playerId };
+                } else {
+                    for (const fld of ['o', 'm', 'r', 'w']) {
+                        if (existing[fld] == null && item[fld] != null) existing[fld] = item[fld];
+                    }
+                }
+                if (Array.isArray(item.dismissals) && item.dismissals.length) {
+                    const prevD = Array.isArray(out[existingIdx].dismissals) ? out[existingIdx].dismissals : [];
+                    out[existingIdx].dismissals = [...new Set([...prevD, ...item.dismissals])];
+                }
+            }
+
+            for (const lk of keyInfo.lookupKeys) idxByKey.set(lk, existingIdx);
+            dedupeLog.push({
+                recordType: kind === 'bat' ? 'batter' : 'bowler',
+                key: keyInfo.primaryKey,
+                rule: keyInfo.pidKey ? `${kind}_key=(innings,playerId)` : `${kind}_key=(innings,alias_name)`,
+                action: diffs.length > 0 ? 'conflict_flagged' : 'merged_duplicate',
+                item: item.name,
+                ...(diffs.length > 0 ? { diffs } : {})
+            });
+        } else {
+            const idx = out.length;
+            for (const lk of keyInfo.lookupKeys) idxByKey.set(lk, idx);
+            out.push(item);
+        }
+    }
+
+    return { list: out, removedCount, dedupeLog };
+}
+
+export function validateSquadMembership(batters = [], options = {}) {
+    const {
+        battingTeam = '',
+        opposingTeam = '',
+        opposingBatters = [],
+        sameInningsBowlers = [],
+        resolvePlayerProfile = null,
+        resolvePlayerId = null
+    } = options;
+
+    const makeIdTokens = (arr) => {
+        const pids = new Set();
+        const aliases = new Set();
+        const norms = new Set();
+        for (const p of (arr || [])) {
+            const rawPid = p?.playerId ?? (typeof resolvePlayerId === 'function' ? resolvePlayerId(p?.name) : null);
+            if (rawPid && /^\d+$/.test(String(rawPid))) pids.add(Number(rawPid));
+            const ak = canonicalAliasKey(p?.name || '');
+            if (ak) aliases.add(ak);
+            const nk = normalizePlayerKey(p?.name || '');
+            if (nk) norms.add(nk);
+        }
+        return { pids, aliases, norms };
+    };
+
+    const oppBatSet = makeIdTokens(opposingBatters);
+    const sameBowlSet = makeIdTokens(sameInningsBowlers);
+    const allBatInThisInn = makeIdTokens(batters);
+
+    const matchesSet = (entry, setObj) => {
+        const rawPid = entry?.playerId ?? (typeof resolvePlayerId === 'function' ? resolvePlayerId(entry?.name) : null);
+        if (rawPid && /^\d+$/.test(String(rawPid)) && setObj.pids.has(Number(rawPid))) return true;
+        const ak = canonicalAliasKey(entry?.name || '');
+        if (ak && setObj.aliases.has(ak)) return true;
+        const nk = normalizePlayerKey(entry?.name || '');
+        if (nk && setObj.norms.has(nk)) return true;
+        return false;
+    };
+
+    const extractDismissalBowler = (bat) => {
+        if (bat?.dismissedBy) return cleanPlayerName(bat.dismissedBy);
+        const txt = String(bat?.dismissalText || '');
+        const m = txt.match(/\bb\s+([A-Za-z .'-]{2,35})$/i);
+        return m ? cleanPlayerName(m[1]) : '';
+    };
+
+    const validBatters = [];
+    const rejectedPlayers = [];
+
+    for (const bat of (batters || [])) {
+        let rejectReason = null;
+
+        if (matchesSet(bat, sameBowlSet)) {
+            rejectReason = `bowled in the same innings (${opposingTeam || 'opposing squad'})`;
+        }
+
+        if (!rejectReason) {
+            const dismBowler = extractDismissalBowler(bat);
+            if (dismBowler) {
+                const dbAlias = canonicalAliasKey(dismBowler);
+                const dbNorm = normalizePlayerKey(dismBowler);
+                const batAlias = canonicalAliasKey(bat.name);
+                if (dbAlias && dbAlias !== batAlias && (allBatInThisInn.aliases.has(dbAlias) || allBatInThisInn.norms.has(dbNorm))) {
+                    if (!oppBatSet.aliases.has(dbAlias)) {
+                        rejectReason = `dismissed by ${dismBowler} who bats for ${battingTeam || 'this innings'}`;
+                    }
+                }
+            }
+        }
+
+        if (!rejectReason && matchesSet(bat, oppBatSet)) {
+            rejectReason = `already in ${opposingTeam || 'other innings'} batting card`;
+        }
+
+        if (!rejectReason && battingTeam && opposingTeam && typeof resolvePlayerProfile === 'function') {
+            const prof = resolvePlayerProfile(bat);
+            if (prof?.team) {
+                const belongsOpp = teamsReferToSameSquad(prof.team, opposingTeam);
+                const belongsBat = teamsReferToSameSquad(prof.team, battingTeam);
+                if (belongsOpp && !belongsBat) {
+                    rejectReason = `registered to opposing squad (${prof.team})`;
+                }
+            }
+        }
+
+        if (rejectReason) {
+            rejectedPlayers.push({ ...bat, rejectReason });
+        } else {
+            validBatters.push(bat);
+        }
+    }
+
+    return { validBatters, rejectedPlayers };
+}
+
+export function validateInningsIntegrity(innObj, options = {}) {
+    const {
+        inningsLabel = 'Innings',
+        battingTeam = '',
+        opposingTeam = '',
+        opposingBatters = [],
+        resolvePlayerId = null,
+        resolvePlayerProfile = null
+    } = options;
+
+    const errors = [];
+    const warnings = [];
+    if (!innObj) return { ok: true, errors, warnings };
+
+    const batters = Array.isArray(innObj.batters) ? innObj.batters : [];
+    const bowlers = Array.isArray(innObj.bowlers) ? innObj.bowlers : [];
+    const fow = Array.isArray(innObj.fallOfWickets) ? innObj.fallOfWickets : [];
+
+    const batDedup = dedupeInningsPlayers(batters, 'bat', resolvePlayerId);
+    if (batDedup.removedCount > 0) {
+        errors.push(`${inningsLabel}: ${batDedup.removedCount} duplicate batter row(s) detected`);
+    }
+    const bowlDedup = dedupeInningsPlayers(bowlers, 'bowl', resolvePlayerId);
+    if (bowlDedup.removedCount > 0) {
+        errors.push(`${inningsLabel}: ${bowlDedup.removedCount} duplicate bowler row(s) detected`);
+    }
+    for (const p of [...batters, ...bowlers]) {
+        if (p?.needs_review) {
+            errors.push(`${inningsLabel}: manual check needed for ${p.name}${p.conflictDetails ? ` (${p.conflictDetails})` : ''}`);
+        }
+    }
+
+    if (batters.length > 0) {
+        const sq = validateSquadMembership(batters, {
+            battingTeam,
+            opposingTeam,
+            opposingBatters,
+            sameInningsBowlers: bowlers,
+            resolvePlayerProfile,
+            resolvePlayerId
+        });
+        if (sq.rejectedPlayers.length > 0) {
+            const names = sq.rejectedPlayers.map(p => `${p.name} (${p.rejectReason})`).join(', ');
+            errors.push(`${inningsLabel}: wrong-squad batter(s) detected — ${names}`);
+        }
+    }
+
+    const totalRuns = (innObj.runs !== null && innObj.runs !== undefined && innObj.runs !== '' && !Number.isNaN(Number(innObj.runs))) ? Number(innObj.runs) : null;
+    const totalWkts = (innObj.wkts !== null && innObj.wkts !== undefined && innObj.wkts !== '' && !Number.isNaN(Number(innObj.wkts))) ? Number(innObj.wkts) : null;
+    const hasExtras = innObj.extras !== null && innObj.extras !== undefined && innObj.extras !== '' && !Number.isNaN(Number(innObj.extras));
+    const extrasRuns = hasExtras ? Number(innObj.extras) : 0;
+
+    if (batters.length > 0) {
+        const batRunsSum = batters.reduce((s, b) => s + (Number(b.r) || 0), 0);
+        const battersOut = batters.filter(b => b.status !== 'not_out' && b.status !== 'retired_hurt').length;
+
+        if (totalRuns === null || totalRuns <= 0) {
+            errors.push(`${inningsLabel}: Total runs missing — read from Total row or innings header`);
+        } else if (hasExtras) {
+            if (batRunsSum + extrasRuns !== totalRuns) {
+                errors.push(`${inningsLabel}: Batter runs (${batRunsSum}) + Extras (${extrasRuns}) = ${batRunsSum + extrasRuns} ≠ Total (${totalRuns})`);
+            }
+        } else if (totalWkts !== null && battersOut === totalWkts && batRunsSum !== totalRuns) {
+            errors.push(`${inningsLabel}: Batter runs (${batRunsSum}) ≠ Total (${totalRuns}) — Extras (${totalRuns - batRunsSum}) missing`);
+        }
+
+        if (totalWkts === null) {
+            errors.push(`${inningsLabel}: Total wickets missing`);
+        } else if (battersOut !== totalWkts) {
+            errors.push(`${inningsLabel}: Batters out (${battersOut}) ≠ Total wickets (${totalWkts})`);
+        }
+    }
+
+    if (bowlers.length > 0 && totalWkts !== null) {
+        const bowlWkts = bowlers.reduce((s, bw) => s + (Number(bw.w) || 0), 0);
+        if (bowlWkts > totalWkts) {
+            errors.push(`${inningsLabel}: Bowler wickets (${bowlWkts}) exceed Total wickets (${totalWkts})`);
+        }
+    }
+
+    if (fow.length > 0 && totalWkts !== null && fow.length !== totalWkts) {
+        errors.push(`${inningsLabel}: Fall of Wickets count (${fow.length}) ≠ Total wickets (${totalWkts})`);
+    }
+
+    const toNumOrNull = (v) => (v !== null && v !== undefined && v !== '' && !Number.isNaN(Number(v))) ? Number(v) : null;
+    const pRuns = [toNumOrNull(innObj.ov6), toNumOrNull(innObj.ov10), toNumOrNull(innObj.ov15), toNumOrNull(innObj.ov20)];
+    if (pRuns.every(v => v !== null) && totalRuns !== null && totalRuns > 0) {
+        const prSum = pRuns.reduce((a, b) => a + b, 0);
+        if (prSum !== totalRuns) {
+            errors.push(`${inningsLabel}: Phase runs (${pRuns.join('+')}=${prSum}) ≠ Total (${totalRuns})`);
+        }
+    }
+
+    const pWkts = [toNumOrNull(innObj.ov6Wkt), toNumOrNull(innObj.ov10Wkt), toNumOrNull(innObj.ov15Wkt), toNumOrNull(innObj.ov20Wkt)];
+    if (pWkts.every(v => v !== null) && totalWkts !== null) {
+        const pwSum = pWkts.reduce((a, b) => a + b, 0);
+        if (pwSum !== totalWkts) {
+            errors.push(`${inningsLabel}: Phase wickets (${pWkts.join('+')}=${pwSum}) ≠ Total wickets (${totalWkts})`);
+        }
+    }
+
+    return { ok: errors.length === 0, errors, warnings };
+}
+
 export function mergeAndValidateExtractions(frameResults = [], existingBatKeys = new Set(), existingBowlKeys = new Set(), options = {}) {
     const scanMode = options.scanMode || 'auto';
     const allowBat = scanMode === 'auto' || scanMode === 'bat';
@@ -347,44 +634,56 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
     const allowFow = scanMode === 'auto' || scanMode === 'fow';
     const allowHeaderWrite = scanMode === 'auto' || scanMode === 'bat';
 
-    const targetInnings = options.targetInnings === 2 ? 2 : 1;
+    const requestedTargetInnings = options.targetInnings === 2 ? 2 : 1;
     const format = options.format || 'T20';
     const resolvePlayerId = typeof options.resolvePlayerId === 'function' ? options.resolvePlayerId : null;
+    const resolvePlayerProfile = typeof options.resolvePlayerProfile === 'function' ? options.resolvePlayerProfile : null;
     const existingBatRows = Array.isArray(options.existingBatRows) ? options.existingBatRows : [];
     const existingBowlRows = Array.isArray(options.existingBowlRows) ? options.existingBowlRows : [];
+    const existingBatKeysByInn = options.existingBatKeysByInn || { [requestedTargetInnings]: existingBatKeys };
+    const existingBowlKeysByInn = options.existingBowlKeysByInn || { [requestedTargetInnings]: existingBowlKeys };
+    const existingBatRowsByInn = options.existingBatRowsByInn || { [requestedTargetInnings]: existingBatRows };
+    const existingBowlRowsByInn = options.existingBowlRowsByInn || { [requestedTargetInnings]: existingBowlRows };
+    const existingSquadMeta = options.existingSquadMeta || {};
 
-    const batters = [];
-    const batterIdxByKey = new Map();
-    const rawBowlers = [];
-    const bowlerIdxByKey = new Map();
-    const fowByInnings = { 1: [], 2: [] };
-    const fowStageLogs = [];
-    const sessionRowsByInnings = { 1: [], 2: [] };
     const existingMatchMeta = options.existingMatchMeta || {};
+    const matchTeams = options.matchTeams || {
+        1: existingMatchMeta[1]?.team || null,
+        2: existingMatchMeta[2]?.team || null
+    };
+
     const inningsHeaderMeta = {
         1: {
-            team: existingMatchMeta[1]?.team || null,
+            team: existingMatchMeta[1]?.team || matchTeams[1] || null,
             totalRuns: existingMatchMeta[1]?.runs > 0 ? Number(existingMatchMeta[1].runs) : null,
             wickets: existingMatchMeta[1]?.wkts != null && existingMatchMeta[1]?.runs > 0 ? Number(existingMatchMeta[1].wkts) : null,
             overs: existingMatchMeta[1]?.overs > 0 ? String(existingMatchMeta[1].overs) : null,
             source: 'existing_match'
         },
         2: {
-            team: existingMatchMeta[2]?.team || null,
+            team: existingMatchMeta[2]?.team || matchTeams[2] || null,
             totalRuns: existingMatchMeta[2]?.runs > 0 ? Number(existingMatchMeta[2].runs) : null,
             wickets: existingMatchMeta[2]?.wkts != null && existingMatchMeta[2]?.runs > 0 ? Number(existingMatchMeta[2].wkts) : null,
             overs: existingMatchMeta[2]?.overs > 0 ? String(existingMatchMeta[2].overs) : null,
             source: 'existing_match'
         }
     };
+
+    const rawBattersByInn = { 1: [], 2: [] };
+    const rawBowlersByInn = { 1: [], 2: [] };
+    const extrasByInn = { 1: null, 2: null };
+    const totalMetaByInn = { 1: null, 2: null };
+    const fowByInnings = { 1: [], 2: [] };
+    const sessionRowsByInnings = { 1: [], 2: [] };
+    const touchedInnings = new Set();
+
+    const fowStageLogs = [];
     const powerplay = [];
     const ppKeySet = new Set();
     const didNotBatSet = new Set();
     const pageTypes = new Set();
     const dedupeLog = [];
 
-    let extras = null;
-    let totalMeta = null;
     let matchResult = null;
     let matchResultText = '';
     let appBarMeta = null;
@@ -392,6 +691,8 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
     const repairs = [];
     const warnings = [];
     const unsupportedMessages = [];
+
+    const SOURCE_PRIORITY = { existing_match: 0, innings_header: 1, total_row: 2 };
 
     for (const frame of frameResults) {
         if (!frame) continue;
@@ -413,9 +714,6 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
                 : { ...frame.matchResult };
         }
 
-        const SOURCE_PRIORITY = { existing_match: 0, innings_header: 1, total_row: 2 };
-
-        // Read header scores in ALL modes (freshly scanned headers ALWAYS override stale existing_match metadata!)
         for (const innNo of [1, 2]) {
             const h = frame.inningsScoreHeader?.[innNo];
             if (h) {
@@ -433,20 +731,32 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
             if (frame.sessionTeamLabels?.[innNo] && !inningsHeaderMeta[innNo].team) {
                 inningsHeaderMeta[innNo].team = frame.sessionTeamLabels[innNo];
             }
-            if (allowSession && Array.isArray(frame.sessionTablesByInnings?.[innNo])) {
+            if (allowSession && Array.isArray(frame.sessionTablesByInnings?.[innNo]) && frame.sessionTablesByInnings[innNo].length > 0) {
                 sessionRowsByInnings[innNo].push(...frame.sessionTablesByInnings[innNo]);
+                touchedInnings.add(innNo);
             }
         }
 
-        const frameInnNo = frame.activeInnings || targetInnings;
+        const frameInnNo = (frame.detectedInnings === 1 || frame.detectedInnings === 2)
+            ? frame.detectedInnings
+            : ((frame.activeInnings === 1 || frame.activeInnings === 2) ? frame.activeInnings : requestedTargetInnings);
 
-        if (allowBat && frame.extras && (!extras || frame.extras.total >= extras.total)) extras = frame.extras;
+        const hasFrameBody = (allowBat && (frame.batters?.length > 0 || frame.extras)) ||
+            (allowBowl && frame.bowlers?.length > 0) ||
+            (allowFow && frame.fow?.length > 0) ||
+            (frame.totalMeta?.runs != null);
+        if (hasFrameBody) touchedInnings.add(frameInnNo);
+
+        if (allowBat && frame.extras && (!extrasByInn[frameInnNo] || frame.extras.total >= extrasByInn[frameInnNo].total)) {
+            extrasByInn[frameInnNo] = frame.extras;
+        }
         if (frame.totalMeta && frame.totalMeta.runs != null) {
             const incSrc = frame.totalMeta.source || 'innings_header';
             const incPrio = SOURCE_PRIORITY[incSrc] ?? 1;
-            const curTotPrio = totalMeta ? (SOURCE_PRIORITY[totalMeta.source || 'innings_header'] ?? 1) : -1;
-            if (!totalMeta || incPrio >= curTotPrio) {
-                totalMeta = { ...(totalMeta || {}), ...frame.totalMeta, source: incSrc };
+            const curTot = totalMetaByInn[frameInnNo];
+            const curTotPrio = curTot ? (SOURCE_PRIORITY[curTot.source || 'innings_header'] ?? 1) : -1;
+            if (!curTot || incPrio >= curTotPrio) {
+                totalMetaByInn[frameInnNo] = { ...(curTot || {}), ...frame.totalMeta, source: incSrc };
             }
             const curHdrPrio = SOURCE_PRIORITY[inningsHeaderMeta[frameInnNo].source] ?? 0;
             if (incPrio >= curHdrPrio) {
@@ -462,109 +772,26 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
 
         (frame.didNotBat || []).forEach(n => didNotBatSet.add(n));
 
-        // 1. Batters: unique key = (innings + playerId), fallback (innings + canonicalAliasKey, e.g. "N McSweeney" == "Nathan McSweeney")
         if (allowBat) {
             for (const rawBat of (frame.batters || [])) {
                 const vRes = validateAndRepairBatter(rawBat);
                 if (!vRes.valid) { warnings.push(vRes.dropReason); continue; }
-                const bat = vRes.batter;
-                repairs.push(...bat.repairs);
-                warnings.push(...bat.warnings);
-
-                const keyInfo = buildPlayerDedupeKeys(bat, frameInnNo, 'bat', resolvePlayerId);
-                if (!keyInfo.primaryKey) continue;
-                if (keyInfo.pid && !bat.playerId) bat.playerId = keyInfo.pid;
-
-                let existingIdx = null;
-                for (const lk of keyInfo.lookupKeys) {
-                    if (batterIdxByKey.has(lk)) { existingIdx = batterIdxByKey.get(lk); break; }
-                }
-
-                if (existingIdx !== null) {
-                    const existing = batters[existingIdx];
-                    const diffs = getBatterStatDiffs(existing, bat);
-                    let merged = false;
-                    if (diffs.length > 0) {
-                        existing.needs_review = true;
-                        existing.conflictDetails = `Duplicate batter conflict (${bat.name}): ${diffs.join(', ')}`;
-                        warnings.push(`Manual check required — ${existing.conflictDetails}`);
-                    }
-                    if (!existing.playerId && bat.playerId) { existing.playerId = bat.playerId; merged = true; }
-                    if (!existing.dismissedBy && bat.dismissedBy) { existing.dismissedBy = bat.dismissedBy; merged = true; }
-                    const incDism = String(bat.dismissalText || '').trim();
-                    const curDism = String(existing.dismissalText || '').trim();
-                    if (incDism && (!curDism || /^out$/i.test(curDism) || incDism.length > curDism.length)) {
-                        existing.dismissalText = incDism;
-                        existing.dismissalMode = bat.dismissalMode;
-                        existing.status = bat.status;
-                        if (bat.runOut) existing.runOut = true;
-                        if (bat.retiredHurt) existing.retiredHurt = true;
-                        merged = true;
-                    }
-                    if (bat.isCaptain) existing.isCaptain = true;
-                    if (bat.isKeeper) existing.isKeeper = true;
-                    for (const lk of keyInfo.lookupKeys) batterIdxByKey.set(lk, existingIdx);
-                    dedupeLog.push({
-                        recordType: 'batter',
-                        key: keyInfo.primaryKey,
-                        rule: keyInfo.pidKey ? 'batter_key=(innings,playerId)' : 'batter_key=(innings,alias_name)',
-                        action: diffs.length > 0 ? 'conflict_flagged' : (merged ? 'merged_upgraded' : 'merged_duplicate'),
-                        item: bat.name,
-                        ...(diffs.length > 0 ? { diffs } : {})
-                    });
-                } else {
-                    const idx = batters.length;
-                    for (const lk of keyInfo.lookupKeys) batterIdxByKey.set(lk, idx);
-                    batters.push(bat);
-                }
+                repairs.push(...vRes.batter.repairs);
+                warnings.push(...vRes.batter.warnings);
+                rawBattersByInn[frameInnNo].push(vRes.batter);
             }
         }
 
-        // 2. Bowlers: unique key = (innings + playerId), fallback (innings + canonicalAliasKey)
         if (allowBowl) {
             for (const rawBowl of (frame.bowlers || [])) {
                 if (isNonPlayerLine(rawBowl.name)) {
                     warnings.push(`Blocked non-player bowler text: "${rawBowl.name}"`);
                     continue;
                 }
-                const keyInfo = buildPlayerDedupeKeys(rawBowl, frameInnNo, 'bowl', resolvePlayerId);
-                if (!keyInfo.primaryKey) continue;
-                if (keyInfo.pid && !rawBowl.playerId) rawBowl.playerId = keyInfo.pid;
-
-                let existingIdx = null;
-                for (const lk of keyInfo.lookupKeys) {
-                    if (bowlerIdxByKey.has(lk)) { existingIdx = bowlerIdxByKey.get(lk); break; }
-                }
-
-                if (existingIdx !== null) {
-                    const existing = rawBowlers[existingIdx];
-                    const diffs = getBowlerStatDiffs(existing, rawBowl);
-                    const upgrade = diffs.length === 0 && (rawBowl.confidence || 0) > (existing.confidence || 0);
-                    if (diffs.length > 0) {
-                        existing.needs_review = true;
-                        existing.conflictDetails = `Duplicate bowler conflict (${rawBowl.name}): ${diffs.join(', ')}`;
-                        warnings.push(`Manual check required — ${existing.conflictDetails}`);
-                    }
-                    if (!existing.playerId && rawBowl.playerId) existing.playerId = rawBowl.playerId;
-                    if (upgrade) rawBowlers[existingIdx] = { ...existing, ...rawBowl };
-                    for (const lk of keyInfo.lookupKeys) bowlerIdxByKey.set(lk, existingIdx);
-                    dedupeLog.push({
-                        recordType: 'bowler',
-                        key: keyInfo.primaryKey,
-                        rule: keyInfo.pidKey ? 'bowler_key=(innings,playerId)' : 'bowler_key=(innings,alias_name)',
-                        action: diffs.length > 0 ? 'conflict_flagged' : (upgrade ? 'merged_upgraded' : 'merged_duplicate'),
-                        item: rawBowl.name,
-                        ...(diffs.length > 0 ? { diffs } : {})
-                    });
-                } else {
-                    const idx = rawBowlers.length;
-                    for (const lk of keyInfo.lookupKeys) bowlerIdxByKey.set(lk, idx);
-                    rawBowlers.push(rawBowl);
-                }
+                rawBowlersByInn[frameInnNo].push(rawBowl);
             }
         }
 
-        // 3. FOW: strictly gated by allowFow
         if (allowFow) {
             for (const f of (frame.fow || [])) fowByInnings[frameInnNo].push(f);
         }
@@ -575,36 +802,82 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
         }
     }
 
-    const activeHdr = inningsHeaderMeta[targetInnings] || {};
-    const effTotalRuns = activeHdr.totalRuns ?? totalMeta?.runs ?? null;
-    const effTotalWkts = activeHdr.wickets ?? totalMeta?.wkts ?? null;
-    const effTotalOversStr = activeHdr.overs ?? totalMeta?.oversStr ?? (totalMeta?.overs != null ? String(totalMeta.overs) : null);
-    const effTotalOvers = effTotalOversStr !== null ? parseFloat(effTotalOversStr) : null;
     const scheduledOvers = matchResult?.reducedOvers || (format === 'ODI' ? 50 : (format === 'T10' ? 10 : 20));
-
-    // Rule R3 constraint solver (ONLY runs when bowling is enabled!)
-    let bowlers = [];
-    if (allowBowl && rawBowlers.length > 0) {
-        const bowlSolved = repairBowlingUnitWithConstraints(rawBowlers, {
-            scheduledOvers,
-            inningsOversStr: effTotalOversStr,
-            provider: primaryProvider
-        });
-        bowlers = bowlSolved.bowlers;
-        repairs.push(...bowlSolved.repairs);
-        warnings.push(...bowlSolved.warnings);
-    }
-
-    if (allowBat && allowBowl && batters.length > 0 && bowlers.length > 0) {
-        linkDismissalsToBowlers(batters, bowlers);
-    }
-
-    // Run independent FOW & Session engines ONLY when enabled by scanMode!
+    const byInnings = {};
     const inningsStructured = [];
     const inningsEngines = {};
+    const checks = [];
+    const allRejectedSquadPlayers = [];
+
+    const dedupedBatByInn = { 1: [], 2: [] };
+    const dedupedBowlByInn = { 1: [], 2: [] };
 
     for (const innNo of [1, 2]) {
+        const bRes = dedupeInningsPlayers(rawBattersByInn[innNo], 'bat', resolvePlayerId, innNo);
+        dedupedBatByInn[innNo] = bRes.list;
+        dedupeLog.push(...bRes.dedupeLog);
+        for (const b of bRes.list) {
+            if (b.needs_review && b.conflictDetails) warnings.push(`Manual check required — ${b.conflictDetails}`);
+        }
+
+        const bwRes = dedupeInningsPlayers(rawBowlersByInn[innNo], 'bowl', resolvePlayerId, innNo);
+        const effOversStr = inningsHeaderMeta[innNo]?.overs ?? totalMetaByInn[innNo]?.oversStr ?? null;
+        if (allowBowl && bwRes.list.length > 0) {
+            const bowlSolved = repairBowlingUnitWithConstraints(bwRes.list, {
+                scheduledOvers,
+                inningsOversStr: effOversStr,
+                provider: primaryProvider
+            });
+            dedupedBowlByInn[innNo] = bowlSolved.bowlers;
+            repairs.push(...bowlSolved.repairs);
+            warnings.push(...bowlSolved.warnings);
+        } else {
+            dedupedBowlByInn[innNo] = bwRes.list;
+        }
+        dedupeLog.push(...bwRes.dedupeLog);
+    }
+
+    for (const innNo of [1, 2]) {
+        const otherInn = innNo === 1 ? 2 : 1;
         const meta = inningsHeaderMeta[innNo] || {};
+        const battingTeam = matchTeams[innNo] || meta.team || '';
+        const opposingTeam = matchTeams[otherInn] || inningsHeaderMeta[otherInn]?.team || '';
+
+        const opposingBattersPool = [
+            ...(existingSquadMeta[otherInn]?.batters || []),
+            ...dedupedBatByInn[otherInn]
+        ];
+        const sameInnBowlersPool = [
+            ...(existingSquadMeta[innNo]?.bowlers || []),
+            ...dedupedBowlByInn[innNo]
+        ];
+
+        let batters = dedupedBatByInn[innNo];
+        let rejectedSquadPlayers = [];
+        if (allowBat && batters.length > 0) {
+            const sqRes = validateSquadMembership(batters, {
+                battingTeam,
+                opposingTeam,
+                opposingBatters: opposingBattersPool,
+                sameInningsBowlers: sameInnBowlersPool,
+                resolvePlayerProfile,
+                resolvePlayerId
+            });
+            batters = sqRes.validBatters;
+            rejectedSquadPlayers = sqRes.rejectedPlayers;
+            if (rejectedSquadPlayers.length > 0) {
+                allRejectedSquadPlayers.push(...rejectedSquadPlayers.map(p => ({ ...p, inningsNumber: innNo })));
+                const names = rejectedSquadPlayers.map(p => `${p.name} (${p.rejectReason})`).join(', ');
+                warnings.push(`Inn ${innNo}: Rejected wrong-squad batter(s) — ${names}`);
+                checks.push({ ok: false, label: `Inn ${innNo} squad guard rejected: ${names}` });
+            }
+        }
+
+        const bowlers = dedupedBowlByInn[innNo];
+        if (allowBat && allowBowl && batters.length > 0 && bowlers.length > 0) {
+            linkDismissalsToBowlers(batters, bowlers);
+        }
+
         const fowCalc = allowFow
             ? classifyWicketsByPhase(fowByInnings[innNo], meta.overs, meta.wickets, innNo)
             : { hasEvents: false, wickets_by_phase: 'not_requested', isPartial: false, missingWickets: [], phaseWickets: null, pitchStatsPhaseWkts: null, cumulativeAtMilestones: null, totalEvents: 0, fallOfWickets: [], dedupeLog: [], warnings: [] };
@@ -624,14 +897,212 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
 
         inningsEngines[innNo] = { meta, fowCalc, sessCalc };
 
-        const hasAnyInnData = meta.totalRuns != null || fowCalc.hasEvents || sessCalc.rawSessionRows.length > 0 || innNo === targetInnings;
+        const effTotalRuns = totalMetaByInn[innNo]?.runs ?? meta.totalRuns ?? null;
+        const effTotalWkts = totalMetaByInn[innNo]?.wkts ?? meta.wickets ?? null;
+        const effTotalOversStr = totalMetaByInn[innNo]?.oversStr ?? meta.overs ?? null;
+        const effTotalOvers = effTotalOversStr !== null ? parseFloat(effTotalOversStr) : null;
+        const extras = extrasByInn[innNo];
+
+        const battersOutCount = batters.filter(b => b.status !== 'not_out' && b.status !== 'retired_hurt').length;
+
+        if (allowBat && batters.length > 0) {
+            const batRunsSum = batters.reduce((s, b) => s + (Number(b.r) || 0), 0);
+            const extrasRuns = extras ? (Number(extras.total) || 0) : 0;
+            const computedTotalRuns = batRunsSum + extrasRuns;
+            if (effTotalRuns !== null) {
+                const diff = effTotalRuns - computedTotalRuns;
+                if (diff !== 0) {
+                    warnings.push(`Inn ${innNo} Total mismatch: Batters(${batRunsSum}) + Extras(${extrasRuns}) = ${computedTotalRuns} != Total(${effTotalRuns})`);
+                }
+                checks.push({
+                    ok: diff === 0,
+                    label: diff === 0
+                        ? `Inn ${innNo} Total verified: ${batters.length} batters (${batRunsSum}) + ${extrasRuns} extras = ${effTotalRuns}`
+                        : `Inn ${innNo} Total mismatch (${diff > 0 ? '+' : ''}${diff}): Batters(${batRunsSum}) + Extras(${extrasRuns}) = ${computedTotalRuns} vs Total(${effTotalRuns})`
+                });
+            } else {
+                checks.push({ ok: false, label: `Inn ${innNo} Total missing: ${batters.length} batters (${batRunsSum} runs) — Total/Header required` });
+            }
+
+            if (effTotalWkts !== null) {
+                const wktMatch = battersOutCount === effTotalWkts;
+                if (!wktMatch) {
+                    warnings.push(`Inn ${innNo} Wicket cross-check mismatch: ${battersOutCount} batters out vs Total wickets ${effTotalWkts}`);
+                }
+                checks.push({
+                    ok: wktMatch,
+                    label: wktMatch
+                        ? `Inn ${innNo} Wickets verified: ${battersOutCount} batters out = Total ${effTotalWkts}w`
+                        : `Inn ${innNo} Wicket mismatch: ${battersOutCount} batters out vs Total ${effTotalWkts}w`
+                });
+            }
+        }
+
+        if (allowBowl && bowlers.length > 0) {
+            const validBowlers = bowlers.filter(bw => bw.o !== null);
+            const sumBalls = validBowlers.reduce((s, bw) => s + oversToBalls(bw.o), 0);
+            const sumOversDisp = ballsToOversString(sumBalls);
+            if (effTotalOversStr !== null) {
+                const targetBalls = oversToBalls(effTotalOversStr);
+                checks.push({
+                    ok: sumBalls === targetBalls && validBowlers.length === bowlers.length,
+                    label: sumBalls === targetBalls
+                        ? `Inn ${innNo} Bowling overs verified: ${sumOversDisp} ov (Total ${effTotalOversStr})`
+                        : `Inn ${innNo} Bowling overs ${sumOversDisp} vs Total ${effTotalOversStr}`
+                });
+            }
+            const sumBowlWkts = bowlers.reduce((s, bw) => s + (Number(bw.w) || 0), 0);
+            const bowlWktOk = effTotalWkts === null || sumBowlWkts <= effTotalWkts;
+            if (!bowlWktOk) {
+                warnings.push(`Inn ${innNo} Bowling wickets (${sumBowlWkts}) exceed Total wickets (${effTotalWkts})`);
+            }
+            const runOutNote = (effTotalWkts !== null && sumBowlWkts < effTotalWkts)
+                ? ` (${effTotalWkts - sumBowlWkts} non-bowler wkt${effTotalWkts - sumBowlWkts === 1 ? '' : 's'})`
+                : '';
+            checks.push({
+                ok: bowlWktOk,
+                label: `Inn ${innNo} Bowling wickets: ${sumBowlWkts}w (Total: ${effTotalWkts ?? '-'}w)${runOutNote}`
+            });
+        }
+
+        if (allowFow && fowCalc.hasEvents) {
+            const pw = fowCalc.phaseWickets;
+            const fowXCheck = (allowBat && batters.length > 0) ? crossCheckFowWithBatters(fowCalc.fallOfWickets, batters) : null;
+            const fowPhaseSum = ['1-6', '7-10', '11-15', '16-20'].reduce((s, k) => s + (pw[k] != null ? Number(pw[k]) : 0), 0);
+            const matchesHeaderWkts = effTotalWkts === null || fowCalc.totalEvents === effTotalWkts;
+            const matchesBatOut = !(allowBat && batters.length > 0) || fowCalc.totalEvents === battersOutCount;
+            const fowOk = !fowCalc.isPartial && matchesHeaderWkts && matchesBatOut && fowPhaseSum === fowCalc.totalEvents;
+            if (!matchesHeaderWkts) warnings.push(`Inn ${innNo} FOW count (${fowCalc.totalEvents}) != Total wickets (${effTotalWkts})`);
+            if (!matchesBatOut) warnings.push(`Inn ${innNo} FOW count (${fowCalc.totalEvents}) != Batters out (${battersOutCount})`);
+            checks.push({
+                ok: fowOk,
+                label: `Inn ${innNo} FOW (${fowCalc.totalEvents}w = ${fowPhaseSum} phase wkts${fowCalc.isPartial ? ` • missing #${fowCalc.missingWickets.join(',')}` : ''}): 1-6:${pw['1-6'] ?? '-'} | 7-10:${pw['7-10'] ?? '-'} | 11-15:${pw['11-15'] ?? '-'} | 16-20:${pw['16-20'] ?? '-'}${fowXCheck ? ` • Bat match ${fowXCheck.matched}/${fowCalc.totalEvents}` : ''}`
+            });
+        }
+
+        if (allowSession && sessCalc.brackets.length > 0) {
+            const sumPhaseRuns = sessCalc.brackets.reduce((s, b) => s + (b.runs ?? 0), 0);
+            const runsOk = sessCalc.errors.length === 0 && (effTotalRuns == null || sumPhaseRuns === effTotalRuns);
+            if (effTotalRuns != null && sumPhaseRuns !== effTotalRuns) {
+                warnings.push(`Inn ${innNo} phase runs sum (${sumPhaseRuns}) != Total (${effTotalRuns})`);
+            }
+            const summaryStr = sessCalc.brackets.map(b => `${b.phase}:${b.runs ?? '-'}${b.source === 'derived_from_total' ? '*' : ''}`).join(' | ');
+            checks.push({ ok: runsOk, label: `Inn ${innNo} Sessions (${sumPhaseRuns}/${effTotalRuns ?? '-'}): ${summaryStr}` });
+        }
+
+        const innBatKeys = existingBatKeysByInn[innNo] || new Set();
+        const innBowlKeys = existingBowlKeysByInn[innNo] || new Set();
+        const innBatRows = existingBatRowsByInn[innNo] || [];
+        const innBowlRows = existingBowlRowsByInn[innNo] || [];
+
+        const findExistingUiMatch = (rows, keyInfo) => {
+            for (const er of rows) {
+                if (keyInfo.pid && er.playerId && Number(er.playerId) === keyInfo.pid) return er;
+                const eAlias = canonicalAliasKey(er.name || '');
+                const eNorm = normalizePlayerKey(er.name || '');
+                if (keyInfo.uiMatchTokens.includes(`alias:${eAlias}`) || (eNorm && keyInfo.uiMatchTokens.includes(eNorm))) return er;
+            }
+            return null;
+        };
+
+        const newBatters = [];
+        const updatedBatters = [];
+        for (const b of batters) {
+            const keyInfo = buildPlayerDedupeKeys(b, innNo, 'bat', resolvePlayerId);
+            const uiHit = keyInfo.uiMatchTokens.some(tok => innBatKeys.has(tok));
+            if (uiHit) {
+                const existingUiRow = findExistingUiMatch(innBatRows, keyInfo);
+                if (existingUiRow) {
+                    const diffs = getBatterStatDiffs(existingUiRow, b);
+                    if (diffs.length > 0) {
+                        b.needs_review = true;
+                        b.conflictDetails = `Re-upload conflict with existing row (${b.name}): ${diffs.join(', ')}`;
+                        warnings.push(`Manual check required — ${b.conflictDetails}`);
+                    }
+                }
+                updatedBatters.push(b);
+                dedupeLog.push({
+                    recordType: 'batter',
+                    key: keyInfo.primaryKey,
+                    rule: keyInfo.pidKey ? 'ui_merge=(innings,playerId)' : 'ui_merge=(innings,alias_name)',
+                    action: b.needs_review ? 'ui_conflict_flagged' : 'merged_into_existing_ui_row',
+                    item: b.name
+                });
+            } else {
+                newBatters.push(b);
+            }
+        }
+
+        const newBowlers = [];
+        const updatedBowlers = [];
+        for (const bw of bowlers) {
+            const keyInfo = buildPlayerDedupeKeys(bw, innNo, 'bowl', resolvePlayerId);
+            const uiHit = keyInfo.uiMatchTokens.some(tok => innBowlKeys.has(tok));
+            if (uiHit) {
+                const existingUiRow = findExistingUiMatch(innBowlRows, keyInfo);
+                if (existingUiRow) {
+                    const diffs = getBowlerStatDiffs(existingUiRow, bw);
+                    if (diffs.length > 0) {
+                        bw.needs_review = true;
+                        bw.conflictDetails = `Re-upload conflict with existing bowler (${bw.name}): ${diffs.join(', ')}`;
+                        warnings.push(`Manual check required — ${bw.conflictDetails}`);
+                    }
+                }
+                updatedBowlers.push(bw);
+                dedupeLog.push({
+                    recordType: 'bowler',
+                    key: keyInfo.primaryKey,
+                    rule: keyInfo.pidKey ? 'ui_merge=(innings,playerId)' : 'ui_merge=(innings,alias_name)',
+                    action: bw.needs_review ? 'ui_conflict_flagged' : 'merged_into_existing_ui_row',
+                    item: bw.name
+                });
+            } else {
+                newBowlers.push(bw);
+            }
+        }
+
+        const conflictRows = [...batters, ...bowlers].filter(x => x.needs_review && x.conflictDetails);
+        if (conflictRows.length > 0) {
+            checks.push({
+                ok: false,
+                label: `Inn ${innNo} manual check needed: ${conflictRows.map(c => c.conflictDetails).join(' | ')}`
+            });
+        }
+
+        const totalMetaResolved = effTotalRuns !== null
+            ? { runs: effTotalRuns, wkts: effTotalWkts, overs: effTotalOvers, oversStr: effTotalOversStr, team: battingTeam || null, source: totalMetaByInn[innNo]?.source || meta.source }
+            : totalMetaByInn[innNo];
+
+        byInnings[innNo] = {
+            inningsNumber: innNo,
+            team: battingTeam || null,
+            batters: newBatters,
+            updatedBatters,
+            allBatters: batters,
+            bowlers: newBowlers,
+            updatedBowlers,
+            allBowlers: bowlers,
+            rejectedSquadPlayers,
+            extras,
+            totalMeta: totalMetaResolved,
+            fow: fowCalc.fallOfWickets,
+            fowCalc,
+            sessCalc,
+            phaseWkts: fowCalc.hasEvents ? fowCalc.pitchStatsPhaseWkts : null,
+            phaseRuns: sessCalc.brackets.length > 0 ? sessCalc.pitchStatsPhaseRuns : null
+        };
+
+        const hasAnyInnData = effTotalRuns != null || fowCalc.hasEvents || sessCalc.rawSessionRows.length > 0 || batters.length > 0 || bowlers.length > 0;
         if (hasAnyInnData) {
             inningsStructured.push({
                 inningsNumber: innNo,
-                team: meta.team || null,
-                totalRuns: meta.totalRuns ?? null,
-                wickets: meta.wickets ?? null,
-                overs: meta.overs ?? null,
+                team: battingTeam || null,
+                totalRuns: effTotalRuns,
+                wickets: effTotalWkts,
+                overs: effTotalOversStr,
+                batters,
+                bowlers,
+                extras: extras?.total ?? null,
                 sessions: sessCalc.brackets.map(b => ({
                     phase: b.phase, runs: b.runs, wickets: b.wickets,
                     ...(b.wicketsSplit ? { wicketsSplit: b.wicketsSplit } : {}),
@@ -647,199 +1118,31 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
         }
     }
 
-    const activeEngine = inningsEngines[targetInnings];
-    const activeFow = activeEngine.fowCalc;
-    const activeSess = activeEngine.sessCalc;
+    const touchedArr = [...touchedInnings];
+    const primaryInnings = touchedArr.length === 1
+        ? touchedArr[0]
+        : (touchedInnings.has(requestedTargetInnings) ? requestedTargetInnings : (touchedArr[0] || requestedTargetInnings));
+    const primarySlot = byInnings[primaryInnings];
 
-    // Mode-scoped checks ONLY (Section 1: report card shows mode used and ONLY that mode's checks!)
-    const checks = [];
+    const totalBatFound = byInnings[1].allBatters.length + byInnings[2].allBatters.length;
+    const totalBowlFound = byInnings[1].allBowlers.length + byInnings[2].allBowlers.length;
+    const totalSessFound = inningsEngines[1].sessCalc.rawSessionRows.length + inningsEngines[2].sessCalc.rawSessionRows.length;
+    const totalFowFound = (inningsEngines[1].fowCalc.hasEvents ? 1 : 0) + (inningsEngines[2].fowCalc.hasEvents ? 1 : 0);
 
-    const battersOutCount = batters.filter(b => b.status !== 'not_out' && b.status !== 'retired_hurt').length;
-
-    if (allowBat && batters.length > 0) {
-        const batRunsSum = batters.reduce((s, b) => s + (Number(b.r) || 0), 0);
-        const extrasRuns = extras ? (Number(extras.total) || 0) : 0;
-        const computedTotalRuns = batRunsSum + extrasRuns;
-        if (effTotalRuns !== null) {
-            const diff = effTotalRuns - computedTotalRuns;
-            if (diff !== 0) {
-                warnings.push(`Total mismatch: Batters(${batRunsSum}) + Extras(${extrasRuns}) = ${computedTotalRuns}, but Total/Header is ${effTotalRuns} (diff ${diff > 0 ? '+' : ''}${diff})`);
-            }
-            checks.push({
-                ok: diff === 0,
-                label: diff === 0
-                    ? `Total verified: ${batters.length} batters (${batRunsSum}) + ${extrasRuns} extras = ${effTotalRuns}`
-                    : `Total mismatch (${diff > 0 ? '+' : ''}${diff}): Batters(${batRunsSum}) + Extras(${extrasRuns}) = ${computedTotalRuns} vs Total(${effTotalRuns})`
-            });
-        } else {
-            checks.push({ ok: true, label: `Batting extracted: ${batters.length} batters (${batRunsSum} runs, ${battersOutCount} out)` });
-        }
-
-        if (effTotalWkts !== null) {
-            const wktMatch = battersOutCount === effTotalWkts;
-            if (!wktMatch) {
-                warnings.push(`Wicket cross-check mismatch: ${battersOutCount} batters out vs Total wickets ${effTotalWkts}`);
-            }
-            checks.push({
-                ok: wktMatch,
-                label: wktMatch
-                    ? `Wickets verified: ${battersOutCount} batters out = Total ${effTotalWkts}w`
-                    : `Wicket mismatch: ${battersOutCount} batters out vs Total ${effTotalWkts}w`
-            });
-        }
-    }
-
-    if (allowBowl && bowlers.length > 0) {
-        const validBowlers = bowlers.filter(bw => bw.o !== null);
-        const sumBalls = validBowlers.reduce((s, bw) => s + oversToBalls(bw.o), 0);
-        const sumOversDisp = ballsToOversString(sumBalls);
-        if (effTotalOversStr !== null) {
-            const targetBalls = oversToBalls(effTotalOversStr);
-            checks.push({
-                ok: sumBalls === targetBalls && validBowlers.length === bowlers.length,
-                label: sumBalls === targetBalls
-                    ? `Bowling overs verified: ${sumOversDisp} ov (Total ${effTotalOversStr})`
-                    : `Bowling overs ${sumOversDisp} vs Total ${effTotalOversStr}`
-            });
-        }
-        const sumBowlWkts = bowlers.reduce((s, bw) => s + (Number(bw.w) || 0), 0);
-        const bowlWktOk = effTotalWkts === null || sumBowlWkts <= effTotalWkts;
-        if (!bowlWktOk) {
-            warnings.push(`Bowling wickets (${sumBowlWkts}) exceed innings total wickets (${effTotalWkts})`);
-        }
-        const runOutNote = (effTotalWkts !== null && sumBowlWkts < effTotalWkts)
-            ? ` (${effTotalWkts - sumBowlWkts} non-bowler wkt${effTotalWkts - sumBowlWkts === 1 ? '' : 's'}, e.g. run out)`
-            : '';
-        checks.push({
-            ok: bowlWktOk,
-            label: `Bowling wickets: ${sumBowlWkts}w (Total: ${effTotalWkts ?? '-'}w)${runOutNote}`
-        });
-    }
-
-    if (allowFow && activeFow.hasEvents) {
-        const pw = activeFow.phaseWickets;
-        const fowXCheck = (allowBat && batters.length > 0) ? crossCheckFowWithBatters(activeFow.fallOfWickets, batters) : null;
-        const fowPhaseSum = ['1-6', '7-10', '11-15', '16-20'].reduce((s, k) => s + (pw[k] != null ? Number(pw[k]) : 0), 0);
-        const matchesHeaderWkts = effTotalWkts === null || activeFow.totalEvents === effTotalWkts;
-        const matchesBatOut = !(allowBat && batters.length > 0) || activeFow.totalEvents === battersOutCount;
-        const fowOk = !activeFow.isPartial && matchesHeaderWkts && matchesBatOut && fowPhaseSum === activeFow.totalEvents;
-        if (!matchesHeaderWkts) {
-            warnings.push(`FOW count (${activeFow.totalEvents}) != Total wickets (${effTotalWkts})`);
-        }
-        if (!matchesBatOut) {
-            warnings.push(`FOW count (${activeFow.totalEvents}) != Batters out (${battersOutCount})`);
-        }
-        checks.push({
-            ok: fowOk,
-            label: `Inn ${targetInnings} FOW (${activeFow.totalEvents}w = ${fowPhaseSum} phase wkts${activeFow.isPartial ? ` • missing #${activeFow.missingWickets.join(',')}` : ''}): 1-6:${pw['1-6'] ?? '-'} | 7-10:${pw['7-10'] ?? '-'} | 11-15:${pw['11-15'] ?? '-'} | 16-20:${pw['16-20'] ?? '-'}${fowXCheck ? ` • Bat match ${fowXCheck.matched}/${activeFow.totalEvents}` : ''}`
-        });
-    }
-
-    if (allowSession) {
-        for (const innNo of [1, 2]) {
-            const sc = inningsEngines[innNo].sessCalc;
-            const metaInn = inningsHeaderMeta[innNo];
-            if (sc.brackets.length > 0) {
-                const sumPhaseRuns = sc.brackets.reduce((s, b) => s + (b.runs ?? 0), 0);
-                const runsOk = sc.errors.length === 0 && (metaInn?.totalRuns == null || sumPhaseRuns === metaInn.totalRuns);
-                if (metaInn?.totalRuns != null && sumPhaseRuns !== metaInn.totalRuns) {
-                    warnings.push(`Inn ${innNo} phase runs sum (${sumPhaseRuns}) != Total (${metaInn.totalRuns})`);
-                }
-                const summaryStr = sc.brackets.map(b => `${b.phase}:${b.runs ?? '-'}${b.source === 'derived_from_total' ? '*' : ''}`).join(' | ');
-                checks.push({ ok: runsOk, label: `Inn ${innNo} Sessions (${sumPhaseRuns}/${metaInn?.totalRuns ?? '-'}): ${summaryStr}` });
-            }
-        }
-    }
-
-    const findExistingUiMatch = (rows, keyInfo) => {
-        for (const er of rows) {
-            if (keyInfo.pid && er.playerId && Number(er.playerId) === keyInfo.pid) return er;
-            const eAlias = canonicalAliasKey(er.name || '');
-            const eNorm = normalizePlayerKey(er.name || '');
-            if (keyInfo.uiMatchTokens.includes(`alias:${eAlias}`) || (eNorm && keyInfo.uiMatchTokens.includes(eNorm))) return er;
-        }
-        return null;
-    };
-
-    const newBatters = [];
-    const updatedBatters = [];
-    for (const b of batters) {
-        const keyInfo = buildPlayerDedupeKeys(b, targetInnings, 'bat', resolvePlayerId);
-        const uiHit = keyInfo.uiMatchTokens.some(tok => existingBatKeys.has(tok));
-        if (uiHit) {
-            const existingUiRow = findExistingUiMatch(existingBatRows, keyInfo);
-            if (existingUiRow) {
-                const diffs = getBatterStatDiffs(existingUiRow, b);
-                if (diffs.length > 0) {
-                    b.needs_review = true;
-                    b.conflictDetails = `Re-upload conflict with existing row (${b.name}): ${diffs.join(', ')}`;
-                    warnings.push(`Manual check required — ${b.conflictDetails}`);
-                }
-            }
-            updatedBatters.push(b);
-            dedupeLog.push({
-                recordType: 'batter',
-                key: keyInfo.primaryKey,
-                rule: keyInfo.pidKey ? 'ui_merge=(innings,playerId)' : 'ui_merge=(innings,alias_name)',
-                action: b.needs_review ? 'ui_conflict_flagged' : 'merged_into_existing_ui_row',
-                item: b.name
-            });
-        } else {
-            newBatters.push(b);
-        }
-    }
-
-    const newBowlers = [];
-    const updatedBowlers = [];
-    for (const bw of bowlers) {
-        const keyInfo = buildPlayerDedupeKeys(bw, targetInnings, 'bowl', resolvePlayerId);
-        const uiHit = keyInfo.uiMatchTokens.some(tok => existingBowlKeys.has(tok));
-        if (uiHit) {
-            const existingUiRow = findExistingUiMatch(existingBowlRows, keyInfo);
-            if (existingUiRow) {
-                const diffs = getBowlerStatDiffs(existingUiRow, bw);
-                if (diffs.length > 0) {
-                    bw.needs_review = true;
-                    bw.conflictDetails = `Re-upload conflict with existing bowler (${bw.name}): ${diffs.join(', ')}`;
-                    warnings.push(`Manual check required — ${bw.conflictDetails}`);
-                }
-            }
-            updatedBowlers.push(bw);
-            dedupeLog.push({
-                recordType: 'bowler',
-                key: keyInfo.primaryKey,
-                rule: keyInfo.pidKey ? 'ui_merge=(innings,playerId)' : 'ui_merge=(innings,alias_name)',
-                action: bw.needs_review ? 'ui_conflict_flagged' : 'merged_into_existing_ui_row',
-                item: bw.name
-            });
-        } else {
-            newBowlers.push(bw);
-        }
-    }
-
-    const conflictRows = [...batters, ...bowlers].filter(x => x.needs_review && x.conflictDetails);
-    if (conflictRows.length > 0) {
-        checks.push({
-            ok: false,
-            label: `Manual check needed: ${conflictRows.map(c => c.conflictDetails).join(' | ')}`
-        });
-    }
-
-    // Check single-section not found across ALL uploaded frames
     const allUnsupported = frameResults.length > 0 && frameResults.every(f => f?.unsupported);
     let sectionNotFound = false;
     let sectionNotFoundMessage = null;
     if (!allUnsupported) {
-        if (scanMode === 'bat' && batters.length === 0) {
+        if (scanMode === 'bat' && totalBatFound === 0 && allRejectedSquadPlayers.length === 0) {
             sectionNotFound = true;
             sectionNotFoundMessage = 'No batting section found in this screenshot';
-        } else if (scanMode === 'bowl' && bowlers.length === 0) {
+        } else if (scanMode === 'bowl' && totalBowlFound === 0) {
             sectionNotFound = true;
             sectionNotFoundMessage = 'No bowling section found in this screenshot';
-        } else if (scanMode === 'session' && inningsEngines[1].sessCalc.rawSessionRows.length === 0 && inningsEngines[2].sessCalc.rawSessionRows.length === 0) {
+        } else if (scanMode === 'session' && totalSessFound === 0) {
             sectionNotFound = true;
             sectionNotFoundMessage = 'No session table found in this screenshot';
-        } else if (scanMode === 'fow' && !inningsEngines[1].fowCalc.hasEvents && !inningsEngines[2].fowCalc.hasEvents) {
+        } else if (scanMode === 'fow' && totalFowFound === 0) {
             sectionNotFound = true;
             sectionNotFoundMessage = 'No FOW found in this screenshot';
         }
@@ -848,6 +1151,8 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
     const structuredMatchOutput = {
         scanMode,
         scanModeLabel: SCAN_MODE_LABELS[scanMode] || scanMode,
+        detectedInnings: primaryInnings,
+        touchedInnings: touchedArr,
         appBarMeta,
         matchResult: {
             winner: matchResult?.winner ?? null,
@@ -861,25 +1166,31 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
             trophyVerified: matchResult?.trophyVerified ?? null
         },
         innings: inningsStructured,
+        rejectedSquadPlayers: allRejectedSquadPlayers,
         dedupeLog
     };
 
     return {
         scanMode,
         scanModeLabel: SCAN_MODE_LABELS[scanMode] || scanMode,
+        detectedInnings: primaryInnings,
+        touchedInnings: touchedArr,
+        inningsAutoRouted: touchedArr.length === 1 && primaryInnings !== requestedTargetInnings,
         allowHeaderWrite,
         unsupported: allUnsupported,
         unsupportedMessage: allUnsupported ? (unsupportedMessages[0] || 'Unsupported page') : null,
         sectionNotFound,
         sectionNotFoundMessage,
         pageTypes: [...pageTypes],
-        batters: newBatters,
-        updatedBatters,
-        bowlers: newBowlers,
-        updatedBowlers,
-        allBatters: batters,
-        allBowlers: bowlers,
-        fow: activeFow.fallOfWickets,
+        byInnings,
+        batters: primarySlot.batters,
+        updatedBatters: primarySlot.updatedBatters,
+        bowlers: primarySlot.bowlers,
+        updatedBowlers: primarySlot.updatedBowlers,
+        allBatters: primarySlot.allBatters,
+        allBowlers: primarySlot.allBowlers,
+        rejectedSquadPlayers: allRejectedSquadPlayers,
+        fow: primarySlot.fow,
         fowByInnings: { 1: inningsEngines[1].fowCalc, 2: inningsEngines[2].fowCalc },
         fowStageLogs,
         sessionsByInnings: { 1: inningsEngines[1].sessCalc, 2: inningsEngines[2].sessCalc },
@@ -887,19 +1198,17 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
         appBarMeta,
         powerplay,
         didNotBat: [...didNotBatSet],
-        extras,
-        totalMeta: effTotalRuns !== null
-            ? { runs: effTotalRuns, wkts: effTotalWkts, overs: effTotalOvers, oversStr: effTotalOversStr, team: activeHdr.team || null }
-            : totalMeta,
+        extras: primarySlot.extras,
+        totalMeta: primarySlot.totalMeta,
         matchResult,
         matchResultText,
-        phaseWkts: activeFow.hasEvents ? activeFow.pitchStatsPhaseWkts : null,
-        phaseRuns: activeSess.brackets.length > 0 ? activeSess.pitchStatsPhaseRuns : null,
+        phaseWkts: primarySlot.phaseWkts,
+        phaseRuns: primarySlot.phaseRuns,
         structuredMatchOutput,
         dedupeLog,
         checks,
         repairs,
         warnings,
-        mergedExistingCount: updatedBatters.length + updatedBowlers.length
+        mergedExistingCount: primarySlot.updatedBatters.length + primarySlot.updatedBowlers.length
     };
 }

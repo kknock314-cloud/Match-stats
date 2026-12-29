@@ -18,7 +18,8 @@ import {
     analyzeImageVisualProfile,
     buildFullResOcrStrips,
     buildCroppedRegionCanvas,
-    classifyWordBoxColor
+    classifyWordBoxColor,
+    probeRowChevronDirection
 } from './ocr-vision.js';
 
 import {
@@ -251,7 +252,7 @@ async function refineFowFromOriginalCrop(handle, source, visualProfile, extracte
     const cropBox = {
         nx0: 0.02,
         nx1: 0.955, // cleanly excludes chevron at 0.96 while keeping all Over digits (~0.926)!
-        ny0: Math.max(visualProfile.stickyBottomY || 0.30, extracted.fowSectionBox.ny0),
+        ny0: Math.max(visualProfile.stickyBottomY || 0.14, extracted.fowSectionBox.ny0 - 0.01),
         ny1: Math.min(visualProfile.gestureTopY || 0.968, extracted.fowSectionBox.ny1)
     };
     if (cropBox.ny1 - cropBox.ny0 < 0.06) return;
@@ -298,7 +299,7 @@ async function refineFowFromOriginalCrop(handle, source, visualProfile, extracte
 }
 
 async function scanSingleScreenshotFile(file, options = {}) {
-    const { scanMode = 'auto', targetInnings = 1, targetTeam = '', onStatus = null, fileIndex = 0, totalFiles = 1 } = options;
+    const { scanMode = 'auto', targetInnings = 1, targetTeam = '', matchTeams = null, onStatus = null, fileIndex = 0, totalFiles = 1 } = options;
     const stageLogs = [];
     let source = null;
 
@@ -351,7 +352,7 @@ async function scanSingleScreenshotFile(file, options = {}) {
                     }
                 }
 
-                const extracted = extractStructuredScorecardFromLayout(allWords, visualProfile, { scanMode, targetInnings, targetTeam });
+                const extracted = extractStructuredScorecardFromLayout(allWords, visualProfile, { scanMode, targetInnings, targetTeam, matchTeams, probeChevronDir: (nyc) => probeRowChevronDirection(probeImageData, nyc) });
 
                 if ((scanMode === 'auto' || scanMode === 'session') && extracted.pageType === PAGE_TYPES.SUMMARY_SESSION) {
                     await refineSessionPassCells(handle, source, visualProfile, extracted);
@@ -442,12 +443,19 @@ export function scanScorecardScreenshots(files, options = {}) {
             targetInnings = 1,
             format = 'T20',
             targetTeam = '',
+            matchTeams = null,
             existingMatchMeta = null,
+            existingSquadMeta = null,
             existingBatKeys = new Set(),
             existingBowlKeys = new Set(),
+            existingBatKeysByInn = null,
+            existingBowlKeysByInn = null,
             existingBatRows = [],
             existingBowlRows = [],
+            existingBatRowsByInn = null,
+            existingBowlRowsByInn = null,
             resolvePlayerId = null,
+            resolvePlayerProfile = null,
             onStatus = null
         } = options;
 
@@ -469,7 +477,7 @@ export function scanScorecardScreenshots(files, options = {}) {
         const allStageLogs = [];
         for (let i = 0; i < list.length; i++) {
             const frame = await scanSingleScreenshotFile(list[i], {
-                scanMode, targetInnings, targetTeam, onStatus, fileIndex: i, totalFiles: list.length
+                scanMode, targetInnings, targetTeam, matchTeams, onStatus, fileIndex: i, totalFiles: list.length
             });
             frames.push(frame);
             if (Array.isArray(frame.stageLogs)) {
@@ -478,7 +486,7 @@ export function scanScorecardScreenshots(files, options = {}) {
         }
 
         const merged = mergeAndValidateExtractions(frames, existingBatKeys, existingBowlKeys, {
-            scanMode, targetInnings, format, existingMatchMeta, resolvePlayerId, existingBatRows, existingBowlRows
+            scanMode, targetInnings, format, matchTeams, existingMatchMeta, existingSquadMeta, existingBatKeysByInn, existingBowlKeysByInn, existingBatRows, existingBowlRows, existingBatRowsByInn, existingBowlRowsByInn, resolvePlayerId, resolvePlayerProfile
         });
 
         const primaryProfile = frames[0]?.visualProfile || {};
