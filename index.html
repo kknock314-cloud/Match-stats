@@ -2590,22 +2590,42 @@
             font-weight: 900;
         }
 
-        @keyframes innSlideFromRight {
-            from { opacity: 0.45; transform: translateX(26px); }
-            to { opacity: 1; transform: translateX(0); }
+        .inn-swipe-viewport {
+            overflow: hidden;
+            width: 100%;
+            touch-action: pan-y;
         }
 
-        @keyframes innSlideFromLeft {
-            from { opacity: 0.45; transform: translateX(-26px); }
-            to { opacity: 1; transform: translateX(0); }
+        .inn-swipe-track {
+            display: flex;
+            width: 100%;
+            align-items: flex-start;
+            will-change: transform;
+            transform: translate3d(0%, 0, 0);
         }
 
-        .preview-inn-box.slide-in-right {
-            animation: innSlideFromRight 0.2s ease-out;
+        .inn-swipe-track.is-animating {
+            transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
         }
 
-        .preview-inn-box.slide-in-left {
-            animation: innSlideFromLeft 0.2s ease-out;
+        .inn-swipe-pane {
+            flex: 0 0 100%;
+            width: 100%;
+            min-width: 100%;
+            box-sizing: border-box;
+        }
+
+        .inn-swipe-pane.is-collapsed {
+            max-height: 0 !important;
+            overflow: hidden !important;
+            padding-top: 0 !important;
+            padding-bottom: 0 !important;
+            margin-top: 0 !important;
+            margin-bottom: 0 !important;
+            border-top-width: 0 !important;
+            border-bottom-width: 0 !important;
+            pointer-events: none;
+            opacity: 0;
         }
 
         .pl-recent-tag-bowl {
@@ -3654,12 +3674,14 @@
                     </div>
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V121 Fast API-Only Scanner (Gemini AI + Innings Side-Swipe)</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V122 Fast API-Only Scanner (Gemini AI + Smooth Finger-Track Swipe)</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
+            <div class="inn-swipe-viewport" id="pscSwipeViewport">
+            <div class="inn-swipe-track" id="pscSwipeTrack">
             <!-- 1st Innings Full Scorecard -->
-            <div id="pscPane1">
+            <div id="pscPane1" class="inn-swipe-pane">
                 <div class="crex-team-hint">
                     <span>Batting Team: <strong id="pscBat1Team">-</strong></span>
                     <span>Bowling Team: <strong id="pscBowl1Team">-</strong></span>
@@ -3689,7 +3711,7 @@
             </div>
 
             <!-- 2nd Innings Full Scorecard -->
-            <div id="pscPane2" style="display:none;">
+            <div id="pscPane2" class="inn-swipe-pane is-collapsed">
                 <div class="crex-team-hint">
                     <span>Batting Team: <strong id="pscBat2Team">-</strong></span>
                     <span>Bowling Team: <strong id="pscBowl2Team">-</strong></span>
@@ -3716,6 +3738,8 @@
                         <button type="button" class="crex-add-row-btn" data-crex-add="inn2-bowl">+ Add Bowler</button>
                     </div>
                 </div>
+            </div>
+            </div>
             </div>
 
             <button type="button" class="btn-primary submit-btn" id="savePlayerScorecardBtn">Save Full Match Players</button>
@@ -5530,7 +5554,7 @@
 
         if (ocrClearBtn) {
             ocrClearBtn.addEventListener('click', () => {
-                const isInn2 = document.getElementById('pscPane2')?.style.display !== 'none';
+                const isInn2 = activePscInn === 2;
                 const batHost = document.getElementById(isInn2 ? 'inn2BattersRows' : 'inn1BattersRows');
                 const bowlHost = document.getElementById(isInn2 ? 'inn2BowlersRows' : 'inn1BowlersRows');
                 if (batHost) batHost.innerHTML = '';
@@ -5559,7 +5583,7 @@
                     }
                 }
 
-                const isInn2 = document.getElementById('pscPane2')?.style.display !== 'none';
+                const isInn2 = activePscInn === 2;
                 const targetInningsNum = isInn2 ? 2 : 1;
                 const targetBatHostId = isInn2 ? 'inn2BattersRows' : 'inn1BattersRows';
                 const targetBowlHostId = isInn2 ? 'inn2BowlersRows' : 'inn1BowlersRows';
@@ -6091,17 +6115,137 @@
             return html;
         }
 
-        function setPscInningsTab(innNum) {
-            const is1 = innNum === 1;
+        function createSmoothInningsSwipe({ viewportEl, trackEl, pane1El, pane2El, getActiveInn, onSwitch }) {
+            if (!viewportEl || !trackEl || !pane1El || !pane2El) {
+                return { goTo: () => {} };
+            }
+            let collapseTimer = null;
+
+            const finalizeCollapse = (targetInn) => {
+                pane1El.classList.toggle('is-collapsed', targetInn !== 1);
+                pane2El.classList.toggle('is-collapsed', targetInn !== 2);
+            };
+
+            const goTo = (targetInn, animate = true) => {
+                const inn = targetInn === 2 ? 2 : 1;
+                if (collapseTimer) { clearTimeout(collapseTimer); collapseTimer = null; }
+                pane1El.classList.remove('is-collapsed');
+                pane2El.classList.remove('is-collapsed');
+                if (animate) {
+                    trackEl.classList.add('is-animating');
+                } else {
+                    trackEl.classList.remove('is-animating');
+                }
+                trackEl.style.transform = inn === 2 ? 'translate3d(-100%, 0, 0)' : 'translate3d(0%, 0, 0)';
+                if (animate) {
+                    collapseTimer = setTimeout(() => {
+                        trackEl.classList.remove('is-animating');
+                        finalizeCollapse(inn);
+                    }, 340);
+                } else {
+                    finalizeCollapse(inn);
+                }
+            };
+
+            let startX = 0, startY = 0, startTime = 0, width = 1, locked = null, lastDx = 0;
+
+            viewportEl.addEventListener('touchstart', (e) => {
+                if (!e.touches || e.touches.length !== 1) { locked = null; return; }
+                const t = e.target;
+                if (t && t.closest && t.closest('.crex-drag-handle, select, textarea')) {
+                    locked = 'ignore';
+                    return;
+                }
+                startX = e.touches[0].clientX;
+                startY = e.touches[0].clientY;
+                startTime = Date.now();
+                width = Math.max(1, viewportEl.clientWidth || window.innerWidth || 360);
+                locked = null;
+                lastDx = 0;
+            }, { passive: true });
+
+            viewportEl.addEventListener('touchmove', (e) => {
+                if (locked === 'ignore' || locked === 'v' || !e.touches || e.touches.length !== 1) return;
+                const dx = e.touches[0].clientX - startX;
+                const dy = e.touches[0].clientY - startY;
+
+                if (!locked) {
+                    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 1.1) {
+                        locked = 'v';
+                        return;
+                    }
+                    if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+                        locked = 'h';
+                        if (collapseTimer) { clearTimeout(collapseTimer); collapseTimer = null; }
+                        pane1El.classList.remove('is-collapsed');
+                        pane2El.classList.remove('is-collapsed');
+                        trackEl.classList.remove('is-animating');
+                    } else {
+                        return;
+                    }
+                }
+
+                if (locked === 'h') {
+                    const cur = getActiveInn() === 2 ? 2 : 1;
+                    let adjDx = dx;
+                    // Gentle rubber-band resistance at edges
+                    if ((cur === 1 && dx > 0) || (cur === 2 && dx < 0)) {
+                        adjDx = dx * 0.25;
+                    }
+                    lastDx = dx;
+                    const basePx = cur === 2 ? -width : 0;
+                    trackEl.style.transform = `translate3d(${basePx + adjDx}px, 0, 0)`;
+                }
+            }, { passive: true });
+
+            const endSwipe = () => {
+                if (locked !== 'h') { locked = null; return; }
+                locked = null;
+                const cur = getActiveInn() === 2 ? 2 : 1;
+                const dt = Date.now() - startTime;
+                const fastFlick = dt < 280 && Math.abs(lastDx) >= 34;
+                const farEnough = Math.abs(lastDx) >= width * 0.22;
+
+                let next = cur;
+                if (fastFlick || farEnough) {
+                    if (lastDx < 0 && cur === 1) next = 2;
+                    else if (lastDx > 0 && cur === 2) next = 1;
+                }
+                if (next !== cur) {
+                    onSwitch(next, true);
+                } else {
+                    goTo(cur, true);
+                }
+            };
+
+            viewportEl.addEventListener('touchend', endSwipe, { passive: true });
+            viewportEl.addEventListener('touchcancel', endSwipe, { passive: true });
+
+            return { goTo };
+        }
+
+        let activePscInn = 1;
+        const pscSwipeCtrl = createSmoothInningsSwipe({
+            viewportEl: document.getElementById('pscSwipeViewport'),
+            trackEl: document.getElementById('pscSwipeTrack'),
+            pane1El: document.getElementById('pscPane1'),
+            pane2El: document.getElementById('pscPane2'),
+            getActiveInn: () => activePscInn,
+            onSwitch: (nextInn) => setPscInningsTab(nextInn, true)
+        });
+
+        function setPscInningsTab(innNum, animate = true) {
+            const target = innNum === 2 ? 2 : 1;
+            const is1 = target === 1;
+            activePscInn = target;
             document.getElementById('pscTabInn1').classList.toggle('active', is1);
             document.getElementById('pscTabInn2').classList.toggle('active', !is1);
-            document.getElementById('pscPane1').style.display = is1 ? 'block' : 'none';
-            document.getElementById('pscPane2').style.display = is1 ? 'none' : 'block';
+            pscSwipeCtrl.goTo(target, animate);
         }
 
         document.querySelectorAll('[data-psc-inn]').forEach(btn => {
             btn.addEventListener('click', () => {
-                setPscInningsTab(Number(btn.getAttribute('data-psc-inn')) || 1);
+                setPscInningsTab(Number(btn.getAttribute('data-psc-inn')) || 1, true);
             });
         });
 
@@ -6135,7 +6279,7 @@
             const forceBtn = document.getElementById('forceSavePlayerScorecardBtn');
             if (forceBtn) forceBtn.style.display = 'none';
             hydrateCrexContainers(m);
-            setPscInningsTab(1);
+            setPscInningsTab(1, false);
             document.getElementById('playerScorecardModal').style.display = 'flex';
             pushAppState('playerScorecardModal');
         };
@@ -7431,8 +7575,9 @@ function fmtSessVal(val) {
                     <button type="button" class="crex-inn-tab-btn" data-prev-inn="2">2nd Innings</button>
                 </div>
 
-                <div id="previewInnSwipeWrap" style="touch-action:pan-y;">
-                <div id="previewInnPane1" class="preview-inn-box" style="margin-bottom:0;">
+                <div id="previewInnSwipeWrap" class="inn-swipe-viewport">
+                <div id="previewInnSwipeTrack" class="inn-swipe-track">
+                <div id="previewInnPane1" class="preview-inn-box inn-swipe-pane" style="margin-bottom:0;">
                     <div class="preview-inn-top">
                         <span class="preview-inn-title">1st Innings</span>
                         <span class="preview-inn-score">${m.inn1?.runs ?? 0}/${m.inn1?.wkts ?? 0} (${m.inn1?.overs ?? 0} ov)</span>
@@ -7445,7 +7590,7 @@ function fmtSessVal(val) {
                     ${buildCrexPreviewTables(m.inn1)}
                 </div>
 
-                <div id="previewInnPane2" class="preview-inn-box" style="display:none;margin-bottom:0;">
+                <div id="previewInnPane2" class="preview-inn-box inn-swipe-pane is-collapsed" style="margin-bottom:0;">
                     <div class="preview-inn-top">
                         <span class="preview-inn-title">2nd Innings</span>
                         <span class="preview-inn-score">${m.inn2?.runs ?? 0}/${m.inn2?.wkts ?? 0} (${m.inn2?.overs ?? 0} ov)</span>
@@ -7458,66 +7603,33 @@ function fmtSessVal(val) {
                     ${buildCrexPreviewTables(m.inn2)}
                 </div>
                 </div>
+                </div>
 
                 ${m.superOver?.enabled ? `<div class="preview-inn-box" style="margin-top:10px;margin-bottom:0;border-color:rgba(250,204,21,0.35);"><div class="preview-inn-top"><span class="preview-inn-title">⚡ Super Over</span><span class="preview-inn-score" style="font-size:12px;text-align:right;">${m.team2 || 'Chase Team'}: ${m.superOver.so1Runs ?? 0}/${m.superOver.so1Wkts ?? 0} (${m.superOver.so1Overs ?? 0} ov) • ${m.team1 || '1st-Inn Team'}: ${m.superOver.so2Runs ?? 0}/${m.superOver.so2Wkts ?? 0} (${m.superOver.so2Overs ?? 0} ov)</span></div></div>` : ''}
                 <div class="match-footer" style="margin-top: 12px; padding-top: 10px;">🏆 ${m.winner || 'Result Decided'}</div>
                 ${isAdmin ? `<button type="button" class="btn-primary" style="margin-top:10px;padding:10px;font-size:12.5px;" onclick="previewModal.style.display='none'; openPlayerScorecard('${m.id}');">🏏 Open Full Match Player Scorecard</button>` : ''}
             `;
 
-            const applyPreviewInn = (which, swipeDir = null) => {
-                const target = which === 2 ? 2 : 1;
-                const p1 = document.getElementById('previewInnPane1');
-                const p2 = document.getElementById('previewInnPane2');
-                activePreviewInn = target;
+            const prevSwipeCtrl = createSmoothInningsSwipe({
+                viewportEl: document.getElementById('previewInnSwipeWrap'),
+                trackEl: document.getElementById('previewInnSwipeTrack'),
+                pane1El: document.getElementById('previewInnPane1'),
+                pane2El: document.getElementById('previewInnPane2'),
+                getActiveInn: () => activePreviewInn,
+                onSwitch: (nextInn) => applyPreviewInn(nextInn, true)
+            });
+            const applyPreviewInn = (which, animate = true) => {
+                activePreviewInn = which === 2 ? 2 : 1;
                 document.querySelectorAll('[data-prev-inn]').forEach(b => b.classList.toggle('active', Number(b.getAttribute('data-prev-inn')) === activePreviewInn));
-                if (p1) {
-                    p1.style.display = activePreviewInn === 1 ? 'block' : 'none';
-                    p1.classList.remove('slide-in-left', 'slide-in-right');
-                }
-                if (p2) {
-                    p2.style.display = activePreviewInn === 2 ? 'block' : 'none';
-                    p2.classList.remove('slide-in-left', 'slide-in-right');
-                }
-                if (swipeDir) {
-                    const activePane = activePreviewInn === 1 ? p1 : p2;
-                    if (activePane) {
-                        void activePane.offsetWidth;
-                        activePane.classList.add(swipeDir === 'left' ? 'slide-in-right' : 'slide-in-left');
-                    }
-                }
+                prevSwipeCtrl.goTo(activePreviewInn, animate);
             };
             document.querySelectorAll('[data-prev-inn]').forEach(btn => {
                 btn.addEventListener('click', () => {
                     const nextInn = Number(btn.getAttribute('data-prev-inn')) === 2 ? 2 : 1;
-                    if (nextInn !== activePreviewInn) applyPreviewInn(nextInn, nextInn === 2 ? 'left' : 'right');
+                    if (nextInn !== activePreviewInn) applyPreviewInn(nextInn, true);
                 });
             });
-            const swipeWrap = document.getElementById('previewInnSwipeWrap');
-            if (swipeWrap) {
-                let swStartX = 0, swStartY = 0, swStartTime = 0, swTracking = false;
-                swipeWrap.addEventListener('touchstart', (e) => {
-                    if (!e.touches || e.touches.length !== 1) { swTracking = false; return; }
-                    swStartX = e.touches[0].clientX;
-                    swStartY = e.touches[0].clientY;
-                    swStartTime = Date.now();
-                    swTracking = true;
-                }, { passive: true });
-                swipeWrap.addEventListener('touchend', (e) => {
-                    if (!swTracking || !e.changedTouches || e.changedTouches.length !== 1) return;
-                    swTracking = false;
-                    const dx = e.changedTouches[0].clientX - swStartX;
-                    const dy = e.changedTouches[0].clientY - swStartY;
-                    const dt = Date.now() - swStartTime;
-                    if (dt < 700 && Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.35) {
-                        if (dx < 0 && activePreviewInn === 1) {
-                            applyPreviewInn(2, 'left');
-                        } else if (dx > 0 && activePreviewInn === 2) {
-                            applyPreviewInn(1, 'right');
-                        }
-                    }
-                }, { passive: true });
-            }
-            applyPreviewInn(activePreviewInn);
+            applyPreviewInn(activePreviewInn, false);
             previewModal.style.display = 'flex';
             if (!isRefresh) pushAppState('previewModal');
         };
