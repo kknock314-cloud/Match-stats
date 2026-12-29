@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pitchstats-v120-api-only-fast';
-const OCR_ASSET_CACHE = 'pitchstats-v120-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v121-innings-swipe';
+const OCR_ASSET_CACHE = 'pitchstats-v121-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

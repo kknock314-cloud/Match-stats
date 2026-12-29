@@ -2590,6 +2590,24 @@
             font-weight: 900;
         }
 
+        @keyframes innSlideFromRight {
+            from { opacity: 0.45; transform: translateX(26px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        @keyframes innSlideFromLeft {
+            from { opacity: 0.45; transform: translateX(-26px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        .preview-inn-box.slide-in-right {
+            animation: innSlideFromRight 0.2s ease-out;
+        }
+
+        .preview-inn-box.slide-in-left {
+            animation: innSlideFromLeft 0.2s ease-out;
+        }
+
         .pl-recent-tag-bowl {
             background: rgba(56, 189, 248, 0.16);
             color: #7dd3fc;
@@ -3636,7 +3654,7 @@
                     </div>
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V120 Fast API-Only Scanner (Gemini AI + Cloud Learning Brain)</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V121 Fast API-Only Scanner (Gemini AI + Innings Side-Swipe)</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -7413,6 +7431,7 @@ function fmtSessVal(val) {
                     <button type="button" class="crex-inn-tab-btn" data-prev-inn="2">2nd Innings</button>
                 </div>
 
+                <div id="previewInnSwipeWrap" style="touch-action:pan-y;">
                 <div id="previewInnPane1" class="preview-inn-box" style="margin-bottom:0;">
                     <div class="preview-inn-top">
                         <span class="preview-inn-title">1st Innings</span>
@@ -7438,21 +7457,66 @@ function fmtSessVal(val) {
                     </div>
                     ${buildCrexPreviewTables(m.inn2)}
                 </div>
+                </div>
 
                 ${m.superOver?.enabled ? `<div class="preview-inn-box" style="margin-top:10px;margin-bottom:0;border-color:rgba(250,204,21,0.35);"><div class="preview-inn-top"><span class="preview-inn-title">⚡ Super Over</span><span class="preview-inn-score" style="font-size:12px;text-align:right;">${m.team2 || 'Chase Team'}: ${m.superOver.so1Runs ?? 0}/${m.superOver.so1Wkts ?? 0} (${m.superOver.so1Overs ?? 0} ov) • ${m.team1 || '1st-Inn Team'}: ${m.superOver.so2Runs ?? 0}/${m.superOver.so2Wkts ?? 0} (${m.superOver.so2Overs ?? 0} ov)</span></div></div>` : ''}
                 <div class="match-footer" style="margin-top: 12px; padding-top: 10px;">🏆 ${m.winner || 'Result Decided'}</div>
                 ${isAdmin ? `<button type="button" class="btn-primary" style="margin-top:10px;padding:10px;font-size:12.5px;" onclick="previewModal.style.display='none'; openPlayerScorecard('${m.id}');">🏏 Open Full Match Player Scorecard</button>` : ''}
             `;
 
-            const applyPreviewInn = (which) => {
-                activePreviewInn = which === 2 ? 2 : 1;
+            const applyPreviewInn = (which, swipeDir = null) => {
+                const target = which === 2 ? 2 : 1;
+                const p1 = document.getElementById('previewInnPane1');
+                const p2 = document.getElementById('previewInnPane2');
+                activePreviewInn = target;
                 document.querySelectorAll('[data-prev-inn]').forEach(b => b.classList.toggle('active', Number(b.getAttribute('data-prev-inn')) === activePreviewInn));
-                document.getElementById('previewInnPane1').style.display = activePreviewInn === 1 ? 'block' : 'none';
-                document.getElementById('previewInnPane2').style.display = activePreviewInn === 2 ? 'block' : 'none';
+                if (p1) {
+                    p1.style.display = activePreviewInn === 1 ? 'block' : 'none';
+                    p1.classList.remove('slide-in-left', 'slide-in-right');
+                }
+                if (p2) {
+                    p2.style.display = activePreviewInn === 2 ? 'block' : 'none';
+                    p2.classList.remove('slide-in-left', 'slide-in-right');
+                }
+                if (swipeDir) {
+                    const activePane = activePreviewInn === 1 ? p1 : p2;
+                    if (activePane) {
+                        void activePane.offsetWidth;
+                        activePane.classList.add(swipeDir === 'left' ? 'slide-in-right' : 'slide-in-left');
+                    }
+                }
             };
             document.querySelectorAll('[data-prev-inn]').forEach(btn => {
-                btn.addEventListener('click', () => applyPreviewInn(Number(btn.getAttribute('data-prev-inn')) === 2 ? 2 : 1));
+                btn.addEventListener('click', () => {
+                    const nextInn = Number(btn.getAttribute('data-prev-inn')) === 2 ? 2 : 1;
+                    if (nextInn !== activePreviewInn) applyPreviewInn(nextInn, nextInn === 2 ? 'left' : 'right');
+                });
             });
+            const swipeWrap = document.getElementById('previewInnSwipeWrap');
+            if (swipeWrap) {
+                let swStartX = 0, swStartY = 0, swStartTime = 0, swTracking = false;
+                swipeWrap.addEventListener('touchstart', (e) => {
+                    if (!e.touches || e.touches.length !== 1) { swTracking = false; return; }
+                    swStartX = e.touches[0].clientX;
+                    swStartY = e.touches[0].clientY;
+                    swStartTime = Date.now();
+                    swTracking = true;
+                }, { passive: true });
+                swipeWrap.addEventListener('touchend', (e) => {
+                    if (!swTracking || !e.changedTouches || e.changedTouches.length !== 1) return;
+                    swTracking = false;
+                    const dx = e.changedTouches[0].clientX - swStartX;
+                    const dy = e.changedTouches[0].clientY - swStartY;
+                    const dt = Date.now() - swStartTime;
+                    if (dt < 700 && Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+                        if (dx < 0 && activePreviewInn === 1) {
+                            applyPreviewInn(2, 'left');
+                        } else if (dx > 0 && activePreviewInn === 2) {
+                            applyPreviewInn(1, 'right');
+                        }
+                    }
+                }, { passive: true });
+            }
             applyPreviewInn(activePreviewInn);
             previewModal.style.display = 'flex';
             if (!isRefresh) pushAppState('previewModal');
