@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pitchstats-v115-verified-badge';
-const OCR_ASSET_CACHE = 'pitchstats-v115-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v116-verified-everywhere';
+const OCR_ASSET_CACHE = 'pitchstats-v116-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

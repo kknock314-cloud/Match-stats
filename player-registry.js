@@ -944,14 +944,17 @@ export function createPlayerRegistry({
         modal.innerHTML = `
             <div class="modal-card" style="max-width:450px;">
                 <div class="modal-top">
-                    <h3 id="ppModalTitle">Player Profile</h3>
+                    <h3 id="ppModalTitle" style="display:inline-flex;align-items:center;gap:4px;">Player Profile</h3>
                     <button type="button" class="modal-close" id="closePpModalBtn">&times;</button>
                 </div>
                 <form id="ppProfileForm" autocomplete="off">
                     <div class="row-2" style="margin-top:0;">
                         <div class="form-group">
                             <label>🔒 Permanent ID (Numeric)</label>
-                            <input type="text" id="ppPlayerId" readonly style="font-weight:800;color:#facc15;background:rgba(250,204,21,0.08);border-color:rgba(250,204,21,0.35);cursor:not-allowed;">
+                            <div style="position:relative;">
+                                <input type="text" id="ppPlayerId" readonly style="font-weight:800;color:#facc15;background:rgba(250,204,21,0.08);border-color:rgba(250,204,21,0.35);cursor:not-allowed;padding-right:32px;">
+                                <span id="ppIdVerifiedBadge" class="pl-set-sign" title="Verified Profile" style="display:none;position:absolute;right:10px;top:50%;transform:translateY(-50%);margin:0;pointer-events:none;">${VERIFIED_BADGE_SVG}</span>
+                            </div>
                         </div>
                         <div class="form-group">
                             <label>👤 Primary Role</label>
@@ -1043,6 +1046,28 @@ export function createPlayerRegistry({
         modal.querySelector('#closePpModalBtn').addEventListener('click', () => { modal.style.display = 'none'; });
         modal.addEventListener('click', (e) => { if (e.target === modal) modal.style.display = 'none'; });
 
+        const syncModalVerifiedBadge = () => {
+            const roleVal = modal.querySelector('#ppRole')?.value || 'Batsman';
+            const btVal = modal.querySelector('#ppBowlType')?.value || 'none';
+            const draft = normalizePlayerProfile({
+                playerId: Number(modal.querySelector('#ppPlayerId')?.value) || 1001,
+                name: modal.querySelector('#ppName')?.value || '',
+                role: roleVal,
+                batStyle: modal.querySelector('#ppBatStyle')?.value || '',
+                bowlType: btVal,
+                bowlStyle: btVal === 'none' ? '' : (modal.querySelector('#ppBowlStyle')?.value || '')
+            });
+            const isVerified = getProfileCompletionStatus(draft).isComplete;
+            const titleEl = modal.querySelector('#ppModalTitle');
+            const baseTitle = titleEl?.dataset.baseTitle || 'Player Profile';
+            if (titleEl) {
+                titleEl.innerHTML = `${esc(baseTitle)}${isVerified ? `<span class="pl-set-sign" title="Verified Profile">${VERIFIED_BADGE_SVG}</span>` : ''}`;
+            }
+            const idBadge = modal.querySelector('#ppIdVerifiedBadge');
+            if (idBadge) idBadge.style.display = isVerified ? 'inline-flex' : 'none';
+        };
+        modal._syncModalVerifiedBadge = syncModalVerifiedBadge;
+
         // Primary Role change -> rebuild Bowling Type & Pace/Spin-only Style options cleanly!
         modal.querySelector('#ppRole').addEventListener('change', (e) => {
             const roleVal = e.target.value;
@@ -1060,6 +1085,7 @@ export function createPlayerRegistry({
                 modal.querySelector('#ppBowlPhase').value = '';
             }
             syncModalBowlingVisibility(modal);
+            syncModalVerifiedBadge();
         });
 
         // Bowling Type change -> IMMEDIATELY filter Bowling Arm & Style to ONLY Pace or ONLY Spin!
@@ -1071,7 +1097,13 @@ export function createPlayerRegistry({
                 modal.querySelector('#ppBowlPhase').value = '';
             }
             syncModalBowlingVisibility(modal);
+            syncModalVerifiedBadge();
         });
+
+        ['#ppBatStyle', '#ppBowlStyle'].forEach(sel => {
+            modal.querySelector(sel)?.addEventListener('change', syncModalVerifiedBadge);
+        });
+        modal.querySelector('#ppName')?.addEventListener('input', syncModalVerifiedBadge);
 
         modal.querySelector('#ppProfileForm').addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -1137,9 +1169,12 @@ export function createPlayerRegistry({
         const existing = existingRaw ? normalizePlayerProfile(existingRaw) : null;
         const pid = existing ? existing.playerId : getNextNumericId();
 
-        modal.querySelector('#ppModalTitle').textContent = existing
+        const baseTitleText = existing
             ? `Player Profile • ID ${pid}`
             : `Create Player Profile • ID ${pid}`;
+        const titleEl = modal.querySelector('#ppModalTitle');
+        titleEl.dataset.baseTitle = baseTitleText;
+        titleEl.textContent = baseTitleText;
         modal.querySelector('#ppPlayerId').value = String(pid);
         modal.querySelector('#ppName').value = existing?.name || (typeof playerOrId === 'string' && !isValidNumericPlayerId(playerOrId) ? playerOrId : '');
         modal.querySelector('#ppAliases').value = (existing?.aliases || []).join(', ');
@@ -1159,6 +1194,7 @@ export function createPlayerRegistry({
         modal.querySelector('#ppBio').value = existing?.bio || '';
 
         syncModalBowlingVisibility(modal);
+        modal._syncModalVerifiedBadge?.();
 
         modal.querySelectorAll('input:not(#ppPlayerId), select, textarea').forEach(el => { el.disabled = !isAdminUser; });
         modal.querySelector('#ppSaveBtn').style.display = isAdminUser ? 'block' : 'none';

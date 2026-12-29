@@ -293,8 +293,8 @@ export function createAIDashboard(containerEl) {
             }
             return `
                 <div class="ai-chat-msg ai-chat-bot">
-                    ${m.title ? `<div class="ai-chat-title">${esc(m.title)}</div>` : ''}
-                    <ul>${(m.bullets || []).map(b => `<li>${esc(b)}</li>`).join('')}</ul>
+                    ${m.title ? `<div class="ai-chat-title">${typeof window.__decorateVerifiedPlayersHtml === 'function' ? window.__decorateVerifiedPlayersHtml(esc(m.title)) : esc(m.title)}</div>` : ''}
+                    <ul>${(m.bullets || []).map(b => `<li>${typeof window.__decorateVerifiedPlayersHtml === 'function' ? window.__decorateVerifiedPlayersHtml(esc(b)) : esc(b)}</li>`).join('')}</ul>
                 </div>`;
         }).join('');
 
