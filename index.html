@@ -3476,10 +3476,14 @@
                         <button type="button" class="btn-primary" id="saveGeminiKeyBtn" style="width:auto;padding:6px 11px;font-size:11px;margin:0;">Save</button>
                         <button type="button" class="pr-btn-secondary" id="clearGeminiKeyBtn" style="padding:6px 9px;font-size:11px;">Clear</button>
                     </div>
-                    <div style="font-size:9.5px;color:#94a3b8;margin-top:5px;">Saved only on this phone (never in GitHub). Scan SS auto-uses Gemini AI when online and Offline OCR if offline.</div>
+                    <div style="font-size:9.5px;color:#94a3b8;margin-top:5px;">Saved only on this phone (never in GitHub). Scan SS auto-uses Gemini AI when online and Self-Learning Offline OCR if offline.</div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.18);">
+                        <span id="ocrBrainStatusText" style="font-size:10px;color:#7dd3fc;font-weight:700;">🧠 Offline Brain: 0 players • 0 teams • 0 fixes</span>
+                        <button type="button" class="pr-btn-secondary" id="resetOcrBrainBtn" style="padding:3px 7px;font-size:9.5px;">Reset Brain</button>
+                    </div>
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V107 Unified Auto-Scanner (Gemini AI + Offline Fallback) • Key stays private on your phone</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V108 Unified Auto-Scanner (Gemini AI + Self-Learning Offline OCR) • Local Brain active</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -3847,6 +3851,17 @@
             if (typeof valMod.validateInningsIntegrity === "function") validateInningsIntegrity = valMod.validateInningsIntegrity;
         } catch (valErr) {
             console.warn("OCR Validator module fallback:", valErr);
+        }
+        let learnFromUserSave = () => ({ rulesLearned: 0, playersLearned: 0 });
+        let getOcrBrainSummary = () => ({ playersCount: 0, correctionsCount: 0, teamsCount: 0, teacherScans: 0, manualEditsLearned: 0, offlineFixesApplied: 0 });
+        let resetOcrBrain = () => {};
+        try {
+            const lrnMod = await import("./ocr-learner.js");
+            if (typeof lrnMod.learnFromUserSave === "function") learnFromUserSave = lrnMod.learnFromUserSave;
+            if (typeof lrnMod.getOcrBrainSummary === "function") getOcrBrainSummary = lrnMod.getOcrBrainSummary;
+            if (typeof lrnMod.resetOcrBrain === "function") resetOcrBrain = lrnMod.resetOcrBrain;
+        } catch (lrnErr) {
+            console.warn("OCR Learner module fallback:", lrnErr);
         }
         let createPlayerRegistry = () => ({
             getAllPlayers: () => [],
@@ -5048,8 +5063,14 @@
                 ? `<span class="ocr-diag-pill">${qr.originalWidth}×${qr.originalHeight} • ${qr.scaleFactor}x • ${qr.passesUsed}p</span>`
                 : '';
 
+            const brainPill = (result.learnedFixesApplied > 0)
+                ? `<span class="ocr-diag-pill" style="background:rgba(56,189,248,0.16);color:#7dd3fc;border-color:rgba(56,189,248,0.45);">🧠 +${result.learnedFixesApplied} learned fix${result.learnedFixesApplied === 1 ? '' : 'es'}</span>`
+                : ((result.learnedNewPlayers > 0)
+                    ? `<span class="ocr-diag-pill" style="background:rgba(56,189,248,0.14);color:#7dd3fc;border-color:rgba(56,189,248,0.4);">🧠 +${result.learnedNewPlayers} taught offline</span>`
+                    : '');
             const pills = [
                 modePill,
+                brainPill,
                 qualityPill,
                 prof.provider ? `<span class="ocr-diag-pill">${escHtml(prof.provider)}</span>` : '',
                 (result.scanMode === 'auto' && result.matchResult?.method) ? `<span class="ocr-diag-pill">${escHtml(result.matchResult.method)}</span>` : ''
@@ -5117,6 +5138,13 @@
         const geminiKeyToggleBtn = document.getElementById('geminiKeyToggleBtn');
         const geminiKeyPanel = document.getElementById('geminiKeyPanel');
         const geminiApiKeyInput = document.getElementById('geminiApiKeyInput');
+        let lastScannedSnapshotForLearning = { inn1: { batters: [], bowlers: [] }, inn2: { batters: [], bowlers: [] } };
+        const refreshOcrBrainBadge = () => {
+            const el = document.getElementById('ocrBrainStatusText');
+            if (!el) return;
+            const s = getOcrBrainSummary();
+            el.textContent = `🧠 Offline Brain: ${s.playersCount} players • ${s.teamsCount} teams • ${s.correctionsCount} typo rules`;
+        };
         const refreshGeminiKeyBadge = () => {
             if (!geminiKeyToggleBtn) return;
             let hasK = false;
@@ -5124,8 +5152,14 @@
             geminiKeyToggleBtn.textContent = hasK ? '✨ AI + Offline' : '🔑 Add AI Key';
             geminiKeyToggleBtn.style.borderColor = hasK ? 'rgba(52,211,153,0.6)' : 'rgba(250,204,21,0.45)';
             geminiKeyToggleBtn.style.color = hasK ? '#6ee7b7' : '#fde047';
+            refreshOcrBrainBadge();
         };
         refreshGeminiKeyBadge();
+        document.getElementById('resetOcrBrainBtn')?.addEventListener('click', () => {
+            resetOcrBrain();
+            refreshOcrBrainBadge();
+            showToast('Offline OCR Brain reset');
+        });
         if (geminiKeyToggleBtn && geminiKeyPanel) {
             geminiKeyToggleBtn.addEventListener('click', () => {
                 const opening = geminiKeyPanel.style.display === 'none';
@@ -5253,13 +5287,19 @@
                             }
                             return playerRegistry.findPlayer?.(entry?.name || '') || null;
                         },
+                        knownPlayerNames: (playerRegistry.getAllPlayers?.() || []).map(p => p?.name).filter(Boolean),
                         onStatus: (msg) => {
                             if (ocrStatusEl) ocrStatusEl.textContent = msg;
                         }
                     });
 
                     if (result.unsupported) {
-                        renderOcrDiagnostics(result);
+                        lastScannedSnapshotForLearning = {
+                        inn1: { batters: getExistingRowsInHost('inn1BattersRows'), bowlers: getExistingRowsInHost('inn1BowlersRows') },
+                        inn2: { batters: getExistingRowsInHost('inn2BattersRows'), bowlers: getExistingRowsInHost('inn2BowlersRows') }
+                    };
+                    refreshOcrBrainBadge();
+                    renderOcrDiagnostics(result);
                         if (ocrStatusEl) ocrStatusEl.textContent = result.unsupportedMessage || 'Unsupported page — upload Summary or Scorecard SS.';
                         showToast('Unsupported page');
                         return;
@@ -5749,6 +5789,8 @@
             pendingOcrInnMeta.inn2 = null;
             pendingMatchResult = null;
             renderOcrDiagnostics(null);
+            lastScannedSnapshotForLearning = { inn1: { batters: [], bowlers: [] }, inn2: { batters: [], bowlers: [] } };
+            refreshOcrBrainBadge();
             const forceBtn = document.getElementById('forceSavePlayerScorecardBtn');
             if (forceBtn) forceBtn.style.display = 'none';
             hydrateCrexContainers(m);
@@ -6036,8 +6078,15 @@
                     inn2: nextInn2,
                     ...autoInnUpdate
                 });
+                const lrnRes = learnFromUserSave(
+                    lastScannedSnapshotForLearning,
+                    { inn1: nextInn1, inn2: nextInn2 },
+                    { 1: m.team1 || '', 2: m.team2 || '' }
+                );
+                refreshOcrBrainBadge();
                 if (forceBtn) forceBtn.style.display = 'none';
-                showToast(allowWarningOverride ? "Saved (warnings overridden)" : "Full match player scorecard saved");
+                const learnedSuffix = lrnRes.rulesLearned > 0 ? ` • 🧠 ${lrnRes.rulesLearned} typo rule(s) learned` : '';
+                showToast((allowWarningOverride ? "Saved (warnings overridden)" : "Full match player scorecard saved") + learnedSuffix);
                 document.getElementById('playerScorecardModal').style.display = 'none';
             } catch (err) {
                 showToast("Save failed: " + err.message);

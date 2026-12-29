@@ -907,3 +907,107 @@ export function runV107HybridGeminiMapperSuite() {
     console.table(results);
     return { passed, total: results.length, results };
 }
+
+
+import {
+    resetOcrBrain,
+    learnFromGeminiFrame,
+    learnFromUserSave,
+    learnLayoutPriors,
+    getLearnedLayoutPriors,
+    applyLearnedCorrectionsToFrame,
+    getOcrBrainSummary
+} from './ocr-learner.js';
+import { teamsReferToSameSquad } from './ocr-layout.js';
+
+export function runV108SelfLearningSuite() {
+    const results = [];
+    const chk = (name, exp, act) => {
+        const e = JSON.stringify(exp), a = JSON.stringify(act);
+        results.push({ name, pass: e === a, expected: e, actual: a });
+    };
+
+    resetOcrBrain();
+
+    // 1. Teacher 1 (Gemini Vision scan) teaches players + a brand-new league team code ("KKR" <-> "Kolkata Knight Riders")
+    const geminiFrame = {
+        detectedInnings: 2,
+        expandedTeam: 'Kolkata Knight Riders',
+        inningsScoreHeader: {
+            1: { team: 'Sunrisers Hyderabad', totalRuns: 180, wickets: 6, overs: '20.0' },
+            2: { team: 'Kolkata Knight Riders', totalRuns: 181, wickets: 4, overs: '18.4' }
+        },
+        batters: [
+            { name: 'Ben Dwarshuis', dismissedBy: 'Pat Cummins' },
+            { name: 'Marnus Labuschagne', dismissedBy: 'Joel Davies' }
+        ],
+        bowlers: [{ name: 'Gurinder Sandhu' }],
+        fow: [{ batsman: 'Ben Dwarshuis' }],
+        didNotBat: ['Spencer Johnson']
+    };
+    learnFromGeminiFrame(geminiFrame, { 1: 'SRH', 2: 'KKR' });
+
+    chk('Teacher Gemini scan teaches new team codes ("KKR" == "Kolkata Knight Riders", "SRH" == "Sunrisers Hyderabad")',
+        { kkr: true, srh: true },
+        { kkr: teamsReferToSameSquad('KKR', 'Kolkata Knight Riders'), srh: teamsReferToSameSquad('SRH', 'Sunrisers Hyderabad') }
+    );
+
+    // 2. Teacher 2 (User manual typo edit on Save) teaches explicit rule ("J. Phlllppe" -> "Josh Philippe")
+    learnFromUserSave(
+        { inn1: { batters: [{ name: 'J Phlllppe' }], bowlers: [] }, inn2: { batters: [], bowlers: [] } },
+        { inn1: { batters: [{ name: 'Josh Philippe' }], bowlers: [] }, inn2: { batters: [], bowlers: [] } },
+        { 1: 'SYS', 2: 'BRH' }
+    );
+
+    // 3. Student (Offline OCR) automatically corrects both explicit typo rule AND fuzzy OCR misspellings!
+    const noisyOfflineFrame = {
+        batters: [
+            { name: 'Ben Dwarshuls', dismissedBy: 'Pat Cummlns', dismissalText: 'b Pat Cummlns' },
+            { name: 'Marnus Labuschagnc', dismissedBy: 'Joel Davles', dismissalText: 'c Shaw b Joel Davles' },
+            { name: 'J Phlllppe', dismissedBy: '', dismissalText: 'Not out' }
+        ],
+        bowlers: [{ name: 'Gurinder Sandho' }],
+        fow: [{ batsman: 'Ben Dwarshuls' }]
+    };
+    const stuRes = applyLearnedCorrectionsToFrame(noisyOfflineFrame, []);
+    chk('Student Offline OCR auto-fixes learned typos across batters, dismissals, bowlers & FOW',
+        {
+            batNames: ['Ben Dwarshuis', 'Marnus Labuschagne', 'Josh Philippe'],
+            dismTexts: ['b Pat Cummins', 'c Shaw b Joel Davies', 'Not out'],
+            bowlName: 'Gurinder Sandhu',
+            fowName: 'Ben Dwarshuis',
+            fixesGe6: true
+        },
+        {
+            batNames: noisyOfflineFrame.batters.map(b => b.name),
+            dismTexts: noisyOfflineFrame.batters.map(b => b.dismissalText),
+            bowlName: noisyOfflineFrame.bowlers[0].name,
+            fowName: noisyOfflineFrame.fow[0].batsman,
+            fixesGe6: stuRes.appliedCount >= 6
+        }
+    );
+
+    // 4. Teacher 3 (Device column geometry calibration) persists & reloads cleanly
+    learnLayoutPriors('cricbuzz-dark', 'tall_20_9', { batCols: { r: 0.522, b: 0.621 } });
+    const learnedPriors = getLearnedLayoutPriors('cricbuzz-dark', 'tall_20_9');
+    chk('Device column geometry priors saved and reloaded cleanly',
+        { r: 0.522, b: 0.621 },
+        { r: learnedPriors?.batCols?.r, b: learnedPriors?.batCols?.b }
+    );
+
+    const summary = getOcrBrainSummary();
+    chk('Brain summary tracks players, teams, rules & offline fixes',
+        { hasPlayers: true, hasTeams: true, hasRules: true, hasFixes: true },
+        {
+            hasPlayers: summary.playersCount >= 5,
+            hasTeams: summary.teamsCount >= 2,
+            hasRules: summary.correctionsCount >= 1,
+            hasFixes: summary.offlineFixesApplied >= 6
+        }
+    );
+
+    resetOcrBrain();
+    const passed = results.filter(r => r.pass).length;
+    console.table(results);
+    return { passed, total: results.length, results };
+}
