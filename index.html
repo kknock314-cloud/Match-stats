@@ -3484,7 +3484,7 @@
                     </div>
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V110 Unified Auto-Scanner (Auto-Model Gemini AI + Self-Learning Offline OCR)</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V111 Unified Auto-Scanner (Live Auto-Model Gemini AI + Cache-Bust + Offline OCR)</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -3817,7 +3817,7 @@
         }
         let ocrEngineModule = null;
         try {
-            ocrEngineModule = await import("./ocr-engine.js");
+            ocrEngineModule = await import("./ocr-engine.js?v=111");
             if (typeof ocrEngineModule.warmupOcrEngine === "function") {
                 const startWarmup = () => ocrEngineModule.warmupOcrEngine().catch(() => {});
                 if (typeof requestIdleCallback === "function") requestIdleCallback(startWarmup, { timeout: 2500 });
@@ -5117,7 +5117,7 @@
 
             panel.innerHTML = `
                 <div class="ocr-diag-head">
-                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V110 VISION • HYBRID REPORT</strong>
+                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V111 VISION • HYBRID REPORT</strong>
                     <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
                         ${pills}
                         <button type="button" id="ocrCopyJsonBtn" style="background:rgba(250,204,21,0.16);border:1px solid rgba(250,204,21,0.42);color:#fde047;border-radius:999px;padding:2px 8px;font-size:9px;font-weight:800;cursor:pointer;">📋 JSON</button>
@@ -5193,7 +5193,7 @@
             try {
                 if (val) localStorage.setItem(GEMINI_KEY_STORAGE, val);
                 else localStorage.removeItem(GEMINI_KEY_STORAGE);
-                localStorage.removeItem('pitchstats_gemini_active_model_v1');
+                localStorage.removeItem('pitchstats_gemini_active_model_v1'); localStorage.removeItem('pitchstats_gemini_active_model_v2');
             } catch (e) {}
             refreshGeminiKeyBadge();
             if (geminiKeyPanel) geminiKeyPanel.style.display = 'none';
@@ -5208,7 +5208,7 @@
             }
             if (stEl) { stEl.textContent = 'Testing Gemini API key...'; stEl.style.color = '#7dd3fc'; }
             try {
-                const mod = await import('./ocr-gemini.js');
+                const mod = await import('./ocr-gemini.js?v=111');
                 const res = await mod.testGeminiApiKey(rawKey);
                 if (stEl) {
                     stEl.textContent = res.ok ? `✅ ${res.message}` : `❌ ${res.message}`;
@@ -5224,7 +5224,7 @@
             }
         });
         document.getElementById('clearGeminiKeyBtn')?.addEventListener('click', () => {
-            try { localStorage.removeItem(GEMINI_KEY_STORAGE); localStorage.removeItem('pitchstats_gemini_active_model_v1'); } catch (e) {}
+            try { localStorage.removeItem(GEMINI_KEY_STORAGE); localStorage.removeItem('pitchstats_gemini_active_model_v1'); localStorage.removeItem('pitchstats_gemini_active_model_v2'); } catch (e) {}
             if (geminiApiKeyInput) geminiApiKeyInput.value = '';
             refreshGeminiKeyBadge();
             if (geminiKeyPanel) geminiKeyPanel.style.display = 'none';
@@ -5254,7 +5254,7 @@
 
                 if (!ocrEngineModule || typeof ocrEngineModule.scanScorecardScreenshots !== 'function') {
                     try {
-                        ocrEngineModule = await import("./ocr-engine.js");
+                        ocrEngineModule = await import("./ocr-engine.js?v=111");
                     } catch (impErr) {
                         if (ocrStatusEl) ocrStatusEl.textContent = 'V98 OCR modules missing (upload ocr-engine.js, ocr-vision.js, ocr-layout.js, ocr-session-engine.js, ocr-fow-engine.js, ocr-validator.js).';
                         showToast('OCR module load failed');

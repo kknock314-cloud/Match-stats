@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pitchstats-v110-auto-model';
-const OCR_ASSET_CACHE = 'pitchstats-v110-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v111-live-model-fix';
+const OCR_ASSET_CACHE = 'pitchstats-v111-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -84,7 +84,7 @@ self.addEventListener('fetch', (event) => {
 
   if (isCode) {
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request, { cache: 'no-cache' })
         .then((response) => {
           if (response && response.status === 200) {
             const clone = response.clone();
@@ -92,7 +92,7 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match(event.request))
+        .catch(() => caches.match(event.request, { ignoreSearch: true }))
     );
     return;
   }

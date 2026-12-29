@@ -1,10 +1,10 @@
 /**
- * PitchStats Pro V107 — Gemini Vision API Scorecard Extractor (Unified Hybrid Engine)
+ * PitchStats Pro V111 — Self-Healing Auto-Model Gemini Vision API Extractor (`ocr-gemini.js`)
  *
- * - Stores API key ONLY in local browser storage (`localStorage`), NEVER in repo code.
- * - Produces the EXACT same normalized frame structure as `ocr-layout.js`, so every scan
- *   passes through the exact same innings isolation, squad guard, duplicate upsert & validator!
- * - Seamlessly falls back to offline Tesseract.js if offline, unconfigured, or on API error.
+ * - Dynamically queries `/v1beta/models` for live `generateContent` models on this API key.
+ * - Permanently excludes deprecated `gemini-2.0-*` models (never returns 2.0 404).
+ * - Self-heals if Google returns a recommended replacement model inside a 404 error message.
+ * - Stores API key & active working model ONLY in local browser storage (`localStorage`).
  */
 
 import {
@@ -17,9 +17,13 @@ import {
 } from './ocr-layout.js';
 import { parseCricketOverBall, getPhaseKeyForOverBall } from './ocr-fow-engine.js';
 
+export const GEMINI_MODULE_VERSION = 'v111';
 export const GEMINI_API_KEY_STORAGE = 'pitchstats_gemini_api_key_v1';
-export const GEMINI_MODEL_CACHE_KEY = 'pitchstats_gemini_active_model_v1';
+export const GEMINI_MODEL_CACHE_KEY = 'pitchstats_gemini_active_model_v2';
+
 const FALLBACK_GEMINI_MODELS = [
+    'gemini-3.8-flash',
+    'gemini-3.5-flash',
     'gemini-3.0-flash',
     'gemini-3-flash-preview',
     'gemini-2.5-flash',
@@ -27,13 +31,19 @@ const FALLBACK_GEMINI_MODELS = [
 ];
 
 export function getCachedGeminiModel() {
-    try { return String(localStorage.getItem(GEMINI_MODEL_CACHE_KEY) || '').trim(); } catch (e) { return ''; }
+    try {
+        const m = String(localStorage.getItem(GEMINI_MODEL_CACHE_KEY) || '').trim();
+        if (!m || /gemini-2\.0/i.test(m)) return '';
+        return m;
+    } catch (e) {
+        return '';
+    }
 }
 
 export function setCachedGeminiModel(modelId) {
     const clean = String(modelId || '').replace(/^models\//i, '').trim();
     try {
-        if (clean) localStorage.setItem(GEMINI_MODEL_CACHE_KEY, clean);
+        if (clean && !/gemini-2\.0/i.test(clean)) localStorage.setItem(GEMINI_MODEL_CACHE_KEY, clean);
         else localStorage.removeItem(GEMINI_MODEL_CACHE_KEY);
     } catch (e) {}
     return clean;
@@ -41,13 +51,12 @@ export function setCachedGeminiModel(modelId) {
 
 function rankVisionModelScore(modelId) {
     const id = String(modelId || '').toLowerCase();
-    // Exclude non-vision / non-JSON specialized models
-    if (/(embedding|embed|aqa|imagen|veo|tts|audio|live|native-audio|robotics|computer-use|learnlm|gemma|bison|gecko|text-|vision-001|1\.0|1\.5|2\.0-flash-exp|2\.0-flash-thinking)/i.test(id)) {
+    // Permanently exclude retired 1.0/1.5/2.0 & non-vision/non-JSON specialized models
+    if (/(embedding|embed|aqa|imagen|veo|tts|audio|live|native-audio|robotics|computer-use|learnlm|gemma|bison|gecko|text-|vision-001|gemini-1\.|gemini-2\.0)/i.test(id)) {
         return -1;
     }
     if (!id.startsWith('gemini-')) return -1;
 
-    // Extract version number (e.g. 3.8 -> 38, 3.0 -> 30, 3 -> 30, 2.5 -> 25)
     const vm = id.match(/^gemini-(\d+)(?:\.(\d+))?/);
     const major = vm ? parseInt(vm[1], 10) : 0;
     const minor = vm && vm[2] ? parseInt(vm[2], 10) : 0;
@@ -59,17 +68,19 @@ function rankVisionModelScore(modelId) {
     else if (id.includes('pro')) score += 25;
     else score += 10;
 
-    // Prefer stable over preview/exp, and standard over dated snapshots
     if (!/(preview|exp|beta)/i.test(id)) score += 12;
     if (!/-\d{2,4}$/.test(id)) score += 5;
-    if (id.includes('2.0')) score -= 200; // deprecated in 2026
     return score;
 }
 
-/**
- * Dynamically discovers the best live generateContent models available for this API key!
- * Eliminates 404 model-deprecation errors forever.
- */
+function extractRecommendedModelFromError(errMsg) {
+    const m = String(errMsg || '').match(/\bmodels\/(gemini-[a-z0-9._-]+)\b/i);
+    if (!m) return null;
+    const id = m[1].trim();
+    if (/gemini-2\.0/i.test(id)) return null;
+    return id;
+}
+
 export async function discoverAvailableGeminiModels(apiKey) {
     const cleanKey = String(apiKey || getSavedGeminiApiKey() || '').trim();
     const cached = getCachedGeminiModel();
@@ -77,18 +88,22 @@ export async function discoverAvailableGeminiModels(apiKey) {
     const seen = new Set();
     const pushModel = (m) => {
         const clean = String(m || '').replace(/^models\//i, '').trim();
-        if (clean && !seen.has(clean)) { seen.add(clean); ordered.push(clean); }
+        if (clean && !/gemini-2\.0/i.test(clean) && !seen.has(clean)) {
+            seen.add(clean);
+            ordered.push(clean);
+        }
     };
 
     if (cached) pushModel(cached);
 
     let discoveredLive = [];
+    let listError = null;
     if (cleanKey && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
         const timer = controller ? setTimeout(() => controller.abort(), 12000) : null;
         try {
             const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(cleanKey)}&pageSize=100`;
-            const resp = await fetch(url, { method: 'GET', ...(controller ? { signal: controller.signal } : {}) });
+            const resp = await fetch(url, { method: 'GET', cache: 'no-store', ...(controller ? { signal: controller.signal } : {}) });
             if (timer) clearTimeout(timer);
             if (resp.ok) {
                 const data = await resp.json();
@@ -104,14 +119,18 @@ export async function discoverAvailableGeminiModels(apiKey) {
                 ranked.sort((a, b) => b.sc - a.sc);
                 discoveredLive = ranked.map(x => x.id);
                 for (const id of discoveredLive.slice(0, 8)) pushModel(id);
+            } else {
+                const ej = await resp.json().catch(() => ({}));
+                listError = `list(${resp.status}): ${ej?.error?.message || resp.statusText}`;
             }
         } catch (e) {
             if (timer) clearTimeout(timer);
+            listError = `list: ${e?.message || e}`;
         }
     }
 
     for (const fm of FALLBACK_GEMINI_MODELS) pushModel(fm);
-    return { models: ordered, discoveredLive };
+    return { models: ordered, discoveredLive, listError };
 }
 
 export function getSavedGeminiApiKey() {
@@ -569,16 +588,22 @@ export function convertGeminiPayloadToFrame(rawJson, options = {}) {
  */
 export async function testGeminiApiKey(rawKey) {
     const apiKey = String(rawKey || getSavedGeminiApiKey() || '').trim();
-    if (!apiKey) return { ok: false, message: 'No API key entered' };
+    if (!apiKey) return { ok: false, message: `[${GEMINI_MODULE_VERSION}] No API key entered` };
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        return { ok: false, message: 'Device is offline' };
+        return { ok: false, message: `[${GEMINI_MODULE_VERSION}] Device is offline` };
     }
 
     setCachedGeminiModel('');
-    const { models, discoveredLive } = await discoverAvailableGeminiModels(apiKey);
-    const errors = [];
+    const { models, discoveredLive, listError } = await discoverAvailableGeminiModels(apiKey);
+    const queue = [...models.slice(0, 6)];
+    const tried = new Set();
+    const shortErrors = [];
 
-    for (const model of models.slice(0, 6)) {
+    while (queue.length > 0 && tried.size < 8) {
+        const model = queue.shift();
+        if (!model || tried.has(model)) continue;
+        tried.add(model);
+
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
         const timer = controller ? setTimeout(() => controller.abort(), 15000) : null;
         try {
@@ -596,30 +621,32 @@ export async function testGeminiApiKey(rawKey) {
 
             if (resp.ok) {
                 setCachedGeminiModel(model);
-                return { ok: true, model, discoveredLive, message: `API Key working (${model})` };
+                return { ok: true, model, discoveredLive, message: `API Key working (${model} • ${GEMINI_MODULE_VERSION})` };
             }
 
             const errJson = await resp.json().catch(() => ({}));
             const msg = errJson?.error?.message || `HTTP ${resp.status}`;
-            errors.push(`${model} (${resp.status}): ${msg}`);
+            shortErrors.push(`${model}(${resp.status})`);
             if (resp.status === 401 || resp.status === 403 || /api[_\s]?key/i.test(msg)) {
-                return { ok: false, message: `Key error (${resp.status}): ${msg}` };
+                return { ok: false, message: `[${GEMINI_MODULE_VERSION}] Key error (${resp.status}): ${msg}` };
             }
+            const rec = extractRecommendedModelFromError(msg);
+            if (rec && !tried.has(rec)) queue.unshift(rec);
         } catch (err) {
             if (timer) clearTimeout(timer);
-            errors.push(`${model}: ${err?.name === 'AbortError' ? 'timeout' : (err?.message || err)}`);
+            shortErrors.push(`${model}(${err?.name === 'AbortError' ? 'timeout' : 'net'})`);
         }
     }
 
-    const firstErr = errors[0] || 'No reachable Gemini models';
-    const liveNote = discoveredLive.length ? ` [Live models: ${discoveredLive.slice(0, 3).join(', ')}]` : '';
-    return { ok: false, message: `${firstErr}${liveNote}` };
+    const liveNote = discoveredLive.length
+        ? `Live: ${discoveredLive.slice(0, 4).join(', ')}`
+        : (listError || 'no live models returned');
+    return {
+        ok: false,
+        message: `[${GEMINI_MODULE_VERSION}] Tried: ${shortErrors.join(', ')} • ${liveNote}`
+    };
 }
 
-/**
- * Calls Google Gemini Vision API using the cached working model (or live auto-discovered models from /v1beta/models).
- * Automatically falls back across available models and seamlessly switches to Offline OCR if unreachable.
- */
 export async function scanScreenshotWithGeminiApi(file, options = {}) {
     const apiKey = String(options.apiKey || getSavedGeminiApiKey() || '').trim();
     if (!apiKey) return { ok: false, fallbackReason: 'no_api_key' };
@@ -648,9 +675,15 @@ export async function scanScreenshotWithGeminiApi(file, options = {}) {
         const imgPayload = await fileToBase64Payload(file);
         const promptText = buildCricketExtractionPrompt(options);
         const errors = [];
+        const triedModels = new Set();
 
-        const tryModelList = async (modelList) => {
-            for (const model of modelList) {
+        const tryModelList = async (initialList) => {
+            const queue = [...initialList];
+            while (queue.length > 0 && triedModels.size < 8) {
+                const model = queue.shift();
+                if (!model || triedModels.has(model) || /gemini-2\.0/i.test(model)) continue;
+                triedModels.add(model);
+
                 const attempts = [
                     { temperature: 0.0, responseMimeType: 'application/json' },
                     { temperature: 0.0 }
@@ -686,8 +719,10 @@ export async function scanScreenshotWithGeminiApi(file, options = {}) {
                             if (resp.status === 401 || resp.status === 403 || /api[_\s]?key/i.test(msg)) {
                                 return { fatalAuthError: `Gemini API key error (${resp.status}): ${msg}` };
                             }
-                            if (resp.status === 400) continue; // retry without responseMimeType
-                            break; // move to next model on 404/429/5xx
+                            const rec = extractRecommendedModelFromError(msg);
+                            if (rec && !triedModels.has(rec)) queue.unshift(rec);
+                            if (resp.status === 400) continue;
+                            break;
                         }
 
                         const data = await resp.json();
@@ -735,11 +770,10 @@ export async function scanScreenshotWithGeminiApi(file, options = {}) {
         if (result?.ok) return result;
         if (result?.fatalAuthError) return { ok: false, fallbackReason: result.fatalAuthError };
 
-        // If cached model failed (e.g. retired/404 or quota), auto-discover fresh live models once and retry!
         if (!discoveredOnce) {
             setCachedGeminiModel('');
             const disc = await discoverAvailableGeminiModels(apiKey);
-            const remaining = disc.models.filter(m => !candidateModels.includes(m)).slice(0, 5);
+            const remaining = disc.models.filter(m => !triedModels.has(m)).slice(0, 5);
             if (remaining.length > 0) {
                 result = await tryModelList(remaining);
                 if (result?.ok) return result;
@@ -748,8 +782,8 @@ export async function scanScreenshotWithGeminiApi(file, options = {}) {
         }
 
         const primaryErr = errors[0] || 'No reachable Gemini model';
-        return { ok: false, fallbackReason: `Gemini AI failed (${primaryErr}) — switched to Offline OCR` };
+        return { ok: false, fallbackReason: `[${GEMINI_MODULE_VERSION}] Gemini AI failed (${primaryErr}) — switched to Offline OCR` };
     } catch (err) {
-        return { ok: false, fallbackReason: `Gemini AI error (${err?.message || err}) — switched to Offline OCR` };
+        return { ok: false, fallbackReason: `[${GEMINI_MODULE_VERSION}] Gemini AI error (${err?.message || err}) — switched to Offline OCR` };
     }
 }
