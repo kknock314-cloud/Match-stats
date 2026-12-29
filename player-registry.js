@@ -1480,7 +1480,16 @@ export function createPlayerRegistry({
         if (options?.edit === true || !playerOrId) {
             return openEditProfileModal(playerOrId);
         }
-        return openPlayerPreviewModal(playerOrId);
+        const existingRaw = findPlayer(playerOrId);
+        if (!existingRaw) {
+            return openEditProfileModal(playerOrId);
+        }
+        const prof = normalizePlayerProfile(existingRaw);
+        const cStat = getProfileCompletionStatus(prof);
+        if (!cStat.isComplete) {
+            return openEditProfileModal(prof.playerId);
+        }
+        return openPlayerPreviewModal(prof.playerId);
     }
 
     function render() {
