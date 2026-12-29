@@ -1344,10 +1344,7 @@ export function createPlayerRegistry({
         const editBtn = modal.querySelector('#ppPrevEditBtn');
         if (editBtn) editBtn.style.display = isAdminUser ? 'inline-flex' : 'none';
 
-        const roleBadge = `<span class="pl-badge ${getRoleBadgeClass(prof.role)}">${esc(getShortRoleLabel(prof.role))}</span>`;
-        const bowlBadge = prof.bowlType === 'spin'
-            ? `<span class="pl-badge is-spin">Spinner</span>`
-            : (prof.bowlType === 'pace' ? `<span class="pl-badge is-fast">Faster</span>` : '');
+        const badgesHtml = getPlayerBadgeHtml(prof);
 
         const traits = [
             prof.batStyle ? `🏏 ${esc(prof.batStyle)}` : null,
@@ -1404,7 +1401,7 @@ export function createPlayerRegistry({
         const body = modal.querySelector('#ppPrevBody');
         body.innerHTML = `
             <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;">
-                ${roleBadge}${bowlBadge}
+                ${badgesHtml}
                 ${(prof.aliases || []).length ? `<span class="pl-badge" style="background:rgba(148,163,184,0.14);color:#cbd5e1;border:1px solid rgba(148,163,184,0.3);">AKA: ${esc(prof.aliases.join(', '))}</span>` : ''}
             </div>
             ${missingHtml}
