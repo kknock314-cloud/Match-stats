@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pitchstats-v111-live-model-fix';
-const OCR_ASSET_CACHE = 'pitchstats-v111-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v112-cloud-brain';
+const OCR_ASSET_CACHE = 'pitchstats-v112-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

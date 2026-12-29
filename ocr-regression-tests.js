@@ -848,7 +848,7 @@ export function runV106ExtrasAndSaveGateSuite() {
 }
 
 
-import { convertGeminiPayloadToFrame } from './ocr-gemini.js';
+import { convertGeminiPayloadToFrame } from './ocr-gemini.js?v=112';
 
 export function runV107HybridGeminiMapperSuite() {
     const results = [];
@@ -917,7 +917,7 @@ import {
     getLearnedLayoutPriors,
     applyLearnedCorrectionsToFrame,
     getOcrBrainSummary
-} from './ocr-learner.js';
+} from './ocr-learner.js?v=112';
 import { teamsReferToSameSquad } from './ocr-layout.js';
 
 export function runV108SelfLearningSuite() {
@@ -1007,6 +1007,64 @@ export function runV108SelfLearningSuite() {
     );
 
     resetOcrBrain();
+    const passed = results.filter(r => r.pass).length;
+    console.table(results);
+    return { passed, total: results.length, results };
+}
+
+
+import { mergeOcrBrains } from './ocr-learner.js?v=112';
+
+export function runV112CloudBrainSyncSuite() {
+    const results = [];
+    const chk = (name, exp, act) => {
+        const e = JSON.stringify(exp), a = JSON.stringify(act);
+        results.push({ name, pass: e === a, expected: e, actual: a });
+    };
+
+    const localBrain = {
+        updatedAtMs: 2000,
+        players: { n_mcsweeney: { name: 'Nathan McSweeney', team: 'BRH', hits: 2, lastSeen: 2000 } },
+        corrections: { jphlllppe: 'Josh Philippe' },
+        teamAliases: { kkr: 'kolkata knight riders' },
+        layoutPriors: { 'cricbuzz-dark::tall_20_9': { batCols: { r: 0.52 }, samples: 4 } },
+        stats: { teacherScans: 3, manualEditsLearned: 1, offlineFixesApplied: 5, layoutCalibrations: 4 }
+    };
+    const cloudBrain = {
+        updatedAtMs: 1500,
+        players: {
+            n_mcsweeney: { name: 'N McSweeney', team: '', hits: 1, lastSeen: 1000 },
+            b_dwarshuis: { name: 'Ben Dwarshuis', team: 'SYS', hits: 4, lastSeen: 1500 }
+        },
+        corrections: { bendwarshuls: 'Ben Dwarshuis' },
+        teamAliases: { srh: 'sunrisers hyderabad' },
+        layoutPriors: { 'cricbuzz-dark::tall_20_9': { batCols: { r: 0.51 }, samples: 2 } },
+        stats: { teacherScans: 5, manualEditsLearned: 0, offlineFixesApplied: 2, layoutCalibrations: 2 }
+    };
+
+    const merged = mergeOcrBrains(localBrain, cloudBrain);
+    chk('Two-way cloud merge combines players (keeping fuller name), corrections, teams & max stats',
+        {
+            players: ['Ben Dwarshuis', 'Nathan McSweeney'],
+            correctionsCount: 2,
+            teamsCount: 2,
+            batColR: 0.52,
+            teacherScans: 5
+        },
+        {
+            players: Object.values(merged.players).map(p => p.name).sort(),
+            correctionsCount: Object.keys(merged.corrections).length,
+            teamsCount: Object.keys(merged.teamAliases).length,
+            batColR: merged.layoutPriors['cricbuzz-dark::tall_20_9']?.batCols?.r,
+            teacherScans: merged.stats.teacherScans
+        }
+    );
+
+    // Explicit newer cloud reset wipes stale local brain cleanly
+    const resetCloud = { resetAtMs: 5000, updatedAtMs: 5000, players: {}, corrections: {}, teamAliases: {}, layoutPriors: {}, stats: {} };
+    const afterReset = mergeOcrBrains(localBrain, resetCloud);
+    chk('Newer cloud reset cleanly clears older local data', 0, Object.keys(afterReset.players).length);
+
     const passed = results.filter(r => r.pass).length;
     console.table(results);
     return { passed, total: results.length, results };

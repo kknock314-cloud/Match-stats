@@ -1,25 +1,42 @@
 /**
- * PitchStats Pro V108 — Teacher-Student Local Self-Learning OCR Engine (`ocr-learner.js`)
+ * PitchStats Pro V112 — Teacher-Student Self-Learning OCR Brain with Automatic Firebase Cloud Sync
  *
- * - "Teacher" = Gemini Vision AI scans + User manual edits on Save + Offline header calibrations.
- * - "Student" = Offline Tesseract OCR (`ocr-layout.js` + `ocr-engine.js`).
- * - Stores compact, capped knowledge purely in local device storage (`localStorage`):
- *     1) Player Dictionary (canonical spellings + team affinities + aliases)
- *     2) Explicit OCR Typo -> Correct Name rules (e.g. "Ben Dwarshuls" -> "Ben Dwarshuis")
- *     3) Learned Team Code <-> Full Name mappings for any league
- *     4) Device-specific Column Geometry Priors (batCols, bowlCols, sessionCols)
+ * - Offline-First: Reads/writes instantly to `localStorage` (`pitchstats_ocr_brain_v1`).
+ * - Automatic Cloud Sync: Whenever new players, typo rules, team codes, or phone column priors
+ *   are learned (from Gemini Vision AI scans, manual user edits, or offline calibrations),
+ *   automatically merges & uploads to Firestore (`ocrBrain/master`, with seamless fallback to
+ *   `pitchReports/__ocr_brain_master__` if Firestore rules restrict new collections).
+ * - Multi-Device Live Sync: Subscribes via `onSnapshot` so all your devices share one growing OCR Brain.
  */
 
 export const OCR_BRAIN_STORAGE_KEY = 'pitchstats_ocr_brain_v1';
+export const OCR_BRAIN_PRIMARY_COLLECTION = 'ocrBrain';
+export const OCR_BRAIN_PRIMARY_DOC = 'master';
+export const OCR_BRAIN_FALLBACK_COLLECTION = 'pitchReports';
+export const OCR_BRAIN_FALLBACK_DOC = '__ocr_brain_master__';
+
 const MAX_PLAYERS = 600;
 const MAX_CORRECTIONS = 300;
 const MAX_TEAMS = 120;
 
 let memoryBrain = null;
+let cloudBridge = null;
+let cloudUnsub = null;
+let uploadTimer = null;
+let pendingCloudUpload = false;
+let activeCloudTarget = { col: OCR_BRAIN_PRIMARY_COLLECTION, id: OCR_BRAIN_PRIMARY_DOC };
+let syncStatus = {
+    state: 'local', // 'local' | 'syncing' | 'synced' | 'offline' | 'auth_needed' | 'error'
+    lastSyncedAt: 0,
+    target: 'local',
+    lastError: null
+};
 
 function defaultBrain() {
     return {
-        version: 1,
+        version: 2,
+        updatedAtMs: 0,
+        resetAtMs: 0,
         players: {},        // aliasKey -> { name, team, hits, lastSeen }
         corrections: {},    // normWrongKey -> correctName
         teamAliases: {},    // codeLower -> fullNameLower
@@ -76,33 +93,23 @@ function levenshtein(a, b) {
     return prev[n];
 }
 
-export function loadOcrBrain() {
-    if (memoryBrain) return memoryBrain;
-    try {
-        const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(OCR_BRAIN_STORAGE_KEY) : null;
-        if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed && typeof parsed === 'object') {
-                memoryBrain = {
-                    ...defaultBrain(),
-                    ...parsed,
-                    players: parsed.players && typeof parsed.players === 'object' ? parsed.players : {},
-                    corrections: parsed.corrections && typeof parsed.corrections === 'object' ? parsed.corrections : {},
-                    teamAliases: parsed.teamAliases && typeof parsed.teamAliases === 'object' ? parsed.teamAliases : {},
-                    layoutPriors: parsed.layoutPriors && typeof parsed.layoutPriors === 'object' ? parsed.layoutPriors : {},
-                    stats: { ...defaultBrain().stats, ...(parsed.stats || {}) }
-                };
-                return memoryBrain;
-            }
-        }
-    } catch (e) {}
-    memoryBrain = defaultBrain();
-    return memoryBrain;
+function normalizeBrainShape(raw) {
+    const base = defaultBrain();
+    if (!raw || typeof raw !== 'object') return base;
+    return {
+        ...base,
+        version: 2,
+        updatedAtMs: Number(raw.updatedAtMs) || 0,
+        resetAtMs: Number(raw.resetAtMs) || 0,
+        players: raw.players && typeof raw.players === 'object' ? { ...raw.players } : {},
+        corrections: raw.corrections && typeof raw.corrections === 'object' ? { ...raw.corrections } : {},
+        teamAliases: raw.teamAliases && typeof raw.teamAliases === 'object' ? { ...raw.teamAliases } : {},
+        layoutPriors: raw.layoutPriors && typeof raw.layoutPriors === 'object' ? { ...raw.layoutPriors } : {},
+        stats: { ...base.stats, ...(raw.stats || {}) }
+    };
 }
 
-export function saveOcrBrain(brain = memoryBrain) {
-    if (!brain) return;
-    // Prune oldest entries if over caps
+function pruneBrain(brain) {
     const pKeys = Object.keys(brain.players);
     if (pKeys.length > MAX_PLAYERS) {
         pKeys.sort((a, b) => (brain.players[b].hits || 0) - (brain.players[a].hits || 0) || (brain.players[b].lastSeen || 0) - (brain.players[a].lastSeen || 0));
@@ -116,20 +123,318 @@ export function saveOcrBrain(brain = memoryBrain) {
     if (tKeys.length > MAX_TEAMS) {
         for (const k of tKeys.slice(0, tKeys.length - MAX_TEAMS)) delete brain.teamAliases[k];
     }
-    memoryBrain = brain;
+    return brain;
+}
+
+function brainSignature(b) {
+    const n = normalizeBrainShape(b);
+    return JSON.stringify({
+        p: Object.keys(n.players).sort().map(k => [k, n.players[k]?.name, n.players[k]?.team]),
+        c: Object.keys(n.corrections).sort().map(k => [k, n.corrections[k]]),
+        t: Object.keys(n.teamAliases).sort().map(k => [k, n.teamAliases[k]]),
+        l: Object.keys(n.layoutPriors).sort().map(k => [k, n.layoutPriors[k]?.samples || 0])
+    });
+}
+
+/**
+ * Two-way non-destructive merge of Local Brain + Cloud Brain.
+ * Respects explicit Reset timestamps (`resetAtMs`) so a fresh reset isn't resurrected by stale devices.
+ */
+export function mergeOcrBrains(localRaw, cloudRaw) {
+    const loc = normalizeBrainShape(localRaw);
+    const cld = normalizeBrainShape(cloudRaw);
+
+    // If one side was explicitly reset MORE recently than the other side was updated, honor the reset!
+    if (cld.resetAtMs > 0 && cld.resetAtMs > (loc.updatedAtMs || 0)) {
+        return cld;
+    }
+    if (loc.resetAtMs > 0 && loc.resetAtMs > (cld.updatedAtMs || 0)) {
+        return loc;
+    }
+
+    const merged = defaultBrain();
+    merged.resetAtMs = Math.max(loc.resetAtMs || 0, cld.resetAtMs || 0);
+    merged.updatedAtMs = Math.max(loc.updatedAtMs || 0, cld.updatedAtMs || 0);
+
+    // 1. Merge players (keep fuller name, non-empty team, max hits, latest lastSeen)
+    const allPKeys = new Set([...Object.keys(cld.players), ...Object.keys(loc.players)]);
+    for (const k of allPKeys) {
+        const a = cld.players[k];
+        const b = loc.players[k];
+        if (a && !b) {
+            merged.players[k] = { ...a };
+        } else if (!a && b) {
+            merged.players[k] = { ...b };
+        } else if (a && b) {
+            const nameA = String(a.name || '');
+            const nameB = String(b.name || '');
+            const bestName = (nameB.length > nameA.length && nameB.includes(' ')) ? nameB : (nameA || nameB);
+            merged.players[k] = {
+                name: bestName,
+                team: b.team || a.team || '',
+                hits: Math.max(Number(a.hits) || 0, Number(b.hits) || 0),
+                lastSeen: Math.max(Number(a.lastSeen) || 0, Number(b.lastSeen) || 0)
+            };
+        }
+    }
+
+    // 2. Merge corrections (local edits take priority on conflict)
+    merged.corrections = { ...cld.corrections, ...loc.corrections };
+
+    // 3. Merge team aliases
+    merged.teamAliases = { ...cld.teamAliases, ...loc.teamAliases };
+
+    // 4. Merge layout priors (keep higher sample count per device/provider bucket)
+    const allLKeys = new Set([...Object.keys(cld.layoutPriors), ...Object.keys(loc.layoutPriors)]);
+    for (const k of allLKeys) {
+        const a = cld.layoutPriors[k];
+        const b = loc.layoutPriors[k];
+        if (a && !b) merged.layoutPriors[k] = { ...a };
+        else if (!a && b) merged.layoutPriors[k] = { ...b };
+        else if (a && b) {
+            merged.layoutPriors[k] = ((b.samples || 0) >= (a.samples || 0)) ? { ...a, ...b } : { ...b, ...a };
+        }
+    }
+
+    // 5. Merge stats
+    merged.stats = {
+        teacherScans: Math.max(loc.stats.teacherScans || 0, cld.stats.teacherScans || 0),
+        manualEditsLearned: Math.max(loc.stats.manualEditsLearned || 0, cld.stats.manualEditsLearned || 0),
+        offlineFixesApplied: Math.max(loc.stats.offlineFixesApplied || 0, cld.stats.offlineFixesApplied || 0),
+        layoutCalibrations: Math.max(loc.stats.layoutCalibrations || 0, cld.stats.layoutCalibrations || 0)
+    };
+
+    return pruneBrain(merged);
+}
+
+function persistLocalOnly(brain) {
+    memoryBrain = pruneBrain(normalizeBrainShape(brain));
     try {
         if (typeof localStorage !== 'undefined') {
-            localStorage.setItem(OCR_BRAIN_STORAGE_KEY, JSON.stringify(brain));
+            localStorage.setItem(OCR_BRAIN_STORAGE_KEY, JSON.stringify(memoryBrain));
         }
+    } catch (e) {}
+    return memoryBrain;
+}
+
+function notifyUi() {
+    try {
+        cloudBridge?.onBrainUpdated?.(getOcrBrainSummary());
     } catch (e) {}
 }
 
-export function resetOcrBrain() {
-    memoryBrain = defaultBrain();
+export function loadOcrBrain() {
+    if (memoryBrain) return memoryBrain;
     try {
-        if (typeof localStorage !== 'undefined') localStorage.removeItem(OCR_BRAIN_STORAGE_KEY);
+        const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(OCR_BRAIN_STORAGE_KEY) : null;
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+                memoryBrain = normalizeBrainShape(parsed);
+                return memoryBrain;
+            }
+        }
     } catch (e) {}
+    memoryBrain = defaultBrain();
     return memoryBrain;
+}
+
+/**
+ * Uploads current OCR Brain to Firestore (`ocrBrain/master`, auto-fallback to `pitchReports/__ocr_brain_master__`).
+ */
+export async function syncOcrBrainToCloud(options = {}) {
+    const brain = loadOcrBrain();
+    if (!cloudBridge?.db || !cloudBridge?.doc || !cloudBridge?.setDoc) {
+        syncStatus = { ...syncStatus, state: 'local', target: 'local' };
+        notifyUi();
+        return { ok: false, reason: 'no_cloud_bridge' };
+    }
+    if (typeof cloudBridge.getIsAdmin === 'function' && !cloudBridge.getIsAdmin()) {
+        pendingCloudUpload = true;
+        syncStatus = { ...syncStatus, state: 'auth_needed', lastError: null };
+        notifyUi();
+        return { ok: false, reason: 'auth_needed' };
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        pendingCloudUpload = true;
+        syncStatus = { ...syncStatus, state: 'offline', lastError: null };
+        notifyUi();
+        return { ok: false, reason: 'offline' };
+    }
+
+    syncStatus = { ...syncStatus, state: 'syncing', lastError: null };
+    notifyUi();
+
+    const payload = {
+        ...brain,
+        isSystemOcrBrain: true,
+        updatedAtMs: brain.updatedAtMs || Date.now(),
+        updatedAt: cloudBridge.serverTimestamp ? cloudBridge.serverTimestamp() : new Date()
+    };
+
+    const tryWrite = async (col, id) => {
+        const ref = cloudBridge.doc(cloudBridge.db, col, id);
+        await cloudBridge.setDoc(ref, payload, { merge: !options.replace });
+        activeCloudTarget = { col, id };
+    };
+
+    try {
+        await tryWrite(activeCloudTarget.col, activeCloudTarget.id);
+        pendingCloudUpload = false;
+        syncStatus = { state: 'synced', lastSyncedAt: Date.now(), target: `${activeCloudTarget.col}/${activeCloudTarget.id}`, lastError: null };
+        notifyUi();
+        return { ok: true, target: syncStatus.target };
+    } catch (err) {
+        const code = String(err?.code || err?.message || '').toLowerCase();
+        // If primary `ocrBrain` collection is blocked by custom Firestore rules, seamlessly fall back to `pitchReports`!
+        if (activeCloudTarget.col === OCR_BRAIN_PRIMARY_COLLECTION && (code.includes('permission') || code.includes('denied'))) {
+            try {
+                await tryWrite(OCR_BRAIN_FALLBACK_COLLECTION, OCR_BRAIN_FALLBACK_DOC);
+                pendingCloudUpload = false;
+                syncStatus = { state: 'synced', lastSyncedAt: Date.now(), target: `${OCR_BRAIN_FALLBACK_COLLECTION}/${OCR_BRAIN_FALLBACK_DOC}`, lastError: null };
+                subscribeCloudDoc(OCR_BRAIN_FALLBACK_COLLECTION, OCR_BRAIN_FALLBACK_DOC);
+                notifyUi();
+                return { ok: true, target: syncStatus.target, usedFallback: true };
+            } catch (fbErr) {
+                pendingCloudUpload = true;
+                syncStatus = { ...syncStatus, state: 'error', lastError: fbErr?.message || String(fbErr) };
+                notifyUi();
+                return { ok: false, reason: syncStatus.lastError };
+            }
+        }
+        pendingCloudUpload = true;
+        syncStatus = { ...syncStatus, state: 'error', lastError: err?.message || String(err) };
+        notifyUi();
+        return { ok: false, reason: syncStatus.lastError };
+    }
+}
+
+function scheduleCloudUpload(options = {}) {
+    pendingCloudUpload = true;
+    if (!cloudBridge) return;
+    if (uploadTimer) clearTimeout(uploadTimer);
+    uploadTimer = setTimeout(() => {
+        uploadTimer = null;
+        syncOcrBrainToCloud(options).catch(() => {});
+    }, options.immediate ? 50 : 700);
+}
+
+function subscribeCloudDoc(col, id) {
+    if (typeof cloudUnsub === 'function') {
+        try { cloudUnsub(); } catch (e) {}
+        cloudUnsub = null;
+    }
+    if (!cloudBridge?.db || !cloudBridge?.doc || !cloudBridge?.onSnapshot) return;
+
+    try {
+        const ref = cloudBridge.doc(cloudBridge.db, col, id);
+        cloudUnsub = cloudBridge.onSnapshot(ref, (snap) => {
+            const localNow = loadOcrBrain();
+            if (!snap || !snap.exists || !snap.exists()) {
+                // Cloud doc doesn't exist yet -> if local has learned data & admin logged in, upload automatically!
+                const hasLocalData = Object.keys(localNow.players).length > 0 ||
+                    Object.keys(localNow.corrections).length > 0 ||
+                    Object.keys(localNow.teamAliases).length > 0 ||
+                    Object.keys(localNow.layoutPriors).length > 0;
+                if (hasLocalData) {
+                    scheduleCloudUpload({ immediate: true });
+                } else {
+                    syncStatus = { ...syncStatus, state: cloudBridge.getIsAdmin?.() ? 'synced' : 'auth_needed', target: `${col}/${id}` };
+                    notifyUi();
+                }
+                return;
+            }
+
+            const cloudData = snap.data() || {};
+            const merged = mergeOcrBrains(localNow, cloudData);
+            const cloudSig = brainSignature(cloudData);
+            const mergedSig = brainSignature(merged);
+
+            persistLocalOnly(merged);
+            activeCloudTarget = { col, id };
+
+            if (mergedSig !== cloudSig && cloudBridge.getIsAdmin?.()) {
+                // Local device had newer offline learnings -> push merged brain back up to Firebase!
+                scheduleCloudUpload({ immediate: true });
+            } else {
+                pendingCloudUpload = false;
+                syncStatus = { state: 'synced', lastSyncedAt: Date.now(), target: `${col}/${id}`, lastError: null };
+                notifyUi();
+            }
+        }, (err) => {
+            const code = String(err?.code || err?.message || '').toLowerCase();
+            if (col === OCR_BRAIN_PRIMARY_COLLECTION && (code.includes('permission') || code.includes('denied'))) {
+                activeCloudTarget = { col: OCR_BRAIN_FALLBACK_COLLECTION, id: OCR_BRAIN_FALLBACK_DOC };
+                subscribeCloudDoc(OCR_BRAIN_FALLBACK_COLLECTION, OCR_BRAIN_FALLBACK_DOC);
+            } else {
+                syncStatus = { ...syncStatus, state: 'local', lastError: err?.message || null };
+                notifyUi();
+            }
+        });
+    } catch (e) {}
+}
+
+/**
+ * Connects the local OCR Brain to Firebase Firestore for automatic two-way cloud sync.
+ */
+export function initOcrBrainCloudSync({ db, doc, setDoc, onSnapshot, serverTimestamp, getIsAdmin, onBrainUpdated }) {
+    cloudBridge = { db, doc, setDoc, onSnapshot, serverTimestamp, getIsAdmin, onBrainUpdated };
+    loadOcrBrain();
+    subscribeCloudDoc(activeCloudTarget.col, activeCloudTarget.id);
+
+    if (typeof window !== 'undefined' && !window.__ocrBrainOnlineListenerBound) {
+        window.__ocrBrainOnlineListenerBound = true;
+        window.addEventListener('online', () => {
+            if (pendingCloudUpload) scheduleCloudUpload({ immediate: true });
+        });
+    }
+    notifyUi();
+}
+
+/**
+ * Call from `onAuthStateChanged` whenever admin login status changes.
+ * Automatically flushes any offline learnings to Firebase on login!
+ */
+export function notifyOcrBrainAuth(isAdmin) {
+    if (!cloudBridge) return;
+    if (isAdmin) {
+        const b = loadOcrBrain();
+        const hasData = Object.keys(b.players).length > 0 || Object.keys(b.corrections).length > 0 || Object.keys(b.teamAliases).length > 0;
+        if (pendingCloudUpload || (hasData && syncStatus.state !== 'synced')) {
+            scheduleCloudUpload({ immediate: true });
+        } else {
+            notifyUi();
+        }
+    } else {
+        if (syncStatus.state !== 'synced') {
+            syncStatus = { ...syncStatus, state: 'auth_needed' };
+        }
+        notifyUi();
+    }
+}
+
+export function saveOcrBrain(brain = memoryBrain, options = {}) {
+    if (!brain) return;
+    brain.updatedAtMs = Date.now();
+    persistLocalOnly(brain);
+    if (options.skipCloud !== true) {
+        scheduleCloudUpload({ replace: !!options.replace });
+    }
+    notifyUi();
+}
+
+export function resetOcrBrain() {
+    const fresh = defaultBrain();
+    fresh.resetAtMs = Date.now();
+    fresh.updatedAtMs = fresh.resetAtMs;
+    persistLocalOnly(fresh);
+    scheduleCloudUpload({ immediate: true, replace: true });
+    notifyUi();
+    return fresh;
+}
+
+export function getOcrBrainSyncState() {
+    return { ...syncStatus, pendingCloudUpload };
 }
 
 export function getOcrBrainSummary() {
@@ -141,7 +446,10 @@ export function getOcrBrainSummary() {
         layoutsCount: Object.keys(b.layoutPriors).length,
         teacherScans: b.stats.teacherScans || 0,
         manualEditsLearned: b.stats.manualEditsLearned || 0,
-        offlineFixesApplied: b.stats.offlineFixesApplied || 0
+        offlineFixesApplied: b.stats.offlineFixesApplied || 0,
+        cloudState: syncStatus.state,
+        cloudTarget: syncStatus.target,
+        pendingCloudUpload
     };
 }
 
@@ -178,7 +486,6 @@ function recordTeamMapping(brain, shortOrRawA, fullOrRawB) {
     const a = cleanNameSimple(shortOrRawA).toLowerCase();
     const b = cleanNameSimple(fullOrRawB).toLowerCase();
     if (!a || !b || a === b) return false;
-    // Store shorter code -> longer full name
     const [code, full] = a.length <= b.length ? [a, b] : [b, a];
     if (code.length < 2 || code.length > 8 || full.length <= code.length) return false;
     if (brain.teamAliases[code] === full) return false;
@@ -186,9 +493,6 @@ function recordTeamMapping(brain, shortOrRawA, fullOrRawB) {
     return true;
 }
 
-/**
- * TEACHER 1: Learn automatically from every successful Gemini Vision AI scan!
- */
 export function learnFromGeminiFrame(frame, matchTeams = null) {
     if (!frame || frame.unsupported) return { newPlayers: 0, newTeams: 0 };
     const brain = loadOcrBrain();
@@ -213,7 +517,6 @@ export function learnFromGeminiFrame(frame, matchTeams = null) {
         if (recordPlayer(brain, dnb, batTeam)) newPlayers++;
     }
 
-    // Learn team code <-> full team name mappings
     for (const n of [1, 2]) {
         const hdrTeam = frame.inningsScoreHeader?.[n]?.team;
         const matchTm = matchTeams?.[n];
@@ -228,10 +531,6 @@ export function learnFromGeminiFrame(frame, matchTeams = null) {
     return { newPlayers, newTeams };
 }
 
-/**
- * TEACHER 2: Learn from user manual corrections & verified saved scorecards!
- * Compares originally scanned names against final saved names to capture exact typo -> fix rules.
- */
 export function learnFromUserSave(scannedSnapshot, savedData, matchTeams = null) {
     const brain = loadOcrBrain();
     let rulesLearned = 0;
@@ -246,7 +545,6 @@ export function learnFromUserSave(scannedSnapshot, savedData, matchTeams = null)
             if (p?.dismissedBy && recordPlayer(brain, p.dismissedBy, '')) playersLearned++;
         }
 
-        // Positional diff: if user edited a scanned player's spelling in-place, remember the correction!
         const minLen = Math.min(origArr.length, finalArr.length);
         for (let i = 0; i < minLen; i++) {
             const origName = cleanNameSimple(origArr[i]?.name || '');
@@ -256,7 +554,6 @@ export function learnFromUserSave(scannedSnapshot, savedData, matchTeams = null)
             const fk = normKey(finalName);
             if (!ok || !fk || ok === fk) continue;
 
-            // Only learn typo rule if names are plausibly the same player (not a completely replaced row)
             const dist = levenshtein(ok, fk);
             const maxAllowed = Math.max(2, Math.floor(Math.max(ok.length, fk.length) * 0.35));
             const sameAlias = aliasKey(origName) === aliasKey(finalName);
@@ -281,9 +578,6 @@ export function learnFromUserSave(scannedSnapshot, savedData, matchTeams = null)
     return { rulesLearned, playersLearned };
 }
 
-/**
- * TEACHER 3: Learn device-specific calibrated column geometry from successful offline header detections.
- */
 export function learnLayoutPriors(provider, aspectBucket, cols = {}) {
     if (!provider || !cols) return;
     const brain = loadOcrBrain();
@@ -310,10 +604,6 @@ export function learnLayoutPriors(provider, aspectBucket, cols = {}) {
     saveOcrBrain(brain);
 }
 
-/**
- * STUDENT: Resolve a raw offline-OCR player name using learned corrections + learned dictionary + Player Registry.
- * Never alters already-valid known names; snaps OCR typos (edit distance <= 2) to the exact learned spelling.
- */
 export function resolveWithLearnedBrain(rawName, extraKnownNames = []) {
     const clean = cleanNameSimple(rawName);
     if (!clean || clean.length < 3) return { name: clean, corrected: false };
@@ -322,12 +612,10 @@ export function resolveWithLearnedBrain(rawName, extraKnownNames = []) {
     const nk = normKey(clean);
     if (!nk) return { name: clean, corrected: false };
 
-    // 1. Direct explicit typo -> fix rule learned from user edits
     if (brain.corrections[nk]) {
         return { name: brain.corrections[nk], corrected: brain.corrections[nk] !== clean, reason: 'explicit_rule' };
     }
 
-    // Build combined candidate list (learned players + master Player Registry)
     const knownEntries = [];
     const exactNormSet = new Set();
     const addCand = (nm) => {
@@ -349,10 +637,8 @@ export function resolveWithLearnedBrain(rawName, extraKnownNames = []) {
     for (const p of Object.values(brain.players)) addCand(p?.name);
     for (const nm of (extraKnownNames || [])) addCand(nm);
 
-    // If raw OCR name already exactly matches a known player, keep it untouched!
     if (exactNormSet.has(nk)) return { name: clean, corrected: false };
 
-    // 2. Fuzzy Levenshtein snap for OCR character typos (e.g. "Ben Dwarshuls" -> "Ben Dwarshuis", "Labuschagnc" -> "Labuschagne")
     const rawParts = clean.toLowerCase().split(/\s+/).filter(Boolean);
     const rawFirstInit = rawParts[0]?.[0] || '';
     const rawSurname = rawParts[rawParts.length - 1] || '';
@@ -361,7 +647,6 @@ export function resolveWithLearnedBrain(rawName, extraKnownNames = []) {
     let bestScore = Infinity;
 
     for (const cand of knownEntries) {
-        // Full-string edit distance <= 2 for names >= 6 chars
         if (nk.length >= 6 && Math.abs(nk.length - cand.norm.length) <= 2) {
             const d = levenshtein(nk, cand.norm);
             if (d <= 2 && d < bestScore) {
@@ -369,7 +654,6 @@ export function resolveWithLearnedBrain(rawName, extraKnownNames = []) {
                 bestScore = d;
             }
         }
-        // Or same first initial + surname edit distance <= 2 (for surnames >= 5 chars)
         if (rawParts.length >= 2 && rawFirstInit && rawFirstInit === cand.firstInit && rawSurname.length >= 5 && cand.surname.length >= 5) {
             const sd = levenshtein(rawSurname, cand.surname);
             if (sd >= 1 && sd <= 2 && (sd + 0.2) < bestScore) {
@@ -385,9 +669,6 @@ export function resolveWithLearnedBrain(rawName, extraKnownNames = []) {
     return { name: clean, corrected: false };
 }
 
-/**
- * STUDENT: Applies learned dictionary & typo fixes across an offline OCR frame (batters, bowlers, FOW, dismissals).
- */
 export function applyLearnedCorrectionsToFrame(frame, extraKnownNames = []) {
     if (!frame || frame.unsupported) return { appliedCount: 0, fixes: [] };
     const fixes = [];
