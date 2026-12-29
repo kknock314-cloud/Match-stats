@@ -205,6 +205,7 @@ export function normalizePlayerProfile(raw) {
         team: String(raw?.team || '').trim(),
         country: String(raw?.country || '').trim(),
         bio: String(raw?.bio || '').trim(),
+        recentMatches: Array.isArray(raw?.recentMatches) ? raw.recentMatches.slice(0, 15) : [],
         createdAtMs: Number(raw?.createdAtMs) || Date.now(),
         updatedAtMs: Number(raw?.updatedAtMs) || 0
     };
@@ -341,7 +342,8 @@ export function createPlayerRegistry({
     getAllMatches,
     showToast,
     pushAppState,
-    onPlayersChanged
+    onPlayersChanged,
+    onOpenMatchPreview
 }) {
     let players = [];
     const byId = new Map();
@@ -802,6 +804,7 @@ export function createPlayerRegistry({
 
         render();
         onPlayersChanged?.(players);
+        await syncRecentMatchesForPlayers(players.map(p => p.playerId));
         const dupMsg = cleanedDuplicates > 0 ? ` • ${cleanedDuplicates} duplicate(s) cleaned` : '';
         showToast?.(`Synced! ${createdCount} new IDs • ${linkedMatches} matches linked${dupMsg}`);
     }
@@ -845,6 +848,128 @@ export function createPlayerRegistry({
             }
         }
         return stats;
+    }
+
+    function getMatchSortTimestamp(m) {
+        const cMs = Number(m?.createdAtMs) || 0;
+        if (cMs > 0) return cMs;
+        const sec = Number(m?.createdAt?.seconds) || 0;
+        if (sec > 0) return sec * 1000;
+        const mNo = parseInt(String(m?.matchNo || '').replace(/[^0-9]/g, ''), 10);
+        return Number.isFinite(mNo) ? mNo : 0;
+    }
+
+    function computeRecentMatchesForPlayer(prof) {
+        if (!prof) return [];
+        const targetPid = Number(prof.playerId);
+        const matches = [...(getAllMatches?.() || [])].sort((a, b) => getMatchSortTimestamp(b) - getMatchSortTimestamp(a));
+        const byMatchId = new Map();
+
+        const isMatchForProf = (entry) => {
+            if (!entry) return false;
+            if (isValidNumericPlayerId(entry.playerId) && Number(entry.playerId) === targetPid) return true;
+            const resolved = findPlayer(entry);
+            return resolved && Number(resolved.playerId) === targetPid;
+        };
+
+        for (const m of matches) {
+            let batRec = null;
+            let bowlRec = null;
+            let playerTeam = '';
+            let opponent = '';
+
+            const checkInn = (inn, batTeam, bowlTeam) => {
+                if (!inn) return;
+                for (const b of (inn.batters || [])) {
+                    if (isMatchForProf(b)) {
+                        const r = Number(b.r) || 0;
+                        const balls = Number(b.b) || 0;
+                        batRec = {
+                            r,
+                            b: balls,
+                            fours: Number(b.fours) || 0,
+                            sixes: Number(b.sixes) || 0,
+                            sr: balls > 0 ? Number(((r / balls) * 100).toFixed(1)) : 0,
+                            status: b.status || 'out',
+                            dismissalText: String(b.dismissalText || (b.status === 'not_out' ? 'Not out' : (b.dismissedBy ? `b ${b.dismissedBy}` : 'Out'))).trim()
+                        };
+                        if (!playerTeam) { playerTeam = batTeam; opponent = bowlTeam; }
+                    }
+                }
+                for (const bw of (inn.bowlers || [])) {
+                    if (isMatchForProf(bw)) {
+                        const ov = Number(bw.o) || 0;
+                        const w = Math.floor(ov);
+                        const balls = w * 6 + Math.round((ov - w) * 10);
+                        const runs = Number(bw.r) || 0;
+                        bowlRec = {
+                            o: ov,
+                            m: Number(bw.m) || 0,
+                            r: runs,
+                            w: Number(bw.w) || 0,
+                            econ: balls > 0 ? Number(((runs / balls) * 6).toFixed(2)) : 0
+                        };
+                        if (!playerTeam) { playerTeam = bowlTeam; opponent = batTeam; }
+                    }
+                }
+            };
+
+            checkInn(m.inn1, m.team1 || 'Team 1', m.team2 || 'Team 2');
+            checkInn(m.inn2, m.team2 || 'Team 2', m.team1 || 'Team 1');
+
+            if (batRec || bowlRec) {
+                const key = String(m.id || `${m.matchNo}_${m.team1}_${m.team2}`);
+                byMatchId.set(key, {
+                    matchId: m.id || '',
+                    matchNo: String(m.matchNo || '-'),
+                    leagueName: String(m.leagueName || '').trim(),
+                    format: String(m.format || 'T20'),
+                    venue: String(m.venue || '').trim(),
+                    team1: String(m.team1 || 'Team 1'),
+                    team2: String(m.team2 || 'Team 2'),
+                    playerTeam,
+                    opponent,
+                    ts: getMatchSortTimestamp(m),
+                    ...(batRec ? { batting: batRec } : {}),
+                    ...(bowlRec ? { bowling: bowlRec } : {})
+                });
+            }
+        }
+
+        // Merge any previously saved recentMatches not in current matches list
+        for (const savedRm of (Array.isArray(prof.recentMatches) ? prof.recentMatches : [])) {
+            const key = String(savedRm?.matchId || `${savedRm?.matchNo}_${savedRm?.team1}_${savedRm?.team2}`);
+            if (key && !byMatchId.has(key)) byMatchId.set(key, savedRm);
+        }
+
+        return [...byMatchId.values()]
+            .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0))
+            .slice(0, 15);
+    }
+
+    async function syncRecentMatchesForPlayers(playerIds = []) {
+        if (!getIsAdmin?.() || !db || !doc || !setDoc) return 0;
+        const uniquePids = [...new Set((playerIds || []).map(Number).filter(isValidNumericPlayerId))];
+        let updated = 0;
+        for (const pid of uniquePids) {
+            const prof = byId.get(pid);
+            if (!prof) continue;
+            const recentMatches = computeRecentMatchesForPlayer(prof);
+            const next = { ...prof, recentMatches, updatedAtMs: Date.now() };
+            const idx = players.findIndex(p => Number(p.playerId) === pid);
+            if (idx >= 0) players[idx] = next;
+            byId.set(pid, next);
+            try {
+                await setDoc(doc(db, 'players', String(pid)), {
+                    recentMatches,
+                    updatedAtMs: next.updatedAtMs,
+                    updatedAt: serverTimestamp ? serverTimestamp() : new Date()
+                }, { merge: true });
+                updated++;
+            } catch (e) {}
+        }
+        if (updated > 0) persistCache();
+        return updated;
     }
 
     const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -1143,6 +1268,7 @@ export function createPlayerRegistry({
                     team: modal.querySelector('#ppTeam').value,
                     country: modal.querySelector('#ppCountry').value,
                     bio: modal.querySelector('#ppBio').value,
+                    recentMatches: computeRecentMatchesForPlayer(prevProf || { playerId: pid, name: modal.querySelector('#ppName').value }),
                     createdAtMs: prevProf?.createdAtMs || Date.now()
                 });
 
@@ -1162,7 +1288,158 @@ export function createPlayerRegistry({
         return modal;
     }
 
-    function openProfileModal(playerOrId = null) {
+    let activePreviewPid = null;
+
+    function ensurePreviewModalExists() {
+        let modal = document.getElementById('playerPreviewModal');
+        if (modal) return modal;
+
+        modal = document.createElement('div');
+        modal.id = 'playerPreviewModal';
+        modal.className = 'modal-overlay';
+        modal.style.zIndex = '10001';
+        modal.innerHTML = `
+            <div class="modal-card" style="max-width:460px;">
+                <div class="modal-top" style="gap:8px;">
+                    <h3 id="ppPrevTitle" style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;">Player Profile</h3>
+                    <div style="display:flex;align-items:center;gap:6px;">
+                        <button type="button" class="pr-btn-secondary" id="ppPrevEditBtn" style="padding:5px 10px;font-size:11px;border-color:rgba(250,204,21,0.45);color:#fde047;">✏️ Edit</button>
+                        <button type="button" class="modal-close" id="closePpPrevBtn">&times;</button>
+                    </div>
+                </div>
+                <div id="ppPrevBody"></div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+
+        modal.querySelector('#closePpPrevBtn').addEventListener('click', () => { modal.style.display = 'none'; });
+        modal.addEventListener('click', (e) => { if (e.target === modal) modal.style.display = 'none'; });
+        modal.querySelector('#ppPrevEditBtn').addEventListener('click', () => {
+            modal.style.display = 'none';
+            openEditProfileModal(activePreviewPid);
+        });
+
+        return modal;
+    }
+
+    function openPlayerPreviewModal(playerOrId) {
+        const existingRaw = playerOrId ? findPlayer(playerOrId) : null;
+        if (!existingRaw) {
+            openEditProfileModal(playerOrId);
+            return;
+        }
+        const prof = normalizePlayerProfile(existingRaw);
+        activePreviewPid = prof.playerId;
+
+        const modal = ensurePreviewModalExists();
+        const isAdminUser = !!getIsAdmin?.();
+        const cStat = getProfileCompletionStatus(prof);
+        const statsMap = computeCareerStatsMap();
+        const st = statsMap.get(prof.playerId);
+        const recent = computeRecentMatchesForPlayer(prof);
+
+        const titleEl = modal.querySelector('#ppPrevTitle');
+        titleEl.innerHTML = `${esc(prof.name)}${cStat.isComplete ? `<span class="pl-set-sign" title="Verified Profile">${VERIFIED_BADGE_SVG}</span>` : ''}<span style="display:inline-block;background:rgba(250,204,21,0.16);color:#fde047;border:1px solid rgba(250,204,21,0.4);border-radius:6px;padding:1px 6px;font-size:10px;font-weight:900;margin-left:4px;">ID ${prof.playerId}</span>`;
+
+        const editBtn = modal.querySelector('#ppPrevEditBtn');
+        if (editBtn) editBtn.style.display = isAdminUser ? 'inline-flex' : 'none';
+
+        const roleBadge = `<span class="pl-badge ${getRoleBadgeClass(prof.role)}">${esc(getShortRoleLabel(prof.role))}</span>`;
+        const bowlBadge = prof.bowlType === 'spin'
+            ? `<span class="pl-badge is-spin">Spinner</span>`
+            : (prof.bowlType === 'pace' ? `<span class="pl-badge is-fast">Faster</span>` : '');
+
+        const traits = [
+            prof.batStyle ? `🏏 ${esc(prof.batStyle)}` : null,
+            prof.batPos ? esc(prof.batPos) : null,
+            prof.bowlStyle ? `⚾ ${esc(prof.bowlStyle)}` : null,
+            prof.bowlPhase ? esc(prof.bowlPhase) : null,
+            prof.team ? `🛡 ${esc(prof.team)}` : null,
+            prof.country ? `🌍 ${esc(prof.country)}` : null
+        ].filter(Boolean);
+
+        const mCnt = st ? st.matches.size : recent.length;
+        const runs = st ? st.runs : recent.reduce((s, r) => s + (Number(r.batting?.r) || 0), 0);
+        const balls = st ? st.balls : recent.reduce((s, r) => s + (Number(r.batting?.b) || 0), 0);
+        const sr = balls > 0 ? ((runs / balls) * 100).toFixed(1) : '-';
+        const hs = st ? st.hs : Math.max(0, ...recent.map(r => Number(r.batting?.r) || 0));
+        const wkts = st ? st.wkts : recent.reduce((s, r) => s + (Number(r.bowling?.w) || 0), 0);
+        const econ = (st && st.bowlBalls > 0) ? ((st.bowlRuns / st.bowlBalls) * 6).toFixed(2) : '-';
+
+        const missingHtml = !cStat.isComplete
+            ? `<div class="pl-missing-tag" style="margin-bottom:8px;">⚠ Profile incomplete — Needs: ${esc(cStat.missing.join(', '))}</div>`
+            : '';
+
+        const recentCardsHtml = recent.length > 0
+            ? recent.map(rm => {
+                const batLine = rm.batting
+                    ? `<div class="pl-recent-stat-row">
+                        <span class="pl-recent-tag-bat">BAT</span>
+                        <strong>${rm.batting.r}${rm.batting.status === 'not_out' ? '*' : ''}</strong>
+                        <span style="color:#94a3b8;">(${rm.batting.b}b • ${rm.batting.fours}×4, ${rm.batting.sixes}×6 • SR ${rm.batting.sr})</span>
+                       </div>
+                       <div style="font-size:9.5px;color:${rm.batting.status === 'not_out' ? '#34d399' : '#fde68a'};margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(rm.batting.dismissalText || '')}</div>`
+                    : '';
+                const bowlLine = rm.bowling
+                    ? `<div class="pl-recent-stat-row" style="margin-top:${batLine ? '6px' : '0'};">
+                        <span class="pl-recent-tag-bowl">BOWL</span>
+                        <strong>${rm.bowling.w}/${rm.bowling.r}</strong>
+                        <span style="color:#94a3b8;">(${rm.bowling.o} ov • M:${rm.bowling.m} • Eco ${rm.bowling.econ})</span>
+                       </div>`
+                    : '';
+                return `
+                    <div class="pl-recent-card" data-open-match="${esc(rm.matchId)}" style="cursor:${rm.matchId ? 'pointer' : 'default'};">
+                        <div class="pl-recent-head">
+                            <span style="color:#fde047;font-weight:900;">${esc(rm.team1)} vs ${esc(rm.team2)}</span>
+                            <span style="color:#94a3b8;font-size:9.5px;font-weight:800;">#${esc(rm.matchNo)} • ${esc(rm.format)}</span>
+                        </div>
+                        <div style="font-size:9.5px;color:#64748b;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc([rm.leagueName, rm.venue].filter(Boolean).join(' • '))}</div>
+                        ${batLine}
+                        ${bowlLine}
+                    </div>
+                `;
+            }).join('')
+            : `<div style="font-size:11.5px;color:#64748b;padding:10px 2px;">Abhi tak koi match scorecard performance save nahi hai.</div>`;
+
+        const body = modal.querySelector('#ppPrevBody');
+        body.innerHTML = `
+            <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;">
+                ${roleBadge}${bowlBadge}
+                ${(prof.aliases || []).length ? `<span class="pl-badge" style="background:rgba(148,163,184,0.14);color:#cbd5e1;border:1px solid rgba(148,163,184,0.3);">AKA: ${esc(prof.aliases.join(', '))}</span>` : ''}
+            </div>
+            ${missingHtml}
+            ${traits.length ? `<div style="font-size:11.5px;color:#cbd5e1;line-height:1.5;margin-bottom:10px;">${traits.join(' • ')}</div>` : ''}
+            ${prof.bio ? `<div class="pl-prev-bio">${esc(prof.bio)}</div>` : ''}
+
+            <div class="pl-prev-stat-grid">
+                <div class="pl-prev-stat-box"><span>MATCHES</span><strong>${mCnt}</strong></div>
+                <div class="pl-prev-stat-box"><span>RUNS (HS)</span><strong>${runs} <small>(${hs})</small></strong></div>
+                <div class="pl-prev-stat-box"><span>STRIKE RATE</span><strong>${sr}</strong></div>
+                <div class="pl-prev-stat-box"><span>WKTS (ECO)</span><strong>${wkts} <small>(${econ})</small></strong></div>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;margin:12px 0 6px;">
+                <span style="font-size:10.5px;font-weight:900;color:#facc15;letter-spacing:0.5px;text-transform:uppercase;">📊 Recent Match Performance (${recent.length})</span>
+                ${recent.length > 1 ? `<span style="font-size:9.5px;color:#64748b;font-weight:700;">← Side Scroll →</span>` : ''}
+            </div>
+            <div class="pl-recent-scroll">
+                ${recentCardsHtml}
+            </div>
+        `;
+
+        body.querySelectorAll('[data-open-match]').forEach(cardEl => {
+            const mid = cardEl.getAttribute('data-open-match');
+            if (!mid) return;
+            cardEl.addEventListener('click', () => {
+                if (typeof onOpenMatchPreview === 'function') onOpenMatchPreview(mid);
+            });
+        });
+
+        modal.style.display = 'flex';
+        pushAppState?.('playerPreviewModal');
+    }
+
+    function openEditProfileModal(playerOrId = null) {
         const modal = ensureProfileModalExists();
         const isAdminUser = !!getIsAdmin?.();
         const existingRaw = playerOrId ? findPlayer(playerOrId) : null;
@@ -1200,6 +1477,13 @@ export function createPlayerRegistry({
         modal.querySelector('#ppSaveBtn').style.display = isAdminUser ? 'block' : 'none';
         modal.style.display = 'flex';
         pushAppState?.('playerProfileModal');
+    }
+
+    function openProfileModal(playerOrId = null, options = {}) {
+        if (options?.edit === true || !playerOrId) {
+            return openEditProfileModal(playerOrId);
+        }
+        return openPlayerPreviewModal(playerOrId);
     }
 
     function render() {
@@ -1442,6 +1726,9 @@ export function createPlayerRegistry({
         ensurePlayerProfile,
         propagateProfileToAllMatches,
         syncAllMatchesWithPermanentIds,
+        syncRecentMatchesForPlayers,
+        openPlayerPreviewModal,
+        openEditProfileModal,
         openProfileModal,
         refresh: render,
         destroy: () => { if (typeof unsub === 'function') unsub(); }
