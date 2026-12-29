@@ -3484,7 +3484,7 @@
                     </div>
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V109 Unified Auto-Scanner (Fast Gemini AI + Self-Learning Offline OCR) • Test Key & Exact Diagnostics</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V110 Unified Auto-Scanner (Auto-Model Gemini AI + Self-Learning Offline OCR)</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -5117,7 +5117,7 @@
 
             panel.innerHTML = `
                 <div class="ocr-diag-head">
-                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V109 VISION • HYBRID REPORT</strong>
+                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V110 VISION • HYBRID REPORT</strong>
                     <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
                         ${pills}
                         <button type="button" id="ocrCopyJsonBtn" style="background:rgba(250,204,21,0.16);border:1px solid rgba(250,204,21,0.42);color:#fde047;border-radius:999px;padding:2px 8px;font-size:9px;font-weight:800;cursor:pointer;">📋 JSON</button>
@@ -5193,6 +5193,7 @@
             try {
                 if (val) localStorage.setItem(GEMINI_KEY_STORAGE, val);
                 else localStorage.removeItem(GEMINI_KEY_STORAGE);
+                localStorage.removeItem('pitchstats_gemini_active_model_v1');
             } catch (e) {}
             refreshGeminiKeyBadge();
             if (geminiKeyPanel) geminiKeyPanel.style.display = 'none';
@@ -5223,7 +5224,7 @@
             }
         });
         document.getElementById('clearGeminiKeyBtn')?.addEventListener('click', () => {
-            try { localStorage.removeItem(GEMINI_KEY_STORAGE); } catch (e) {}
+            try { localStorage.removeItem(GEMINI_KEY_STORAGE); localStorage.removeItem('pitchstats_gemini_active_model_v1'); } catch (e) {}
             if (geminiApiKeyInput) geminiApiKeyInput.value = '';
             refreshGeminiKeyBadge();
             if (geminiKeyPanel) geminiKeyPanel.style.display = 'none';
