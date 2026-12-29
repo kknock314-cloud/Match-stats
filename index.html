@@ -3674,7 +3674,7 @@
                     </div>
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V122 Fast API-Only Scanner (Gemini AI + Smooth Finger-Track Swipe)</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V123 Fast API-Only Scanner (Gemini AI + Smooth Swipe + Innings Sync Open)</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -6256,7 +6256,7 @@
             if (e.target.id === 'playerScorecardModal') e.target.style.display = 'none';
         });
 
-        window.openPlayerScorecard = (id) => {
+        window.openPlayerScorecard = (id, initialInn = 1) => {
             const m = allMatches.find(x => x.id === id);
             if (!m) return;
             activePlayerMatchId = id;
@@ -6279,7 +6279,7 @@
             const forceBtn = document.getElementById('forceSavePlayerScorecardBtn');
             if (forceBtn) forceBtn.style.display = 'none';
             hydrateCrexContainers(m);
-            setPscInningsTab(1, false);
+            setPscInningsTab(initialInn === 2 ? 2 : 1, false);
             document.getElementById('playerScorecardModal').style.display = 'flex';
             pushAppState('playerScorecardModal');
         };
@@ -7607,7 +7607,7 @@ function fmtSessVal(val) {
 
                 ${m.superOver?.enabled ? `<div class="preview-inn-box" style="margin-top:10px;margin-bottom:0;border-color:rgba(250,204,21,0.35);"><div class="preview-inn-top"><span class="preview-inn-title">⚡ Super Over</span><span class="preview-inn-score" style="font-size:12px;text-align:right;">${m.team2 || 'Chase Team'}: ${m.superOver.so1Runs ?? 0}/${m.superOver.so1Wkts ?? 0} (${m.superOver.so1Overs ?? 0} ov) • ${m.team1 || '1st-Inn Team'}: ${m.superOver.so2Runs ?? 0}/${m.superOver.so2Wkts ?? 0} (${m.superOver.so2Overs ?? 0} ov)</span></div></div>` : ''}
                 <div class="match-footer" style="margin-top: 12px; padding-top: 10px;">🏆 ${m.winner || 'Result Decided'}</div>
-                ${isAdmin ? `<button type="button" class="btn-primary" style="margin-top:10px;padding:10px;font-size:12.5px;" onclick="previewModal.style.display='none'; openPlayerScorecard('${m.id}');">🏏 Open Full Match Player Scorecard</button>` : ''}
+                ${isAdmin ? `<button type="button" class="btn-primary" style="margin-top:10px;padding:10px;font-size:12.5px;" onclick="previewModal.style.display='none'; openPlayerScorecard('${m.id}', window.__activePreviewInn || 1);">🏏 Open Full Match Player Scorecard</button>` : ''}
             `;
 
             const prevSwipeCtrl = createSmoothInningsSwipe({
@@ -7620,6 +7620,7 @@ function fmtSessVal(val) {
             });
             const applyPreviewInn = (which, animate = true) => {
                 activePreviewInn = which === 2 ? 2 : 1;
+                window.__activePreviewInn = activePreviewInn;
                 document.querySelectorAll('[data-prev-inn]').forEach(b => b.classList.toggle('active', Number(b.getAttribute('data-prev-inn')) === activePreviewInn));
                 prevSwipeCtrl.goTo(activePreviewInn, animate);
             };
