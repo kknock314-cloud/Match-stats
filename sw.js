@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pitchstats-v123-sync-innings-open';
-const OCR_ASSET_CACHE = 'pitchstats-v123-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v124-preview-math-fix';
+const OCR_ASSET_CACHE = 'pitchstats-v124-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
