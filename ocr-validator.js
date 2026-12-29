@@ -154,8 +154,8 @@ export function validateAndRepairBatter(batter) {
             if (!out.hasDismissalText && !out.inConfirmedBatSection) {
                 return { valid: false, dropReason: `Dropped unverified batter "${out.name}": SR mismatch (calc ${calcSr.toFixed(2)} vs OCR ${sr})` };
             }
-            out.needs_review = true;
-            warnings.push(`${out.name}: SR mismatch (calc ${calcSr.toFixed(2)} vs OCR ${sr})`);
+            // Do NOT set save-blocking needs_review purely on OCR SR noise (e.g. Cricbuzz "112 v" chevron) when R/B/4s/6s are valid!
+            warnings.push(`${out.name}: OCR SR note (calc ${calcSr.toFixed(2)} vs OCR ${sr})`);
         }
     }
     if (!out.hasDismissalText && !out.inConfirmedBatSection) {
@@ -532,25 +532,26 @@ export function validateInningsIntegrity(innObj, options = {}) {
         resolvePlayerProfile = null
     } = options;
 
-    const errors = [];
+    const blockingErrors = [];
     const warnings = [];
-    if (!innObj) return { ok: true, errors, warnings };
+    if (!innObj) return { ok: true, errors: [], blockingErrors, warnings };
 
     const batters = Array.isArray(innObj.batters) ? innObj.batters : [];
     const bowlers = Array.isArray(innObj.bowlers) ? innObj.bowlers : [];
     const fow = Array.isArray(innObj.fallOfWickets) ? innObj.fallOfWickets : [];
 
+    // HARD BLOCKERS: structural data corruption (duplicates, wrong-squad batters, real stat conflicts)
     const batDedup = dedupeInningsPlayers(batters, 'bat', resolvePlayerId);
     if (batDedup.removedCount > 0) {
-        errors.push(`${inningsLabel}: ${batDedup.removedCount} duplicate batter row(s) detected`);
+        blockingErrors.push(`${inningsLabel}: ${batDedup.removedCount} duplicate batter row(s) detected`);
     }
     const bowlDedup = dedupeInningsPlayers(bowlers, 'bowl', resolvePlayerId);
     if (bowlDedup.removedCount > 0) {
-        errors.push(`${inningsLabel}: ${bowlDedup.removedCount} duplicate bowler row(s) detected`);
+        blockingErrors.push(`${inningsLabel}: ${bowlDedup.removedCount} duplicate bowler row(s) detected`);
     }
     for (const p of [...batters, ...bowlers]) {
         if (p?.needs_review) {
-            errors.push(`${inningsLabel}: manual check needed for ${p.name}${p.conflictDetails ? ` (${p.conflictDetails})` : ''}`);
+            blockingErrors.push(`${inningsLabel}: manual check needed for ${p.name}${p.conflictDetails ? ` (${p.conflictDetails})` : ''}`);
         }
     }
 
@@ -565,7 +566,7 @@ export function validateInningsIntegrity(innObj, options = {}) {
         });
         if (sq.rejectedPlayers.length > 0) {
             const names = sq.rejectedPlayers.map(p => `${p.name} (${p.rejectReason})`).join(', ');
-            errors.push(`${inningsLabel}: wrong-squad batter(s) detected — ${names}`);
+            blockingErrors.push(`${inningsLabel}: wrong-squad batter(s) detected — ${names}`);
         }
     }
 
@@ -574,36 +575,37 @@ export function validateInningsIntegrity(innObj, options = {}) {
     const hasExtras = innObj.extras !== null && innObj.extras !== undefined && innObj.extras !== '' && !Number.isNaN(Number(innObj.extras));
     const extrasRuns = hasExtras ? Number(innObj.extras) : 0;
 
+    // OVERRIDABLE WARNINGS: score/extras/phase reconciliation checks (user sees clear warning & can edit OR click "Save Anyway")
     if (batters.length > 0) {
         const batRunsSum = batters.reduce((s, b) => s + (Number(b.r) || 0), 0);
         const battersOut = batters.filter(b => b.status !== 'not_out' && b.status !== 'retired_hurt').length;
 
         if (totalRuns === null || totalRuns <= 0) {
-            errors.push(`${inningsLabel}: Total runs missing — read from Total row or innings header`);
+            warnings.push(`${inningsLabel}: Total runs missing — read from Total row or innings header`);
         } else if (hasExtras) {
             if (batRunsSum + extrasRuns !== totalRuns) {
-                errors.push(`${inningsLabel}: Batter runs (${batRunsSum}) + Extras (${extrasRuns}) = ${batRunsSum + extrasRuns} ≠ Total (${totalRuns})`);
+                warnings.push(`${inningsLabel}: Batter runs (${batRunsSum}) + Extras (${extrasRuns}) = ${batRunsSum + extrasRuns} ≠ Total (${totalRuns})`);
             }
         } else if (totalWkts !== null && battersOut === totalWkts && batRunsSum !== totalRuns) {
-            errors.push(`${inningsLabel}: Batter runs (${batRunsSum}) ≠ Total (${totalRuns}) — Extras (${totalRuns - batRunsSum}) missing`);
+            warnings.push(`${inningsLabel}: Batter runs (${batRunsSum}) ≠ Total (${totalRuns}) — Extras (${totalRuns - batRunsSum}) missing`);
         }
 
         if (totalWkts === null) {
-            errors.push(`${inningsLabel}: Total wickets missing`);
+            warnings.push(`${inningsLabel}: Total wickets missing`);
         } else if (battersOut !== totalWkts) {
-            errors.push(`${inningsLabel}: Batters out (${battersOut}) ≠ Total wickets (${totalWkts})`);
+            warnings.push(`${inningsLabel}: Batters out (${battersOut}) ≠ Total wickets (${totalWkts})`);
         }
     }
 
     if (bowlers.length > 0 && totalWkts !== null) {
         const bowlWkts = bowlers.reduce((s, bw) => s + (Number(bw.w) || 0), 0);
         if (bowlWkts > totalWkts) {
-            errors.push(`${inningsLabel}: Bowler wickets (${bowlWkts}) exceed Total wickets (${totalWkts})`);
+            warnings.push(`${inningsLabel}: Bowler wickets (${bowlWkts}) exceed Total wickets (${totalWkts})`);
         }
     }
 
     if (fow.length > 0 && totalWkts !== null && fow.length !== totalWkts) {
-        errors.push(`${inningsLabel}: Fall of Wickets count (${fow.length}) ≠ Total wickets (${totalWkts})`);
+        warnings.push(`${inningsLabel}: Fall of Wickets count (${fow.length}) ≠ Total wickets (${totalWkts})`);
     }
 
     const toNumOrNull = (v) => (v !== null && v !== undefined && v !== '' && !Number.isNaN(Number(v))) ? Number(v) : null;
@@ -611,7 +613,7 @@ export function validateInningsIntegrity(innObj, options = {}) {
     if (pRuns.every(v => v !== null) && totalRuns !== null && totalRuns > 0) {
         const prSum = pRuns.reduce((a, b) => a + b, 0);
         if (prSum !== totalRuns) {
-            errors.push(`${inningsLabel}: Phase runs (${pRuns.join('+')}=${prSum}) ≠ Total (${totalRuns})`);
+            warnings.push(`${inningsLabel}: Phase runs (${pRuns.join('+')}=${prSum}) ≠ Total (${totalRuns})`);
         }
     }
 
@@ -619,11 +621,12 @@ export function validateInningsIntegrity(innObj, options = {}) {
     if (pWkts.every(v => v !== null) && totalWkts !== null) {
         const pwSum = pWkts.reduce((a, b) => a + b, 0);
         if (pwSum !== totalWkts) {
-            errors.push(`${inningsLabel}: Phase wickets (${pWkts.join('+')}=${pwSum}) ≠ Total wickets (${totalWkts})`);
+            warnings.push(`${inningsLabel}: Phase wickets (${pWkts.join('+')}=${pwSum}) ≠ Total wickets (${totalWkts})`);
         }
     }
 
-    return { ok: errors.length === 0, errors, warnings };
+    const errors = [...blockingErrors, ...warnings];
+    return { ok: errors.length === 0, errors, blockingErrors, warnings };
 }
 
 export function mergeAndValidateExtractions(frameResults = [], existingBatKeys = new Set(), existingBowlKeys = new Set(), options = {}) {

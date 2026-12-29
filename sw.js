@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pitchstats-v105-sys-brh-fixes';
-const OCR_ASSET_CACHE = 'pitchstats-v105-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v107-hybrid-auto';
+const OCR_ASSET_CACHE = 'pitchstats-v107-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const PRECACHE_ASSETS = [
   './ocr-session-engine.js',
   './ocr-fow-engine.js',
   './ocr-validator.js',
+  './ocr-gemini.js',
   './ocr-engine.js',
   './ocr-regression-tests.js',
   './manifest.json',

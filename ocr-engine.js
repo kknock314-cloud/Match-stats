@@ -25,11 +25,14 @@ import {
 import {
     extractStructuredScorecardFromLayout,
     clusterWordsIntoRows,
-    PAGE_TYPES
+    PAGE_TYPES,
+    parseExtrasRow
 } from './ocr-layout.js';
 
 import { parseFallOfWicketRow } from './ocr-fow-engine.js';
 import { mergeAndValidateExtractions } from './ocr-validator.js';
+import { scanScreenshotWithGeminiApi, hasGeminiApiKey, getSavedGeminiApiKey, setSavedGeminiApiKey, clearSavedGeminiApiKey } from './ocr-gemini.js';
+export { hasGeminiApiKey, getSavedGeminiApiKey, setSavedGeminiApiKey, clearSavedGeminiApiKey };
 
 let scriptLoadPromise = null;
 let workerReadyPromise = null;
@@ -244,6 +247,34 @@ async function refineSessionPassCells(handle, source, visualProfile, extracted) 
  * Targeted full-resolution FOW table crop from ORIGINAL pixels whenever FOW is incomplete!
  * Guarantees low-contrast grey right-aligned overs (0.4, 6.4, 9.3, 11.2, 14.1, 14.2, 14.5) are all captured!
  */
+/**
+ * Targeted 2.2x lossless crop directly from ORIGINAL pixels for the Extras line whenever missed or breakdown mismatched!
+ */
+async function refineExtrasFromOriginalCrop(handle, source, visualProfile, extracted) {
+    if (!extracted?.extrasRowBox || !handle?.worker) return;
+    const cropBox = {
+        nx0: 0.02,
+        nx1: 0.98,
+        ny0: extracted.extrasRowBox.ny0,
+        ny1: extracted.extrasRowBox.ny1
+    };
+    if (cropBox.ny1 - cropBox.ny0 < 0.01) return;
+    const { canvas } = buildCroppedRegionCanvas(source, cropBox, visualProfile.isDark, 2.4);
+    try {
+        await handle.worker.setParameters({ tessedit_pageseg_mode: '7' });
+        const res = await runSingleRecognize(handle, canvas);
+        const lineText = String(res?.data?.text || '').replace(/\s+/g, ' ').trim();
+        const parsed = parseExtrasRow(lineText);
+        if (parsed && (!extracted.extras || parsed.partsValid)) {
+            extracted.extras = parsed;
+        }
+    } catch (e) {
+    } finally {
+        try { await handle.worker.setParameters({ tessedit_pageseg_mode: '6' }); } catch (e) {}
+        canvas.width = canvas.height = 0;
+    }
+}
+
 async function refineFowFromOriginalCrop(handle, source, visualProfile, extracted) {
     if (!extracted?.fowSectionBox || !handle?.worker) return;
     const hdrWkts = extracted.totalMeta?.wkts ?? extracted.inningsScoreHeader?.[extracted.activeInnings || 1]?.wickets ?? null;
@@ -356,6 +387,9 @@ async function scanSingleScreenshotFile(file, options = {}) {
 
                 if ((scanMode === 'auto' || scanMode === 'session') && extracted.pageType === PAGE_TYPES.SUMMARY_SESSION) {
                     await refineSessionPassCells(handle, source, visualProfile, extracted);
+                }
+                if ((scanMode === 'auto' || scanMode === 'bat') && extracted.extrasRowBox && (!extracted.extras || !extracted.extras.partsValid)) {
+                    await refineExtrasFromOriginalCrop(handle, source, visualProfile, extracted);
                 }
                 if ((scanMode === 'auto' || scanMode === 'fow') && extracted.fowSectionBox) {
                     await refineFowFromOriginalCrop(handle, source, visualProfile, extracted);
@@ -470,15 +504,46 @@ export function scanScorecardScreenshots(files, options = {}) {
             };
         }
 
-        if (typeof onStatus === 'function') onStatus('Warming offline V98 lossless OCR worker...');
-        await warmupOcrEngine();
-
         const frames = [];
         const allStageLogs = [];
+        const fallbackNotes = [];
+        let geminiFrames = 0;
+        let offlineFrames = 0;
+        let offlineWarmed = false;
+
+        const canTryGemini = hasGeminiApiKey() && (typeof navigator === 'undefined' || navigator.onLine !== false);
+
         for (let i = 0; i < list.length; i++) {
-            const frame = await scanSingleScreenshotFile(list[i], {
-                scanMode, targetInnings, targetTeam, matchTeams, onStatus, fileIndex: i, totalFiles: list.length
-            });
+            let frame = null;
+
+            // Step 1: Automatically use Gemini Vision AI first when API key is configured & device is online!
+            if (canTryGemini) {
+                const apiRes = await scanScreenshotWithGeminiApi(list[i], {
+                    scanMode, targetInnings, targetTeam, matchTeams, onStatus, fileIndex: i, totalFiles: list.length
+                });
+                if (apiRes.ok && apiRes.frame) {
+                    frame = apiRes.frame;
+                    geminiFrames++;
+                } else if (apiRes.fallbackReason && apiRes.fallbackReason !== 'no_api_key') {
+                    fallbackNotes.push(apiRes.fallbackReason);
+                }
+            }
+
+            // Step 2: Seamless automatic fallback to Offline Tesseract OCR (when offline, no key, or API error)
+            if (!frame) {
+                if (!offlineWarmed) {
+                    if (typeof onStatus === 'function') {
+                        onStatus(canTryGemini ? 'Switching seamlessly to Offline OCR...' : 'Warming offline V107 lossless OCR worker...');
+                    }
+                    await warmupOcrEngine();
+                    offlineWarmed = true;
+                }
+                frame = await scanSingleScreenshotFile(list[i], {
+                    scanMode, targetInnings, targetTeam, matchTeams, onStatus, fileIndex: i, totalFiles: list.length
+                });
+                offlineFrames++;
+            }
+
             frames.push(frame);
             if (Array.isArray(frame.stageLogs)) {
                 allStageLogs.push({ fileIndex: i, fileName: list[i]?.name || `ss_${i + 1}`, stages: frame.stageLogs });
@@ -489,10 +554,21 @@ export function scanScorecardScreenshots(files, options = {}) {
             scanMode, targetInnings, format, matchTeams, existingMatchMeta, existingSquadMeta, existingBatKeysByInn, existingBowlKeysByInn, existingBatRows, existingBowlRows, existingBatRowsByInn, existingBowlRowsByInn, resolvePlayerId, resolvePlayerProfile
         });
 
+        if (fallbackNotes.length > 0) {
+            merged.warnings = [...new Set([...fallbackNotes, ...(merged.warnings || [])])];
+        }
+
+        const engineUsed = geminiFrames > 0 && offlineFrames === 0
+            ? 'gemini_api'
+            : (geminiFrames > 0 ? 'hybrid' : 'offline_tesseract');
+
         const primaryProfile = frames[0]?.visualProfile || {};
         const qualityReport = frames[0]?.qualityReport || null;
         return {
             ...merged,
+            engineUsed,
+            geminiFrames,
+            offlineFrames,
             framesCount: frames.length,
             primaryProfile,
             qualityReport,

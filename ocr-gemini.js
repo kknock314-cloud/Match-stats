@@ -1,0 +1,575 @@
+/**
+ * PitchStats Pro V107 — Gemini Vision API Scorecard Extractor (Unified Hybrid Engine)
+ *
+ * - Stores API key ONLY in local browser storage (`localStorage`), NEVER in repo code.
+ * - Produces the EXACT same normalized frame structure as `ocr-layout.js`, so every scan
+ *   passes through the exact same innings isolation, squad guard, duplicate upsert & validator!
+ * - Seamlessly falls back to offline Tesseract.js if offline, unconfigured, or on API error.
+ */
+
+import {
+    PAGE_TYPES,
+    cleanPlayerName,
+    parsePlayerNameAndFlags,
+    parseDismissalLineText,
+    parseInningsTotalString,
+    matchTeamToInnings
+} from './ocr-layout.js';
+import { parseCricketOverBall, getPhaseKeyForOverBall } from './ocr-fow-engine.js';
+
+export const GEMINI_API_KEY_STORAGE = 'pitchstats_gemini_api_key_v1';
+const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+
+export function getSavedGeminiApiKey() {
+    try {
+        return String(localStorage.getItem(GEMINI_API_KEY_STORAGE) || '').trim();
+    } catch (e) {
+        return '';
+    }
+}
+
+export function setSavedGeminiApiKey(rawKey) {
+    const clean = String(rawKey || '').trim();
+    try {
+        if (clean) localStorage.setItem(GEMINI_API_KEY_STORAGE, clean);
+        else localStorage.removeItem(GEMINI_API_KEY_STORAGE);
+    } catch (e) {}
+    return clean;
+}
+
+export function clearSavedGeminiApiKey() {
+    return setSavedGeminiApiKey('');
+}
+
+export function hasGeminiApiKey() {
+    return getSavedGeminiApiKey().length >= 16;
+}
+
+async function fileToBase64Payload(file) {
+    let originalWidth = 0;
+    let originalHeight = 0;
+    try {
+        const bmp = await createImageBitmap(file);
+        originalWidth = bmp.width;
+        originalHeight = bmp.height;
+
+        // Keep sharp full resolution for mobile screenshots (<= 2600px); only re-encode if huge (> 3.5MB)
+        const needsCompress = file.size > 3.5 * 1024 * 1024 || Math.max(bmp.width, bmp.height) > 2800;
+        if (needsCompress) {
+            const scale = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(bmp.width * scale);
+            canvas.height = Math.round(bmp.height * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.90);
+            canvas.width = canvas.height = 0;
+            bmp.close();
+            return {
+                mimeType: 'image/jpeg',
+                base64: dataUrl.split(',')[1],
+                originalWidth,
+                originalHeight
+            };
+        }
+        bmp.close();
+    } catch (e) {}
+
+    const base64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const res = String(reader.result || '');
+            const idx = res.indexOf(',');
+            resolve(idx >= 0 ? res.slice(idx + 1) : res);
+        };
+        reader.onerror = () => reject(new Error('Failed to read screenshot file'));
+        reader.readAsDataURL(file);
+    });
+
+    return {
+        mimeType: file.type && file.type.startsWith('image/') ? file.type : 'image/jpeg',
+        base64,
+        originalWidth,
+        originalHeight
+    };
+}
+
+function buildCricketExtractionPrompt(options = {}) {
+    const scanMode = options.scanMode || 'auto';
+    const matchTeams = options.matchTeams || {};
+    const teamHint = (matchTeams[1] || matchTeams[2])
+        ? `Known match teams: Innings 1 = "${matchTeams[1] || 'Unknown'}", Innings 2 = "${matchTeams[2] || 'Unknown'}".`
+        : '';
+
+    return `You are a precision cricket scorecard OCR extractor for CREX and Cricbuzz mobile screenshots.
+${teamHint}
+Requested scanMode: "${scanMode}" ("auto" = extract everything visible; "bat" = batting + extras + total + headers; "bowl" = bowling + headers; "fow" = fall of wickets + headers; "session" = CREX session tables + headers).
+
+CRITICAL RULES:
+1. EXPANDED VS COLLAPSED TEAM HEADERS:
+   - If two team header bars appear (e.g., "Sydney Sixers 169-7 (20.0) v" collapsed and "Brisbane Heat 142-6 (20.0) ^" expanded), return BOTH in "inningsHeaders", with "isExpanded": true ONLY on the team whose accordion chevron points UP (^) or whose Batter/Bowler/FOW table is directly underneath.
+   - Set "expandedTeam" to that expanded team's exact name. Never mix the collapsed team's score with the expanded team's batters!
+2. TOTAL & EXTRAS:
+   - Read "total" strictly from the "Total 142-6 (20.0)" row or the expanded team's header bar. NEVER calculate total by summing batter runs.
+   - Read "extras" strictly from the "Extras" row (e.g. "Extras 8 b 0, lb 3, w 5, nb 0, p 0" -> total: 8, b: 0, lb: 3, w: 5, nb: 0, p: 0). Ignore "Catch Drops (N)".
+3. FULL DISMISSAL TEXT:
+   - Keep verbatim dismissal text for every batter: e.g. "c Lachlan Shaw b Joel Davies", "lbw b Jack Edwards", "b Joel Davies", "c and b Spencer Johnson", "run out (Peirson)", "Not out". Never shorten catches to "OUT".
+   - Set status to "not_out" for "not out"/"batting", "retired_hurt" for "retired hurt", "run_out" for "run out", else "out".
+4. FALL OF WICKETS & PARTNERSHIPS:
+   - Extract "fow" ONLY from the "Fall of Wickets" table. NEVER create batters from "Fall of Wickets", "Did not bat", "Powerplay", or "Partnerships" rows!
+   - Normalize each FOW entry to numeric wicket (1..10), numeric score (team runs), string over ("0.1", "10.2", "18.2"), and clean batsman name (without (c)/(wk)).
+5. CREX SESSION TABLES (if visible):
+   - Extract each innings' session table rows (e.g. 6 overs, 10 overs, 15 overs, 20 overs) with numeric over, min, max, open, pass.
+6. UNSUPPORTED PAGES:
+   - Only mark "unsupported": true if the screenshot is clearly Squads/Commentary/Graphs/Points Table/Non-cricket with zero scorecard/session/FOW data.
+
+Return ONLY valid JSON matching this exact schema (use null or [] if a section is not visible in this screenshot):
+{
+  "pageType": "scorecard" | "summary_session" | "unsupported",
+  "unsupported": false,
+  "unsupportedMessage": null,
+  "matchResult": { "winner": null, "margin": null, "margin_type": null, "method": null },
+  "expandedTeam": null,
+  "inningsHeaders": [
+    { "inningsNumber": 1, "team": "Sydney Sixers", "runs": 169, "wkts": 7, "overs": "20.0", "isExpanded": false }
+  ],
+  "total": { "runs": null, "wkts": null, "overs": null, "source": "total_row" },
+  "extras": { "total": null, "b": 0, "lb": 0, "w": 0, "nb": 0, "p": 0, "detail": "" },
+  "batters": [
+    { "name": "Hugh Weibgen", "isCaptain": false, "isKeeper": false, "r": 0, "b": 1, "fours": 0, "sixes": 0, "sr": 0, "status": "out", "dismissalText": "c Lachlan Shaw b Joel Davies", "dismissedBy": "Joel Davies" }
+  ],
+  "bowlers": [
+    { "name": "Joel Davies", "o": 4, "m": 0, "r": 25, "w": 2, "er": 6.2 }
+  ],
+  "fow": [
+    { "wicket": 1, "score": 0, "over": "0.1", "batsman": "Hugh Weibgen" }
+  ],
+  "didNotBat": [],
+  "sessionTables": {
+    "1": { "team": null, "rows": [ { "over": 6, "min": null, "max": null, "open": null, "pass": 48 } ] },
+    "2": { "team": null, "rows": [] }
+  }
+}`;
+}
+
+function stripJsonFences(text) {
+    const s = String(text || '').trim();
+    const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (fence) return fence[1].trim();
+    const firstBrace = s.indexOf('{');
+    const lastBrace = s.lastIndexOf('}');
+    if (firstBrace >= 0 && lastBrace > firstBrace) return s.slice(firstBrace, lastBrace + 1);
+    return s;
+}
+
+function toIntOrNull(v) {
+    if (v === null || v === undefined || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.round(n) : null;
+}
+
+function toNumOrNull(v) {
+    if (v === null || v === undefined || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Pure mapper converting Gemini Vision JSON into the exact frame object consumed by `mergeAndValidateExtractions`.
+ */
+export function convertGeminiPayloadToFrame(rawJson, options = {}) {
+    const scanMode = options.scanMode || 'auto';
+    const allowBat = scanMode === 'auto' || scanMode === 'bat';
+    const allowBowl = scanMode === 'auto' || scanMode === 'bowl';
+    const allowSession = scanMode === 'auto' || scanMode === 'session';
+    const allowFow = scanMode === 'auto' || scanMode === 'fow';
+    const matchTeams = options.matchTeams || null;
+
+    if (!rawJson || typeof rawJson !== 'object') return null;
+
+    if (rawJson.unsupported || rawJson.pageType === 'unsupported') {
+        return {
+            provider: 'gemini-vision',
+            theme: 'dark',
+            scanMode,
+            pageType: PAGE_TYPES.UNSUPPORTED,
+            unsupported: true,
+            message: rawJson.unsupportedMessage || 'Unsupported page — upload Scorecard, Summary/Session, or FOW screenshot.',
+            batters: [], bowlers: [], fow: [],
+            sessionTablesByInnings: { 1: [], 2: [] },
+            inningsScoreHeader: {},
+            matchResult: null,
+            warnings: [],
+            fowStageLog: { rawLinesInFowSection: [], parsedFowRows: [] }
+        };
+    }
+
+    const inningsScoreHeader = {};
+    let expandedHeader = null;
+    const rawHeaders = Array.isArray(rawJson.inningsHeaders) ? rawJson.inningsHeaders : [];
+
+    rawHeaders.forEach((h, idx) => {
+        if (!h) return;
+        const hTeam = cleanPlayerName(h.team || '');
+        const runs = toIntOrNull(h.runs);
+        const wkts = toIntOrNull(h.wkts);
+        const ovParsed = h.overs != null ? parseCricketOverBall(String(h.overs), { allowBallSix: false }) : null;
+        const ovStr = ovParsed?.over || (h.overs != null ? String(h.overs) : null);
+
+        let mappedInn = matchTeamToInnings(hTeam, matchTeams);
+        if (!mappedInn && (h.inningsNumber === 1 || h.inningsNumber === 2)) mappedInn = h.inningsNumber;
+        if (!mappedInn && rawHeaders.length === 2) mappedInn = idx === 0 ? 1 : 2;
+
+        if ((mappedInn === 1 || mappedInn === 2) && runs !== null) {
+            inningsScoreHeader[mappedInn] = {
+                type: 'INNINGS_SCORE',
+                inningsNumber: mappedInn,
+                team: hTeam || null,
+                code: hTeam || null,
+                totalRuns: runs,
+                wickets: wkts,
+                overs: ovStr
+            };
+        }
+        if (h.isExpanded) {
+            expandedHeader = { team: hTeam, runs, wkts, overs: ovStr ? parseFloat(ovStr) : null, oversStr: ovStr, mappedInn };
+        }
+    });
+
+    const expandedTeamRaw = cleanPlayerName(rawJson.expandedTeam || expandedHeader?.team || '');
+    let detectedInnings = null;
+    if (expandedTeamRaw) {
+        detectedInnings = matchTeamToInnings(expandedTeamRaw, matchTeams) || expandedHeader?.mappedInn || null;
+    } else if (expandedHeader?.mappedInn) {
+        detectedInnings = expandedHeader.mappedInn;
+    }
+    const finalInningsNo = detectedInnings || options.targetInnings || 1;
+
+    // Total metadata (strictly from Total row or expanded innings header)
+    let totalMeta = null;
+    const rawTot = rawJson.total;
+    if (rawTot && toIntOrNull(rawTot.runs) !== null) {
+        const ovP = rawTot.overs != null ? parseCricketOverBall(String(rawTot.overs), { allowBallSix: false }) : null;
+        const ovStr = ovP?.over || (rawTot.overs != null ? String(rawTot.overs) : expandedHeader?.oversStr || null);
+        totalMeta = {
+            team: expandedTeamRaw || inningsScoreHeader[finalInningsNo]?.team || null,
+            runs: toIntOrNull(rawTot.runs),
+            wkts: toIntOrNull(rawTot.wkts) ?? expandedHeader?.wkts ?? null,
+            overs: ovStr ? parseFloat(ovStr) : (expandedHeader?.overs ?? null),
+            oversStr: ovStr,
+            source: rawTot.source === 'innings_header' ? 'innings_header' : 'total_row'
+        };
+    } else if (expandedHeader && expandedHeader.runs !== null) {
+        totalMeta = {
+            team: expandedHeader.team || null,
+            runs: expandedHeader.runs,
+            wkts: expandedHeader.wkts,
+            overs: expandedHeader.overs,
+            oversStr: expandedHeader.oversStr,
+            source: 'innings_header'
+        };
+    } else if (inningsScoreHeader[finalInningsNo]?.totalRuns != null) {
+        const sc = inningsScoreHeader[finalInningsNo];
+        totalMeta = {
+            team: sc.team,
+            runs: sc.totalRuns,
+            wkts: sc.wickets,
+            overs: sc.overs ? parseFloat(sc.overs) : null,
+            oversStr: sc.overs,
+            source: 'innings_header'
+        };
+    }
+
+    // Extras
+    let extras = null;
+    if (allowBat && rawJson.extras && typeof rawJson.extras === 'object') {
+        const ex = rawJson.extras;
+        const b = toIntOrNull(ex.b) || 0;
+        const lb = toIntOrNull(ex.lb) || 0;
+        const w = toIntOrNull(ex.w) || 0;
+        const nb = toIntOrNull(ex.nb) || 0;
+        const p = toIntOrNull(ex.p) || 0;
+        const partsSum = b + lb + w + nb + p;
+        const extTot = toIntOrNull(ex.total) ?? (partsSum > 0 ? partsSum : null);
+        if (extTot !== null && extTot >= 0 && extTot <= 150) {
+            const parts = [];
+            if (b > 0) parts.push(`b ${b}`);
+            if (lb > 0) parts.push(`lb ${lb}`);
+            if (w > 0) parts.push(`w ${w}`);
+            if (nb > 0) parts.push(`nb ${nb}`);
+            if (p > 0) parts.push(`p ${p}`);
+            const detail = String(ex.detail || '').trim() || (parts.length ? parts.join(', ') : (extTot === 0 ? 'b 0, lb 0, w 0, nb 0, p 0' : ''));
+            extras = {
+                total: extTot,
+                b, lb, w, nb, p,
+                detail,
+                source: 'gemini_vision',
+                partsValid: partsSum === 0 || partsSum === extTot,
+                partsSum
+            };
+        }
+    }
+
+    // Batters
+    const batters = [];
+    if (allowBat && Array.isArray(rawJson.batters)) {
+        for (const rb of rawJson.batters) {
+            if (!rb?.name) continue;
+            const parsedNm = parsePlayerNameAndFlags(rb.name);
+            const name = parsedNm.name;
+            const r = toIntOrNull(rb.r);
+            const b = toIntOrNull(rb.b);
+            if (!name || r === null || b === null) continue;
+            const fours = toIntOrNull(rb.fours) ?? 0;
+            const sixes = toIntOrNull(rb.sixes) ?? 0;
+            const sr = toNumOrNull(rb.sr);
+
+            const rawDism = String(rb.dismissalText || '').trim();
+            const parsedDism = rawDism ? parseDismissalLineText(rawDism) : null;
+            const rawStatus = String(rb.status || '').toLowerCase().trim();
+
+            let dismissalMode = parsedDism?.dismissalMode || 'out';
+            let status = parsedDism?.status || 'out';
+            if (rawStatus === 'not_out' || rawStatus === 'not out') { dismissalMode = 'not_out'; status = 'not_out'; }
+            else if (rawStatus === 'retired_hurt' || rawStatus === 'retired hurt') { dismissalMode = 'retired_hurt'; status = 'retired_hurt'; }
+            else if (rawStatus === 'run_out' || rawStatus === 'run out') { dismissalMode = 'run_out'; status = 'out'; }
+
+            const dismissedBy = cleanPlayerName(rb.dismissedBy || parsedDism?.bowler || '');
+            const dismissalText = dismissalMode === 'not_out'
+                ? 'Not out'
+                : (rawDism || parsedDism?.dismissalText || (dismissedBy ? `b ${dismissedBy}` : ''));
+
+            batters.push({
+                type: 'BATTING_ROW',
+                name,
+                isCaptain: Boolean(rb.isCaptain || parsedNm.isCaptain),
+                isKeeper: Boolean(rb.isKeeper || parsedNm.isKeeper),
+                r, b, fours, sixes,
+                ocrSr: sr,
+                dismissalMode,
+                status,
+                hasDismissalText: true,
+                inConfirmedBatSection: true,
+                dismissalText,
+                dismissedBy,
+                ...(dismissalMode === 'run_out' ? { runOut: true } : {}),
+                ...(dismissalMode === 'retired_hurt' ? { retiredHurt: true } : {}),
+                inningsNumber: finalInningsNo,
+                battingTeamCode: expandedTeamRaw || null,
+                confidence: 98
+            });
+        }
+    }
+
+    // Bowlers
+    const bowlers = [];
+    if (allowBowl && Array.isArray(rawJson.bowlers)) {
+        for (const rbw of rawJson.bowlers) {
+            if (!rbw?.name) continue;
+            const name = cleanPlayerName(rbw.name);
+            const o = toNumOrNull(rbw.o);
+            const r = toIntOrNull(rbw.r);
+            const w = toIntOrNull(rbw.w);
+            if (!name || o === null || r === null || w === null) continue;
+            bowlers.push({
+                type: 'BOWLING_ROW',
+                name,
+                o,
+                m: toIntOrNull(rbw.m) ?? 0,
+                r,
+                w,
+                ocrEr: toNumOrNull(rbw.er),
+                inningsNumber: finalInningsNo,
+                confidence: 98
+            });
+        }
+    }
+
+    // Fall of Wickets
+    const fow = [];
+    if (allowFow && Array.isArray(rawJson.fow)) {
+        for (const rf of rawJson.fow) {
+            const wkt = toIntOrNull(rf?.wicket);
+            const sc = toIntOrNull(rf?.score);
+            const ovP = rf?.over != null ? parseCricketOverBall(String(rf.over), { allowBallSix: true }) : null;
+            const batsman = cleanPlayerName(rf?.batsman || rf?.batter || '');
+            if (wkt === null || wkt < 1 || wkt > 10 || !ovP || ovP.overNumber === null) continue;
+            fow.push({
+                type: 'WICKET_EVENT',
+                wicket: wkt,
+                score: sc,
+                over: ovP.over,
+                overNumber: ovP.overNumber,
+                totalBalls: ovP.totalBalls,
+                phase: getPhaseKeyForOverBall(ovP),
+                batsman,
+                source: 'gemini_fow',
+                confidence: 98
+            });
+        }
+    }
+
+    // CREX Session Tables
+    const sessionTablesByInnings = { 1: [], 2: [] };
+    const sessionTeamLabels = { 1: null, 2: null };
+    if (allowSession && rawJson.sessionTables && typeof rawJson.sessionTables === 'object') {
+        for (const innNo of [1, 2]) {
+            const blk = rawJson.sessionTables[String(innNo)] || rawJson.sessionTables[innNo];
+            if (!blk) continue;
+            if (blk.team) sessionTeamLabels[innNo] = cleanPlayerName(blk.team);
+            const sRows = Array.isArray(blk.rows) ? blk.rows : (Array.isArray(blk) ? blk : []);
+            for (const sr of sRows) {
+                const ov = toIntOrNull(sr?.over);
+                const pass = toIntOrNull(sr?.pass);
+                if (ov === null || ov <= 0 || pass === null) continue;
+                sessionTablesByInnings[innNo].push({
+                    over: ov,
+                    min: toIntOrNull(sr.min),
+                    max: toIntOrNull(sr.max),
+                    open: toIntOrNull(sr.open),
+                    pass,
+                    confidence: 98,
+                    source: 'gemini_session'
+                });
+            }
+        }
+    }
+
+    // Match Result Banner
+    let matchResult = null;
+    if (rawJson.matchResult && (rawJson.matchResult.winner || rawJson.matchResult.margin_type)) {
+        matchResult = {
+            winner: rawJson.matchResult.winner ? cleanPlayerName(rawJson.matchResult.winner) : null,
+            margin: toIntOrNull(rawJson.matchResult.margin),
+            margin_type: rawJson.matchResult.margin_type || null,
+            method: rawJson.matchResult.method || null
+        };
+    }
+
+    const totalSessFound = sessionTablesByInnings[1].length + sessionTablesByInnings[2].length;
+    const pageType = (rawJson.pageType === 'summary_session' || totalSessFound > 0)
+        ? PAGE_TYPES.SUMMARY_SESSION
+        : PAGE_TYPES.SCORECARD;
+
+    return {
+        provider: 'gemini-vision',
+        theme: 'dark',
+        scanMode,
+        pageType,
+        unsupported: false,
+        activeInnings: finalInningsNo,
+        detectedInnings,
+        expandedTeam: expandedTeamRaw || null,
+        inningsScoreHeader,
+        matchResult,
+        matchResultText: matchResult?.winner ? `${matchResult.winner} won${matchResult.margin ? ` by ${matchResult.margin} ${matchResult.margin_type || ''}` : ''}`.trim() : '',
+        totalMeta,
+        extras,
+        didNotBat: Array.isArray(rawJson.didNotBat) ? rawJson.didNotBat.map(cleanPlayerName).filter(Boolean) : [],
+        batters,
+        bowlers,
+        fow,
+        powerplay: [],
+        sessionTablesByInnings,
+        sessionTeamLabels,
+        fowStageLog: { rawLinesInFowSection: [], parsedFowRows: fow.map(f => ({ wicket: f.wicket, score: f.score, over: f.over, phase: f.phase, batsman: f.batsman })) },
+        warnings: []
+    };
+}
+
+/**
+ * Calls Google Gemini Vision API for a single screenshot with automatic model fallback and timeout.
+ * Never throws — returns `{ ok: false, fallbackReason }` so caller seamlessly falls back to Offline Tesseract!
+ */
+export async function scanScreenshotWithGeminiApi(file, options = {}) {
+    const apiKey = String(options.apiKey || getSavedGeminiApiKey() || '').trim();
+    if (!apiKey) return { ok: false, fallbackReason: 'no_api_key' };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return { ok: false, fallbackReason: 'offline' };
+    }
+
+    const { onStatus = null, fileIndex = 0, totalFiles = 1 } = options;
+    const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+
+    try {
+        if (typeof onStatus === 'function') {
+            onStatus(`SS ${fileIndex + 1}/${totalFiles} • Gemini AI Vision scanning...`);
+        }
+        const imgPayload = await fileToBase64Payload(file);
+        const promptText = buildCricketExtractionPrompt(options);
+        const body = {
+            contents: [{
+                parts: [
+                    { text: promptText },
+                    { inline_data: { mime_type: imgPayload.mimeType, data: imgPayload.base64 } }
+                ]
+            }],
+            generationConfig: {
+                temperature: 0.0,
+                responseMimeType: 'application/json'
+            }
+        };
+
+        let lastErr = 'Gemini API request failed';
+        for (const model of GEMINI_MODELS) {
+            const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const timer = controller ? setTimeout(() => controller.abort(), 28000) : null;
+            try {
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+                const resp = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body),
+                    ...(controller ? { signal: controller.signal } : {})
+                });
+                if (timer) clearTimeout(timer);
+
+                if (!resp.ok) {
+                    const errJson = await resp.json().catch(() => ({}));
+                    const msg = errJson?.error?.message || `HTTP ${resp.status}`;
+                    lastErr = `${model}: ${msg}`;
+                    // Auth/key error -> don't retry other models, immediately fall back to offline OCR
+                    if (resp.status === 400 || resp.status === 401 || resp.status === 403) {
+                        return { ok: false, fallbackReason: `API key rejected (${resp.status}) — switched to Offline OCR` };
+                    }
+                    continue;
+                }
+
+                const data = await resp.json();
+                const rawText = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n') || '';
+                if (!rawText.trim()) {
+                    lastErr = `${model}: empty response`;
+                    continue;
+                }
+
+                const parsedJson = JSON.parse(stripJsonFences(rawText));
+                const frame = convertGeminiPayloadToFrame(parsedJson, options);
+                if (!frame) {
+                    lastErr = `${model}: invalid JSON structure`;
+                    continue;
+                }
+
+                const dur = Math.round(((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - t0);
+                frame.qualityReport = {
+                    originalWidth: imgPayload.originalWidth,
+                    originalHeight: imgPayload.originalHeight,
+                    scaleFactor: 1,
+                    passesUsed: 1,
+                    strategyUsed: `gemini_api:${model}`,
+                    engine: 'gemini_api',
+                    downscaled: false
+                };
+                frame.visualProfile = { provider: `GEMINI AI (${model})`, theme: 'dark', activeInnings: frame.activeInnings };
+                frame.stageLogs = [{ stage: `gemini_vision_${model}`, durationMs: dur, error: null }];
+                return { ok: true, frame, modelUsed: model };
+            } catch (reqErr) {
+                if (timer) clearTimeout(timer);
+                lastErr = `${model}: ${reqErr?.name === 'AbortError' ? 'timeout' : (reqErr?.message || reqErr)}`;
+            }
+        }
+
+        return { ok: false, fallbackReason: `Gemini AI unavailable (${lastErr}) — auto-switched to Offline OCR` };
+    } catch (err) {
+        return { ok: false, fallbackReason: `Gemini AI error (${err?.message || err}) — auto-switched to Offline OCR` };
+    }
+}

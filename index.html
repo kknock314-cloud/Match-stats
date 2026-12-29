@@ -3468,9 +3468,18 @@
                         <option value="session">Session Only</option>
                         <option value="fow">Wicket (FOW) Only</option>
                     </select>
+                    <button type="button" class="pr-btn-secondary" id="geminiKeyToggleBtn" style="padding:5px 9px;font-size:10.5px;border-color:rgba(52,211,153,0.45);color:#6ee7b7;" title="Save your Gemini API key locally on this phone for automatic AI + Offline scanning">🔑 AI Key</button>
+                </div>
+                <div id="geminiKeyPanel" style="display:none;width:100%;margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(9,13,20,0.92);border:1px solid rgba(250,204,21,0.35);">
+                    <div style="display:flex;gap:6px;align-items:center;">
+                        <input type="password" id="geminiApiKeyInput" placeholder="Paste Google Gemini API key (AIza...)" autocomplete="off" style="flex:1;padding:6px 9px;font-size:11.5px;border-radius:8px;">
+                        <button type="button" class="btn-primary" id="saveGeminiKeyBtn" style="width:auto;padding:6px 11px;font-size:11px;margin:0;">Save</button>
+                        <button type="button" class="pr-btn-secondary" id="clearGeminiKeyBtn" style="padding:6px 9px;font-size:11px;">Clear</button>
+                    </div>
+                    <div style="font-size:9.5px;color:#94a3b8;margin-top:5px;">Saved only on this phone (never in GitHub). Scan SS auto-uses Gemini AI when online and Offline OCR if offline.</div>
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V105 Offline CREX/Cricbuzz + Strict Innings Isolation, Squad Guard & Save Validation • Memory only</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V107 Unified Auto-Scanner (Gemini AI + Offline Fallback) • Key stays private on your phone</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -3535,6 +3544,7 @@
             </div>
 
             <button type="button" class="btn-primary submit-btn" id="savePlayerScorecardBtn">Save Full Match Players</button>
+            <button type="button" class="btn-secondary" id="forceSavePlayerScorecardBtn" style="display:none;width:100%;margin-top:8px;border-color:rgba(245,158,11,0.7);background:rgba(245,158,11,0.16);color:#fde047;font-weight:800;">⚠ Save Anyway (Ignore Warnings)</button>
         </div>
     </div>
 
@@ -5028,7 +5038,12 @@
             const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
             const prof = result.primaryProfile || {};
             const qr = result.qualityReport || null;
-            const modePill = result.scanModeLabel ? `<span class="ocr-diag-pill" style="background:rgba(250,204,21,0.16);color:#fde047;border-color:rgba(250,204,21,0.45);">${escHtml(result.scanModeLabel)}</span>` : '';
+            const enginePill = result.engineUsed === 'gemini_api'
+                ? `<span class="ocr-diag-pill" style="background:rgba(16,185,129,0.18);color:#6ee7b7;border-color:rgba(52,211,153,0.5);">✨ GEMINI AI</span>`
+                : (result.engineUsed === 'hybrid'
+                    ? `<span class="ocr-diag-pill" style="background:rgba(56,189,248,0.18);color:#7dd3fc;border-color:rgba(56,189,248,0.5);">✨ HYBRID AI+OFFLINE</span>`
+                    : (result.engineUsed === 'offline_tesseract' ? `<span class="ocr-diag-pill">📴 OFFLINE OCR</span>` : ''));
+            const modePill = `${enginePill}${result.scanModeLabel ? `<span class="ocr-diag-pill" style="background:rgba(250,204,21,0.16);color:#fde047;border-color:rgba(250,204,21,0.45);">${escHtml(result.scanModeLabel)}</span>` : ''}`;
             const qualityPill = (qr && qr.originalWidth > 0)
                 ? `<span class="ocr-diag-pill">${qr.originalWidth}×${qr.originalHeight} • ${qr.scaleFactor}x • ${qr.passesUsed}p</span>`
                 : '';
@@ -5098,6 +5113,46 @@
         const ocrClearBtn = document.getElementById('ocrClearCurrentInnBtn');
         const ocrTriggerBtn = document.getElementById('ocrScanTriggerBtn');
         const ocrMultiInput = document.getElementById('ocrMultiSsInput');
+        const GEMINI_KEY_STORAGE = 'pitchstats_gemini_api_key_v1';
+        const geminiKeyToggleBtn = document.getElementById('geminiKeyToggleBtn');
+        const geminiKeyPanel = document.getElementById('geminiKeyPanel');
+        const geminiApiKeyInput = document.getElementById('geminiApiKeyInput');
+        const refreshGeminiKeyBadge = () => {
+            if (!geminiKeyToggleBtn) return;
+            let hasK = false;
+            try { hasK = String(localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim().length >= 16; } catch (e) {}
+            geminiKeyToggleBtn.textContent = hasK ? '✨ AI + Offline' : '🔑 Add AI Key';
+            geminiKeyToggleBtn.style.borderColor = hasK ? 'rgba(52,211,153,0.6)' : 'rgba(250,204,21,0.45)';
+            geminiKeyToggleBtn.style.color = hasK ? '#6ee7b7' : '#fde047';
+        };
+        refreshGeminiKeyBadge();
+        if (geminiKeyToggleBtn && geminiKeyPanel) {
+            geminiKeyToggleBtn.addEventListener('click', () => {
+                const opening = geminiKeyPanel.style.display === 'none';
+                geminiKeyPanel.style.display = opening ? 'block' : 'none';
+                if (opening && geminiApiKeyInput) {
+                    try { geminiApiKeyInput.value = localStorage.getItem(GEMINI_KEY_STORAGE) || ''; } catch (e) {}
+                    geminiApiKeyInput.focus();
+                }
+            });
+        }
+        document.getElementById('saveGeminiKeyBtn')?.addEventListener('click', () => {
+            const val = String(geminiApiKeyInput?.value || '').trim();
+            try {
+                if (val) localStorage.setItem(GEMINI_KEY_STORAGE, val);
+                else localStorage.removeItem(GEMINI_KEY_STORAGE);
+            } catch (e) {}
+            refreshGeminiKeyBadge();
+            if (geminiKeyPanel) geminiKeyPanel.style.display = 'none';
+            showToast(val ? 'Gemini AI Key saved on this phone (Auto AI + Offline active)' : 'Gemini AI Key cleared (Offline OCR mode)');
+        });
+        document.getElementById('clearGeminiKeyBtn')?.addEventListener('click', () => {
+            try { localStorage.removeItem(GEMINI_KEY_STORAGE); } catch (e) {}
+            if (geminiApiKeyInput) geminiApiKeyInput.value = '';
+            refreshGeminiKeyBadge();
+            if (geminiKeyPanel) geminiKeyPanel.style.display = 'none';
+            showToast('API Key removed — using Offline OCR');
+        });
         const ocrStatusEl = document.getElementById('ocrScanStatus');
 
         if (ocrClearBtn) {
@@ -5375,7 +5430,7 @@
 
                     if (parts.length > 0) {
                         if (ocrStatusEl) ocrStatusEl.textContent = `${parts.join(' • ')} (SS discarded from RAM)`;
-                        showToast(`V98 ${result.scanModeLabel}: ${parts.slice(0, 3).join(' • ')}`);
+                        showToast(`${result.engineUsed === "gemini_api" ? "✨ AI" : "📴 OCR"} ${result.scanModeLabel}: ${parts.slice(0, 3).join(' • ')}`);
                     } else {
                         if (ocrStatusEl) ocrStatusEl.textContent = 'No new rows detected — try clearer CREX/Cricbuzz SS.';
                         showToast('No rows detected');
@@ -5694,6 +5749,8 @@
             pendingOcrInnMeta.inn2 = null;
             pendingMatchResult = null;
             renderOcrDiagnostics(null);
+            const forceBtn = document.getElementById('forceSavePlayerScorecardBtn');
+            if (forceBtn) forceBtn.style.display = 'none';
             hydrateCrexContainers(m);
             setPscInningsTab(1);
             document.getElementById('playerScorecardModal').style.display = 'flex';
@@ -5735,7 +5792,7 @@
             });
         });
 
-        document.getElementById('savePlayerScorecardBtn').addEventListener('click', async () => {
+        async function executePlayerScorecardSave(allowWarningOverride = false) {
             if (!isAdmin) return showToast("Please login first!");
             if (!activePlayerMatchId) return;
             const m = allMatches.find(x => x.id === activePlayerMatchId);
@@ -5934,18 +5991,40 @@
                 resolvePlayerId: resolvePidSave,
                 resolvePlayerProfile: resolveProfSave
             });
-            const blockingErrors = [...v1.errors, ...v2.errors];
-            if (blockingErrors.length > 0) {
+            const hardErrors = [...(v1.blockingErrors || []), ...(v2.blockingErrors || [])];
+            const softWarnings = [...(v1.warnings || []), ...(v2.warnings || [])];
+            const allIssues = [...hardErrors, ...softWarnings];
+            const forceBtn = document.getElementById('forceSavePlayerScorecardBtn');
+
+            if (hardErrors.length > 0) {
+                if (forceBtn) forceBtn.style.display = 'none';
                 renderOcrDiagnostics({
-                    scanModeLabel: 'Save Blocked — Fix Validation Errors',
-                    checks: blockingErrors.map(e => ({ ok: false, label: e })),
-                    warnings: blockingErrors,
+                    scanModeLabel: 'Save Blocked — Fix Critical Errors',
+                    checks: allIssues.map(e => ({ ok: false, label: e })),
+                    warnings: allIssues,
                     repairs: [],
                     dedupeLog: []
                 });
                 const statusEl = document.getElementById('ocrStatusText');
-                if (statusEl) statusEl.textContent = `Save blocked (${blockingErrors.length} issue${blockingErrors.length === 1 ? '' : 's'}): ${blockingErrors[0]}`;
-                showToast(`Save blocked: ${blockingErrors[0]}`);
+                if (statusEl) statusEl.textContent = `Save blocked: ${hardErrors[0]}`;
+                showToast(`Save blocked: ${hardErrors[0]}`);
+                btn.disabled = false;
+                btn.textContent = "Save Full Match Players";
+                return;
+            }
+
+            if (softWarnings.length > 0 && !allowWarningOverride) {
+                if (forceBtn) forceBtn.style.display = 'block';
+                renderOcrDiagnostics({
+                    scanModeLabel: 'Validation Warning — Review or Save Anyway',
+                    checks: softWarnings.map(w => ({ ok: false, label: w })),
+                    warnings: softWarnings,
+                    repairs: [],
+                    dedupeLog: []
+                });
+                const statusEl = document.getElementById('ocrStatusText');
+                if (statusEl) statusEl.textContent = `Warning (${softWarnings.length}): ${softWarnings[0]} — fix or tap "Save Anyway".`;
+                showToast(`Warning: ${softWarnings[0]}`);
                 btn.disabled = false;
                 btn.textContent = "Save Full Match Players";
                 return;
@@ -5957,7 +6036,8 @@
                     inn2: nextInn2,
                     ...autoInnUpdate
                 });
-                showToast("Full match player scorecard saved");
+                if (forceBtn) forceBtn.style.display = 'none';
+                showToast(allowWarningOverride ? "Saved (warnings overridden)" : "Full match player scorecard saved");
                 document.getElementById('playerScorecardModal').style.display = 'none';
             } catch (err) {
                 showToast("Save failed: " + err.message);
@@ -5965,7 +6045,9 @@
                 btn.disabled = false;
                 btn.textContent = "Save Full Match Players";
             }
-        });
+        }
+        document.getElementById('savePlayerScorecardBtn').addEventListener('click', () => executePlayerScorecardSave(false));
+        document.getElementById('forceSavePlayerScorecardBtn')?.addEventListener('click', () => executePlayerScorecardSave(true));
 
         function syncSuperOverTeamLabels() {
             const t1 = (document.getElementById('team1')?.value || '').trim() || '1st-Inn Team';

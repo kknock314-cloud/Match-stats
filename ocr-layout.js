@@ -654,21 +654,28 @@ export function parseExtrasRow(rawText) {
     const clean = String(rawText || '')
         .replace(/catch\s+drops?\s*\(\s*\d+\s*\)/gi, '')
         .replace(/[|]/g, '1')
+        .replace(/\s+/g, ' ')
         .trim();
-    const em = clean.match(/extras[:\s\-]*([0-9oO]{1,3})\b/i);
-    if (!em) return null;
+    if (!/extras/i.test(clean)) return null;
 
-    const extTotal = parseInt(em[1].replace(/[oO]/g, '0'), 10);
-    if (Number.isNaN(extTotal) || extTotal < 0 || extTotal > 120) return null;
+    // Slice everything after the word "Extras"
+    const afterExtrasRaw = clean.replace(/^.*?extras[:\s\-.]*/i, '').trim();
+    if (!afterExtrasRaw) return null;
 
-    const rest = clean.slice(clean.toLowerCase().indexOf(em[0].toLowerCase()) + em[0].length)
-        .replace(/\b([bwl]|lb|wd|nb|pen|p)\s*[oO]\b/gi, '$1 0');
+    // Normalize common OCR confusions inside breakdown parts: "1b 3" / "Ib 3" -> "lb 3", "b o" -> "b 0", "8b 0" -> "8 b 0"
+    const normRest = afterExtrasRaw
+        .replace(/([0-9oO]{1,3})(?=(?:lb|nb|wd|pen|[bwp])\s*[0-9oO])/gi, '$1 ')
+        .replace(/(?:^|[,\s(])(?:1|I)b\s*([0-9oO]+)/g, ' lb $1')
+        .replace(/\b(b|lb|w|wd|nb|p|pen)\s*[oO]\b/gi, '$1 0')
+        .replace(/\b(b|lb|w|wd|nb|p|pen)\s*[lI]\b/gi, '$1 1')
+        .replace(/\b(b|lb|w|wd|nb|p|pen)\s*[sS]\b/gi, '$1 5');
 
-    const bM = rest.match(/(?:\bb\s*(\d+)|(\d+)\s*b\b)/i);
-    const lbM = rest.match(/(?:\blb\s*(\d+)|(\d+)\s*lb\b)/i);
-    const wM = rest.match(/(?:\b(?:w|wd)\s*(\d+)|(\d+)\s*(?:w|wd)\b)/i);
-    const nbM = rest.match(/(?:\bnb\s*(\d+)|(\d+)\s*nb\b)/i);
-    const pM = rest.match(/(?:\b(?:p|pen)\s*(\d+)|(\d+)\s*(?:p|pen)\b)/i);
+    // Parse breakdown parts FIRST so even if bold total "8" was OCR'd as "B" or dropped, partsSum (e.g. lb 3 + w 5 = 8) still succeeds!
+    const bM = normRest.match(/(?:(?:^|[,\s(])b\s*(\d+)|(\d+)\s*b\b)/i);
+    const lbM = normRest.match(/(?:\blb\s*(\d+)|(\d+)\s*lb\b)/i);
+    const wM = normRest.match(/(?:\b(?:w|wd)\s*(\d+)|(\d+)\s*(?:w|wd)\b)/i);
+    const nbM = normRest.match(/(?:\bnb\s*(\d+)|(\d+)\s*nb\b)/i);
+    const pM = normRest.match(/(?:\b(?:p|pen)\s*(\d+)|(\d+)\s*(?:p|pen)\b)/i);
 
     const b = parseInt(bM?.[1] || bM?.[2] || '0', 10) || 0;
     const lb = parseInt(lbM?.[1] || lbM?.[2] || '0', 10) || 0;
@@ -676,7 +683,23 @@ export function parseExtrasRow(rawText) {
     const nb = parseInt(nbM?.[1] || nbM?.[2] || '0', 10) || 0;
     const p = parseInt(pM?.[1] || pM?.[2] || '0', 10) || 0;
     const partsSum = b + lb + w + nb + p;
-    const hasParts = /\b(b|lb|w|wd|nb|p|pen)\b/i.test(rest);
+    const hasParts = Boolean(bM || lbM || wM || nbM || pM);
+
+    // Extract leading total number right after "Extras" (handles "8 b 0", "13 b 1", "(8)", or OCR "B"/"&" for "8")
+    let extTotal = null;
+    const leadNumM = normRest.match(/^\(?\s*([0-9oO]{1,3})(?:\s|\(|$)/);
+    if (leadNumM) {
+        const parsed = parseInt(leadNumM[1].replace(/[oO]/g, '0'), 10);
+        if (!Number.isNaN(parsed) && parsed >= 0 && parsed <= 120) extTotal = parsed;
+    } else if (/^[B&8]\s+(?:b|lb|w|wd|nb|p)/i.test(normRest)) {
+        extTotal = 8;
+    }
+
+    // If breakdown parts exist and leading total was missing OR garbled while partsSum is sane, trust partsSum!
+    if (hasParts && (extTotal === null || (extTotal !== partsSum && partsSum >= 0 && partsSum <= 120))) {
+        if (extTotal === null) extTotal = partsSum;
+    }
+    if (extTotal === null || extTotal < 0 || extTotal > 120) return null;
 
     const nonZeroParts = [];
     if (b > 0) nonZeroParts.push(`b ${b}`);
@@ -754,6 +777,7 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, optio
     let matchResult = null;
     let matchResultText = '';
     let fowSectionBox = null;
+    let extrasRowBox = null;
 
     let activeSection = pageInfo.pageType === PAGE_TYPES.SUMMARY_SESSION ? 'session_table' : 'preamble';
     let currentSessionInnings = 1;
@@ -906,6 +930,7 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, optio
         if (/^extras\b/i.test(low)) {
             pendingBatter = null;
             if (allowBat) {
+                extrasRowBox = { ny0: Math.max(0.05, row.ny0 - 0.012), ny1: Math.min(gestureTopY, row.ny1 + 0.012) };
                 const parsedExt = parseExtrasRow(txt);
                 if (parsedExt) {
                     extras = parsedExt;
@@ -1021,7 +1046,7 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, optio
         if (parseFallOfWicketRow(row, { provider }) !== null) continue;
 
         const leftNameWords = row.words.filter(w => w.nxc < prior.nameMaxX);
-        const rightStatWords = row.words.filter(w => w.nxc >= 0.44 && w.nxc <= prior.chevronMinX);
+        const rightStatWords = row.words.filter(w => w.nxc >= 0.44 && w.nxc <= prior.chevronMinX && !(w.nxc > 0.90 && /^[vVyY^<>▴▾▲▼]+$/.test(String(w.text || '').trim())));
         if (leftNameWords.length === 0 || rightStatWords.length < 3) continue;
 
         const rightBlueWords = row.words.filter(w => w.nxc > 0.62 && w.color?.tag === 'player_link_blue');
@@ -1245,6 +1270,7 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, optio
         bowlingTeamCode,
         stickyBottomY,
         fowSectionBox,
+        extrasRowBox,
         clippedRowsDiscarded,
         calibratedHeaders: headerCalibrationEvents,
         activeBatCols, activeBowlCols, activeSessionCols,

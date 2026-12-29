@@ -804,3 +804,106 @@ export function runV105SysBrhFullSuite() {
     console.table(results);
     return { passed, total: results.length, results };
 }
+
+
+
+export function runV106ExtrasAndSaveGateSuite() {
+    const results = [];
+    const chk = (name, exp, act) => {
+        const e = JSON.stringify(exp), a = JSON.stringify(act);
+        results.push({ name, pass: e === a, expected: e, actual: a });
+    };
+
+    // 1. Extras parsing edge cases from Cricbuzz dark mode ("8 b 0, lb 3, w 5, nb 0, p 0")
+    chk('Extras normal "Extras 8 b 0, lb 3, w 5, nb 0, p 0"', 8, parseExtrasRow('Extras 8 b 0, lb 3, w 5, nb 0, p 0')?.total);
+    chk('Extras glued "Extras 8b 0, lb 3, w 5, nb 0, p 0"', 8, parseExtrasRow('Extras 8b 0, lb 3, w 5, nb 0, p 0')?.total);
+    chk('Extras OCR B for 8 "Extras B b 0, 1b 3, w 5, nb 0, p 0"', 8, parseExtrasRow('Extras B b 0, 1b 3, w 5, nb 0, p 0')?.total);
+    chk('Extras missing bold total "Extras b 0, lb 3, w 5, nb 0, p 0" -> partsSum 8', 8, parseExtrasRow('Extras b 0, lb 3, w 5, nb 0, p 0')?.total);
+    chk('Extras SYS 13 "Extras 13 b 1, lb 3, w 8, nb 1, p 0"', 13, parseExtrasRow('Extras 13 b 1, lb 3, w 8, nb 1, p 0')?.total);
+
+    // 2. Josh Philippe valid stats (28, 25, 2, 1) with noisy SR (e.g. "1127" from chevron) must NOT set save-blocking needs_review!
+    const philippeRes = validateAndRepairBatter({
+        name: 'Josh Philippe', r: 28, b: 25, fours: 2, sixes: 1, ocrSr: 1127,
+        hasDismissalText: true, inConfirmedBatSection: true, dismissalText: 'c Nathan McSweeney b Tom Curran'
+    });
+    chk('Josh Philippe noisy SR does not trigger save-blocking needs_review',
+        { valid: true, needsReview: false },
+        { valid: philippeRes.valid, needsReview: !!philippeRes.batter?.needs_review }
+    );
+
+    // 3. Stale phase wickets (6 != 7) -> overridable warning (NOT hard blocker), while wrong-squad -> hard blocker!
+    const stalePhase = validateInningsIntegrity({
+        runs: 169, wkts: 7, extras: 13,
+        ov6Wkt: 1, ov10Wkt: 0, ov15Wkt: 2, ov20Wkt: 3,
+        batters: []
+    }, { inningsLabel: '1st Inn' });
+    chk('Stale phase wickets is warning (overridable), 0 hard blockers',
+        { hardCount: 0, warnCount: 1 },
+        { hardCount: stalePhase.blockingErrors.length, warnCount: stalePhase.warnings.length }
+    );
+
+    const passed = results.filter(r => r.pass).length;
+    console.table(results);
+    return { passed, total: results.length, results };
+}
+
+
+import { convertGeminiPayloadToFrame } from './ocr-gemini.js';
+
+export function runV107HybridGeminiMapperSuite() {
+    const results = [];
+    const chk = (name, exp, act) => {
+        const e = JSON.stringify(exp), a = JSON.stringify(act);
+        results.push({ name, pass: e === a, expected: e, actual: a });
+    };
+
+    const sampleGeminiBrhJson = {
+        pageType: 'scorecard',
+        unsupported: false,
+        matchResult: { winner: 'Sydney Sixers', margin: 27, margin_type: 'runs', method: null },
+        expandedTeam: 'Brisbane Heat',
+        inningsHeaders: [
+            { inningsNumber: 1, team: 'Sydney Sixers', runs: 169, wkts: 7, overs: '20.0', isExpanded: false },
+            { inningsNumber: 2, team: 'Brisbane Heat', runs: 142, wkts: 6, overs: '20.0', isExpanded: true }
+        ],
+        total: { runs: 142, wkts: 6, overs: '20.0', source: 'total_row' },
+        extras: { total: 8, b: 0, lb: 3, w: 5, nb: 0, p: 0, detail: 'lb 3, w 5' },
+        batters: [
+            { name: 'Hugh Weibgen', r: 0, b: 1, fours: 0, sixes: 0, sr: 0, status: 'out', dismissalText: 'c Lachlan Shaw b Joel Davies', dismissedBy: 'Joel Davies' },
+            { name: 'Jack Wildermuth', r: 31, b: 27, fours: 3, sixes: 0, sr: 114.81, status: 'out', dismissalText: 'c Joel Davies b Ben Dwarshuis', dismissedBy: 'Ben Dwarshuis' },
+            { name: 'Tim Robinson', r: 1, b: 2, fours: 0, sixes: 0, sr: 50, status: 'out', dismissalText: 'b Joel Davies', dismissedBy: 'Joel Davies' },
+            { name: 'Nathan McSweeney (c)', isCaptain: true, r: 43, b: 37, fours: 4, sixes: 0, sr: 116.22, status: 'out', dismissalText: 'lbw b Jack Edwards', dismissedBy: 'Jack Edwards' },
+            { name: 'Bevon Jacobs', r: 25, b: 23, fours: 1, sixes: 1, sr: 108.7, status: 'not_out', dismissalText: 'Not out', dismissedBy: '' },
+            { name: 'Marnus Labuschagne', r: 11, b: 10, fours: 2, sixes: 0, sr: 110, status: 'out', dismissalText: 'c Jack Edwards b Chris Jordan', dismissedBy: 'Chris Jordan' },
+            { name: 'Max Bryant', r: 19, b: 14, fours: 2, sixes: 1, sr: 135.71, status: 'out', dismissalText: 'c Josh Philippe b Jack Edwards', dismissedBy: 'Jack Edwards' },
+            { name: 'Tom Curran', r: 4, b: 6, fours: 0, sixes: 0, sr: 66.67, status: 'not_out', dismissalText: 'Not out', dismissedBy: '' }
+        ],
+        bowlers: [],
+        fow: []
+    };
+
+    const gFrame = convertGeminiPayloadToFrame(sampleGeminiBrhJson, { scanMode: 'auto', targetInnings: 1, matchTeams: { 1: 'SYS', 2: 'BRH' } });
+    const merged = mergeAndValidateExtractions([gFrame, gFrame], new Set(), new Set(), {
+        scanMode: 'auto', targetInnings: 1, matchTeams: { 1: 'SYS', 2: 'BRH' }
+    });
+
+    chk('Gemini frame auto-routes expanded BRH to Inn 2 & preserves collapsed SYS 169/7 in Inn 1 header',
+        { detectedInn: 2, inn1Runs: 169, inn2Runs: 142, inn2Wkts: 6, extras: 8, batCount: 8 },
+        {
+            detectedInn: merged.detectedInnings,
+            inn1Runs: merged.inningsHeaderMeta[1]?.totalRuns,
+            inn2Runs: merged.byInnings[2].totalMeta?.runs,
+            inn2Wkts: merged.byInnings[2].totalMeta?.wkts,
+            extras: merged.byInnings[2].extras?.total,
+            batCount: merged.byInnings[2].allBatters.length
+        }
+    );
+    chk('Gemini frame passes total & wicket checks with 0 failed checks',
+        0,
+        merged.checks.filter(c => !c.ok).length
+    );
+
+    const passed = results.filter(r => r.pass).length;
+    console.table(results);
+    return { passed, total: results.length, results };
+}
