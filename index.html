@@ -2201,7 +2201,7 @@
             text-align: left;
             font-weight: 700;
             color: #f8fafc;
-            max-width: 115px;
+            max-width: 148px;
             overflow: hidden;
             text-overflow: ellipsis;
         }
@@ -2446,6 +2446,36 @@
 
         .pr-saved-item.is-incomplete {
             border-left: 3px solid rgba(245, 158, 11, 0.75);
+        }
+
+        .pr-saved-item.is-complete {
+            border-left: 3px solid rgba(29, 155, 240, 0.8);
+        }
+
+        .pl-set-sign {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 14px;
+            height: 14px;
+            margin-left: 4px;
+            vertical-align: -2px;
+            flex-shrink: 0;
+        }
+
+        .pl-set-sign svg {
+            width: 14px;
+            height: 14px;
+            display: block;
+            filter: drop-shadow(0 0 2.5px rgba(29, 155, 240, 0.38));
+        }
+
+        .pl-set-sign.is-sm,
+        .pl-set-sign.is-sm svg {
+            width: 12px;
+            height: 12px;
+            margin-left: 3px;
+            vertical-align: -1.5px;
         }
 
         .pl-missing-tag {
@@ -3473,13 +3503,18 @@
                 <div id="geminiKeyPanel" style="display:none;width:100%;margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(9,13,20,0.92);border:1px solid rgba(250,204,21,0.35);">
                     <div style="display:flex;gap:6px;align-items:center;">
                         <input type="password" id="geminiApiKeyInput" placeholder="Paste Google Gemini API key (AIza...)" autocomplete="off" style="flex:1;padding:6px 9px;font-size:11.5px;border-radius:8px;">
-                        <button type="button" class="btn-primary" id="saveGeminiKeyBtn" style="width:auto;padding:6px 11px;font-size:11px;margin:0;">Save</button>
-                        <button type="button" class="pr-btn-secondary" id="clearGeminiKeyBtn" style="padding:6px 9px;font-size:11px;">Clear</button>
+                        <button type="button" class="btn-primary" id="saveGeminiKeyBtn" style="width:auto;padding:6px 10px;font-size:11px;margin:0;">Save</button>
+                        <button type="button" class="pr-btn-secondary" id="testGeminiKeyBtn" style="padding:6px 9px;font-size:11px;border-color:rgba(56,189,248,0.5);color:#7dd3fc;">Test</button>
+                        <button type="button" class="pr-btn-secondary" id="clearGeminiKeyBtn" style="padding:6px 8px;font-size:11px;">Clear</button>
                     </div>
-                    <div style="font-size:9.5px;color:#94a3b8;margin-top:5px;">Saved only on this phone (never in GitHub). Scan SS auto-uses Gemini AI when online and Offline OCR if offline.</div>
+                    <div id="geminiKeyTestStatus" style="font-size:10px;color:#94a3b8;margin-top:5px;">Saved only on this phone (never in GitHub). Tap "Test" to verify your API key live.</div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.18);">
+                        <span id="ocrBrainStatusText" style="font-size:10px;color:#7dd3fc;font-weight:700;">🧠 Offline Brain: 0 players • 0 teams • 0 fixes</span>
+                        <button type="button" class="pr-btn-secondary" id="resetOcrBrainBtn" style="padding:3px 7px;font-size:9.5px;">Reset Brain</button>
+                    </div>
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V107 Unified Auto-Scanner (Gemini AI + Offline Fallback) • Key stays private on your phone</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V115 Unified Auto-Scanner (Gemini AI + Cloud Brain + Verified Profile Badge)</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -3812,7 +3847,7 @@
         }
         let ocrEngineModule = null;
         try {
-            ocrEngineModule = await import("./ocr-engine.js");
+            ocrEngineModule = await import("./ocr-engine.js?v=113");
             if (typeof ocrEngineModule.warmupOcrEngine === "function") {
                 const startWarmup = () => ocrEngineModule.warmupOcrEngine().catch(() => {});
                 if (typeof requestIdleCallback === "function") requestIdleCallback(startWarmup, { timeout: 2500 });
@@ -3832,7 +3867,7 @@
         }
         let fillMissingFinalSessionFromTotal = (inn) => inn;
         try {
-            const sessMod = await import("./ocr-session-engine.js");
+            const sessMod = await import("./ocr-session-engine.js?v=113");
             if (typeof sessMod.fillMissingFinalSessionFromTotal === "function") {
                 fillMissingFinalSessionFromTotal = sessMod.fillMissingFinalSessionFromTotal;
             }
@@ -3841,24 +3876,41 @@
         let validateSquadMembership = (batters) => ({ validBatters: Array.isArray(batters) ? batters : [], rejectedPlayers: [] });
         let validateInningsIntegrity = () => ({ ok: true, errors: [], warnings: [] });
         try {
-            const valMod = await import("./ocr-validator.js");
+            const valMod = await import("./ocr-validator.js?v=113");
             if (typeof valMod.dedupeInningsPlayers === "function") dedupeInningsPlayers = valMod.dedupeInningsPlayers;
             if (typeof valMod.validateSquadMembership === "function") validateSquadMembership = valMod.validateSquadMembership;
             if (typeof valMod.validateInningsIntegrity === "function") validateInningsIntegrity = valMod.validateInningsIntegrity;
         } catch (valErr) {
             console.warn("OCR Validator module fallback:", valErr);
         }
+        let learnFromUserSave = () => ({ rulesLearned: 0, playersLearned: 0 });
+        let getOcrBrainSummary = () => ({ playersCount: 0, correctionsCount: 0, teamsCount: 0, teacherScans: 0, manualEditsLearned: 0, offlineFixesApplied: 0, cloudState: 'local' });
+        let resetOcrBrain = () => {};
+        let initOcrBrainCloudSync = () => {};
+        let notifyOcrBrainAuth = () => {};
+        try {
+            const lrnMod = await import("./ocr-learner.js?v=113");
+            if (typeof lrnMod.learnFromUserSave === "function") learnFromUserSave = lrnMod.learnFromUserSave;
+            if (typeof lrnMod.getOcrBrainSummary === "function") getOcrBrainSummary = lrnMod.getOcrBrainSummary;
+            if (typeof lrnMod.resetOcrBrain === "function") resetOcrBrain = lrnMod.resetOcrBrain;
+            if (typeof lrnMod.initOcrBrainCloudSync === "function") initOcrBrainCloudSync = lrnMod.initOcrBrainCloudSync;
+            if (typeof lrnMod.notifyOcrBrainAuth === "function") notifyOcrBrainAuth = lrnMod.notifyOcrBrainAuth;
+        } catch (lrnErr) {
+            console.warn("OCR Learner module fallback:", lrnErr);
+        }
         let createPlayerRegistry = () => ({
             getAllPlayers: () => [],
             getById: () => null,
             findPlayer: () => null,
+            isProfileComplete: () => false,
             resolvePlayerEntry: (x) => x,
             ensurePlayerProfile: async () => null,
             openProfileModal: () => {},
             refresh: () => {}
         });
+        const VERIFIED_TICK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z"/><path fill="#ffffff" d="M10.54 16.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/></svg>';
         try {
-            const plMod = await import("./player-registry.js");
+            const plMod = await import("./player-registry.js?v=115");
             if (typeof plMod.createPlayerRegistry === "function") {
                 createPlayerRegistry = plMod.createPlayerRegistry;
             }
@@ -3929,9 +3981,25 @@
             getAllMatches: () => allMatches,
             showToast,
             pushAppState,
-            onPlayersChanged: () => applyFiltersAndRender()
+            onPlayersChanged: () => {
+                applyFiltersAndRender();
+                if (previewModal && previewModal.style.display === 'flex' && activePreviewMatchId) {
+                    window.openMatchPreview(activePreviewMatchId, activePreviewInn);
+                }
+            }
         });
         window.openPlayerProfileById = (pidOrName) => playerRegistry.openProfileModal(pidOrName);
+        initOcrBrainCloudSync({
+            db,
+            doc,
+            setDoc,
+            onSnapshot,
+            serverTimestamp,
+            getIsAdmin: () => isAdmin,
+            onBrainUpdated: () => {
+                if (typeof window.__refreshOcrBrainBadge === 'function') window.__refreshOcrBrainBadge();
+            }
+        });
 
         const addModal = document.getElementById('addModal');
         const loginModal = document.getElementById('loginModal');
@@ -4219,6 +4287,7 @@
 
         onAuthStateChanged(auth, (user) => {
             isAdmin = !!user;
+            notifyOcrBrainAuth(isAdmin);
             authBtn.innerText = isAdmin ? "Logout" : "Admin Login";
             openModalBtn.style.display = isAdmin ? "flex" : "none";
             document.querySelectorAll('.admin-only').forEach(el => {
@@ -4516,7 +4585,7 @@
                     <input type="number" class="c-bat-6s" min="0" placeholder="6s" title="Sixes" value="${data.sixes ?? ''}">
                 </div>
                 <div class="crex-live-metric">
-                    <span>SR: <strong class="c-bat-sr">-</strong> <span class="c-pid-chip" style="margin-left:5px;font-size:9px;color:#94a3b8;font-weight:800;">${data.playerId ? `ID ${data.playerId}` : 'New ID'}</span></span>
+                    <span>SR: <strong class="c-bat-sr">-</strong> <span class="c-pid-chip" style="margin-left:5px;font-size:9px;color:${data.profileComplete ? '#38bdf8' : '#94a3b8'};font-weight:800;display:inline-flex;align-items:center;">${data.playerId ? `ID ${data.playerId}${data.profileComplete ? `<span class="pl-set-sign is-sm" title="Verified Profile">${VERIFIED_TICK_SVG}</span>` : ''}` : 'New ID'}</span></span>
                     <span class="c-bat-mode-lbl" style="color:${initMeta.subColor};font-size:9.5px;font-weight:700;">${autoOutLabel.replace(/</g, '&lt;')}</span>
                 </div>
             `;
@@ -4559,7 +4628,8 @@
                 const chip = card.querySelector('.c-pid-chip');
                 if (prof) {
                     card.dataset.playerId = String(prof.playerId);
-                    if (chip) { chip.textContent = `ID ${prof.playerId}`; chip.style.color = '#fde047'; }
+                    const isSet = !!playerRegistry.isProfileComplete?.(prof.playerId);
+                    if (chip) { chip.innerHTML = `ID ${prof.playerId}${isSet ? `<span class="pl-set-sign is-sm" title="Verified Profile">${VERIFIED_TICK_SVG}</span>` : ''}`; chip.style.color = isSet ? '#38bdf8' : '#fde047'; }
                 } else {
                     delete card.dataset.playerId;
                     if (chip) { chip.textContent = 'New ID'; chip.style.color = '#94a3b8'; }
@@ -4601,7 +4671,7 @@
                 </div>
 
                 <div class="crex-live-metric">
-                    <span>Econ: <strong class="c-bowl-econ">-</strong> <span class="c-pid-chip" style="margin-left:5px;font-size:9px;color:#94a3b8;font-weight:800;">${data.playerId ? `ID ${data.playerId}` : 'New ID'}</span></span>
+                    <span>Econ: <strong class="c-bowl-econ">-</strong> <span class="c-pid-chip" style="margin-left:5px;font-size:9px;color:${data.profileComplete ? '#38bdf8' : '#94a3b8'};font-weight:800;display:inline-flex;align-items:center;">${data.playerId ? `ID ${data.playerId}${data.profileComplete ? `<span class="pl-set-sign is-sm" title="Verified Profile">${VERIFIED_TICK_SVG}</span>` : ''}` : 'New ID'}</span></span>
                     <span style="color:#64748b;font-size:9.5px;">Auto-Profile Sync</span>
                 </div>
             `;
@@ -4636,7 +4706,8 @@
                     const chip = card.querySelector('.c-pid-chip');
                     if (prof) {
                         card.dataset.playerId = String(prof.playerId);
-                        if (chip) { chip.textContent = `ID ${prof.playerId}`; chip.style.color = '#fde047'; }
+                        const isSet = !!playerRegistry.isProfileComplete?.(prof.playerId);
+                        if (chip) { chip.innerHTML = `ID ${prof.playerId}${isSet ? `<span class="pl-set-sign is-sm" title="Verified Profile">${VERIFIED_TICK_SVG}</span>` : ''}`; chip.style.color = isSet ? '#38bdf8' : '#fde047'; }
                         if (prof.bowlType === 'spin' || prof.bowlType === 'pace') applyBowlRole(prof.bowlType);
                     } else {
                         const detected = findBowlerRecordedType(chosenName);
@@ -5048,8 +5119,14 @@
                 ? `<span class="ocr-diag-pill">${qr.originalWidth}×${qr.originalHeight} • ${qr.scaleFactor}x • ${qr.passesUsed}p</span>`
                 : '';
 
+            const brainPill = (result.learnedFixesApplied > 0)
+                ? `<span class="ocr-diag-pill" style="background:rgba(56,189,248,0.16);color:#7dd3fc;border-color:rgba(56,189,248,0.45);">🧠 +${result.learnedFixesApplied} learned fix${result.learnedFixesApplied === 1 ? '' : 'es'}</span>`
+                : ((result.learnedNewPlayers > 0)
+                    ? `<span class="ocr-diag-pill" style="background:rgba(56,189,248,0.14);color:#7dd3fc;border-color:rgba(56,189,248,0.4);">🧠 +${result.learnedNewPlayers} taught offline</span>`
+                    : '');
             const pills = [
                 modePill,
+                brainPill,
                 qualityPill,
                 prof.provider ? `<span class="ocr-diag-pill">${escHtml(prof.provider)}</span>` : '',
                 (result.scanMode === 'auto' && result.matchResult?.method) ? `<span class="ocr-diag-pill">${escHtml(result.matchResult.method)}</span>` : ''
@@ -5071,6 +5148,16 @@
                 `<div class="ocr-diag-check ${c.ok ? 'ok' : 'warn'}"><span>${c.ok ? '✓' : '⚠'}</span><span>${escHtml(c.label)}</span></div>`
             ).join('');
 
+            const fallbackHtml = result.apiFallbackReason
+                ? `<div class="ocr-diag-check warn"><span>⚠</span><span>${escHtml(result.apiFallbackReason)}</span></div>`
+                : '';
+
+            const extraWarnings = (result.warnings || [])
+                .filter(w => w && w !== result.apiFallbackReason && !((result.checks || []).some(c => c.label && c.label.includes(w))))
+                .slice(0, 3)
+                .map(w => `<div class="ocr-diag-check warn"><span>⚠</span><span>${escHtml(w)}</span></div>`)
+                .join('');
+
             const repairsHtml = (result.repairs || []).slice(0, 4).map(r =>
                 `<div class="ocr-diag-repair">🔧 Auto-repaired: ${escHtml(r)}</div>`
             ).join('');
@@ -5079,16 +5166,23 @@
                 ? `<div class="ocr-diag-check ok"><span>🏆</span><span>Result: ${escHtml(result.matchResult.winner)} won by ${escHtml(result.matchResult.margin ?? '')} ${escHtml(result.matchResult.margin_type ?? result.matchResult.resultType ?? '')}${result.matchResult.method ? ` (${escHtml(result.matchResult.method)})` : ''}${result.matchResult.trophyVerified === true ? ' • Trophy ✓' : ''}</span></div>`
                 : '';
 
+            const emptyFallbackHtml = (!checksHtml && !fallbackHtml && !extraWarnings)
+                ? '<div class="ocr-diag-check ok"><span>✓</span><span>Extraction completed</span></div>'
+                : '';
+
             panel.innerHTML = `
                 <div class="ocr-diag-head">
-                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V98 VISION • MODE-ISOLATED REPORT</strong>
+                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V113 VISION • HYBRID REPORT</strong>
                     <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
                         ${pills}
                         <button type="button" id="ocrCopyJsonBtn" style="background:rgba(250,204,21,0.16);border:1px solid rgba(250,204,21,0.42);color:#fde047;border-radius:999px;padding:2px 8px;font-size:9px;font-weight:800;cursor:pointer;">📋 JSON</button>
                     </div>
                 </div>
+                ${fallbackHtml}
                 ${resBannerHtml}
-                ${checksHtml || '<div class="ocr-diag-check ok"><span>✓</span><span>Extraction completed</span></div>'}
+                ${checksHtml}
+                ${extraWarnings}
+                ${emptyFallbackHtml}
                 ${repairsHtml}
             `;
             panel.classList.add('show');
@@ -5117,6 +5211,23 @@
         const geminiKeyToggleBtn = document.getElementById('geminiKeyToggleBtn');
         const geminiKeyPanel = document.getElementById('geminiKeyPanel');
         const geminiApiKeyInput = document.getElementById('geminiApiKeyInput');
+        let lastScannedSnapshotForLearning = { inn1: { batters: [], bowlers: [] }, inn2: { batters: [], bowlers: [] } };
+        const refreshOcrBrainBadge = () => {
+            const el = document.getElementById('ocrBrainStatusText');
+            if (!el) return;
+            const s = getOcrBrainSummary();
+            const cloudTag = s.cloudState === 'synced'
+                ? '☁ Firebase Synced'
+                : (s.cloudState === 'syncing'
+                    ? '☁ Syncing...'
+                    : (s.cloudState === 'offline'
+                        ? '📴 Offline (auto-sync pending)'
+                        : (s.cloudState === 'auth_needed'
+                            ? '🔒 Login to cloud sync'
+                            : (s.cloudState === 'error' ? '⚠ Cloud retry pending' : '💾 Local'))));
+            el.textContent = `🧠 Brain: ${s.playersCount}p • ${s.teamsCount}t • ${s.correctionsCount} rules • ${cloudTag}`;
+        };
+        window.__refreshOcrBrainBadge = refreshOcrBrainBadge;
         const refreshGeminiKeyBadge = () => {
             if (!geminiKeyToggleBtn) return;
             let hasK = false;
@@ -5124,8 +5235,14 @@
             geminiKeyToggleBtn.textContent = hasK ? '✨ AI + Offline' : '🔑 Add AI Key';
             geminiKeyToggleBtn.style.borderColor = hasK ? 'rgba(52,211,153,0.6)' : 'rgba(250,204,21,0.45)';
             geminiKeyToggleBtn.style.color = hasK ? '#6ee7b7' : '#fde047';
+            refreshOcrBrainBadge();
         };
         refreshGeminiKeyBadge();
+        document.getElementById('resetOcrBrainBtn')?.addEventListener('click', () => {
+            resetOcrBrain();
+            refreshOcrBrainBadge();
+            showToast('Offline OCR Brain reset');
+        });
         if (geminiKeyToggleBtn && geminiKeyPanel) {
             geminiKeyToggleBtn.addEventListener('click', () => {
                 const opening = geminiKeyPanel.style.display === 'none';
@@ -5141,13 +5258,38 @@
             try {
                 if (val) localStorage.setItem(GEMINI_KEY_STORAGE, val);
                 else localStorage.removeItem(GEMINI_KEY_STORAGE);
+                localStorage.removeItem('pitchstats_gemini_active_model_v1'); localStorage.removeItem('pitchstats_gemini_active_model_v2');
             } catch (e) {}
             refreshGeminiKeyBadge();
             if (geminiKeyPanel) geminiKeyPanel.style.display = 'none';
             showToast(val ? 'Gemini AI Key saved on this phone (Auto AI + Offline active)' : 'Gemini AI Key cleared (Offline OCR mode)');
         });
+        document.getElementById('testGeminiKeyBtn')?.addEventListener('click', async () => {
+            const stEl = document.getElementById('geminiKeyTestStatus');
+            const rawKey = String(geminiApiKeyInput?.value || localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
+            if (!rawKey) {
+                if (stEl) { stEl.textContent = '⚠ Paste your Gemini API key first.'; stEl.style.color = '#fbbf24'; }
+                return;
+            }
+            if (stEl) { stEl.textContent = 'Testing Gemini API key...'; stEl.style.color = '#7dd3fc'; }
+            try {
+                const mod = await import('./ocr-gemini.js?v=113');
+                const res = await mod.testGeminiApiKey(rawKey);
+                if (stEl) {
+                    stEl.textContent = res.ok ? `✅ ${res.message}` : `❌ ${res.message}`;
+                    stEl.style.color = res.ok ? '#4ade80' : '#f87171';
+                }
+                if (res.ok) {
+                    try { localStorage.setItem(GEMINI_KEY_STORAGE, rawKey); } catch (e) {}
+                    refreshGeminiKeyBadge();
+                    showToast(`✅ ${res.message}`);
+                }
+            } catch (e) {
+                if (stEl) { stEl.textContent = `❌ Test failed: ${e?.message || e}`; stEl.style.color = '#f87171'; }
+            }
+        });
         document.getElementById('clearGeminiKeyBtn')?.addEventListener('click', () => {
-            try { localStorage.removeItem(GEMINI_KEY_STORAGE); } catch (e) {}
+            try { localStorage.removeItem(GEMINI_KEY_STORAGE); localStorage.removeItem('pitchstats_gemini_active_model_v1'); localStorage.removeItem('pitchstats_gemini_active_model_v2'); } catch (e) {}
             if (geminiApiKeyInput) geminiApiKeyInput.value = '';
             refreshGeminiKeyBadge();
             if (geminiKeyPanel) geminiKeyPanel.style.display = 'none';
@@ -5177,9 +5319,9 @@
 
                 if (!ocrEngineModule || typeof ocrEngineModule.scanScorecardScreenshots !== 'function') {
                     try {
-                        ocrEngineModule = await import("./ocr-engine.js");
+                        ocrEngineModule = await import("./ocr-engine.js?v=113");
                     } catch (impErr) {
-                        if (ocrStatusEl) ocrStatusEl.textContent = 'V98 OCR modules missing (upload ocr-engine.js, ocr-vision.js, ocr-layout.js, ocr-session-engine.js, ocr-fow-engine.js, ocr-validator.js).';
+                        if (ocrStatusEl) ocrStatusEl.textContent = `OCR module load failed (${impErr?.message || impErr}) — upload all 19 V113 files.`;
                         showToast('OCR module load failed');
                         ocrMultiInput.value = '';
                         return;
@@ -5253,6 +5395,7 @@
                             }
                             return playerRegistry.findPlayer?.(entry?.name || '') || null;
                         },
+                        knownPlayerNames: (playerRegistry.getAllPlayers?.() || []).map(p => p?.name).filter(Boolean),
                         onStatus: (msg) => {
                             if (ocrStatusEl) ocrStatusEl.textContent = msg;
                         }
@@ -5410,6 +5553,11 @@
                         }
                     });
 
+                    lastScannedSnapshotForLearning = {
+                        inn1: { batters: getExistingRowsInHost('inn1BattersRows'), bowlers: getExistingRowsInHost('inn1BowlersRows') },
+                        inn2: { batters: getExistingRowsInHost('inn2BattersRows'), bowlers: getExistingRowsInHost('inn2BowlersRows') }
+                    };
+                    refreshOcrBrainBadge();
                     renderOcrDiagnostics(result);
 
                     const totalSessRows = allowSessionWrite
@@ -5485,7 +5633,7 @@
                 const notes = [];
                 if (totalDupCleaned > 0) notes.push(`Cleaned ${totalDupCleaned} saved duplicate row(s)`);
                 if (totalWrongSquad > 0) notes.push(`Removed ${totalWrongSquad} wrong-squad batter(s)`);
-                const statusEl = document.getElementById('ocrStatusText');
+                const statusEl = document.getElementById('ocrScanStatus');
                 if (statusEl) statusEl.textContent = `Auto-cleanup ready: ${notes.join(' • ')} — click Save to persist.`;
             }
 
@@ -5647,8 +5795,9 @@
                                         statusSub = `<div style="font-size:9px;color:#94a3b8;font-weight:700;">OUT</div>`;
                                     }
                                     const pidTag = b.playerId ? `<span onclick="event.stopPropagation(); openPlayerProfileById(${b.playerId});" style="font-size:8.5px;color:#facc15;margin-left:4px;cursor:pointer;opacity:0.85;" title="View/Edit Player Profile">#${b.playerId}</span>` : '';
+                                    const setSign = b.profileComplete ? `<span class="pl-set-sign" onclick="event.stopPropagation(); openPlayerProfileById(${b.playerId || `'${rawBatName.replace(/'/g, "\\'")}'`});" style="cursor:pointer;" title="Verified Profile">${VERIFIED_TICK_SVG}</span>` : '';
                                     return `<tr>
-                                        <td><span onclick="event.stopPropagation(); openPlayerProfileById('${b.playerId || rawBatName.replace(/'/g, "\\'")}');" style="cursor:pointer;">${rawBatName.replace(/</g, '&lt;')}</span>${pidTag}${isNotOut ? statusSub : ''}${!isNotOut ? statusSub : ''}</td>
+                                        <td><span onclick="event.stopPropagation(); openPlayerProfileById('${b.playerId || rawBatName.replace(/'/g, "\\'")}');" style="cursor:pointer;">${rawBatName.replace(/</g, '&lt;')}</span>${pidTag}${setSign}${isNotOut ? statusSub : ''}${!isNotOut ? statusSub : ''}</td>
                                         <td class="crex-hi">${rDisp}</td>
                                         <td>${bDisp}</td>
                                         <td>${f4Disp}</td>
@@ -5692,8 +5841,9 @@
                                     const econDisp = calcEconomy(bw.r, bw.o);
                                     const roleBadge = bw.bowlType === 'spin' ? '<span class="crex-role-tag is-spin">Spinner</span>' : '<span class="crex-role-tag is-fast">Faster</span>';
                                     const bPidTag = bw.playerId ? `<span onclick="event.stopPropagation(); openPlayerProfileById(${bw.playerId});" style="font-size:8.5px;color:#facc15;margin-left:3px;cursor:pointer;opacity:0.85;">#${bw.playerId}</span>` : '';
+                                    const bSetSign = bw.profileComplete ? `<span class="pl-set-sign" onclick="event.stopPropagation(); openPlayerProfileById(${bw.playerId || `'${String(bw.name || '').replace(/'/g, "\\'")}'`});" style="cursor:pointer;" title="Verified Profile">${VERIFIED_TICK_SVG}</span>` : '';
                                     return `<tr>
-                                        <td><span onclick="event.stopPropagation(); openPlayerProfileById('${bw.playerId || String(bw.name || '').replace(/'/g, "\\'")}');" style="cursor:pointer;">${String(bw.name || 'Bowler').replace(/</g, '&lt;')}</span>${bPidTag}${roleBadge}</td>
+                                        <td><span onclick="event.stopPropagation(); openPlayerProfileById('${bw.playerId || String(bw.name || '').replace(/'/g, "\\'")}');" style="cursor:pointer;">${String(bw.name || 'Bowler').replace(/</g, '&lt;')}</span>${bPidTag}${bSetSign}${roleBadge}</td>
                                         <td>${oDisp}</td>
                                         <td>${mDisp}</td>
                                         <td>${rDisp}</td>
@@ -5749,6 +5899,8 @@
             pendingOcrInnMeta.inn2 = null;
             pendingMatchResult = null;
             renderOcrDiagnostics(null);
+            lastScannedSnapshotForLearning = { inn1: { batters: [], bowlers: [] }, inn2: { batters: [], bowlers: [] } };
+            refreshOcrBrainBadge();
             const forceBtn = document.getElementById('forceSavePlayerScorecardBtn');
             if (forceBtn) forceBtn.style.display = 'none';
             hydrateCrexContainers(m);
@@ -6005,7 +6157,7 @@
                     repairs: [],
                     dedupeLog: []
                 });
-                const statusEl = document.getElementById('ocrStatusText');
+                const statusEl = document.getElementById('ocrScanStatus');
                 if (statusEl) statusEl.textContent = `Save blocked: ${hardErrors[0]}`;
                 showToast(`Save blocked: ${hardErrors[0]}`);
                 btn.disabled = false;
@@ -6022,7 +6174,7 @@
                     repairs: [],
                     dedupeLog: []
                 });
-                const statusEl = document.getElementById('ocrStatusText');
+                const statusEl = document.getElementById('ocrScanStatus');
                 if (statusEl) statusEl.textContent = `Warning (${softWarnings.length}): ${softWarnings[0]} — fix or tap "Save Anyway".`;
                 showToast(`Warning: ${softWarnings[0]}`);
                 btn.disabled = false;
@@ -6036,8 +6188,15 @@
                     inn2: nextInn2,
                     ...autoInnUpdate
                 });
+                const lrnRes = learnFromUserSave(
+                    lastScannedSnapshotForLearning,
+                    { inn1: nextInn1, inn2: nextInn2 },
+                    { 1: m.team1 || '', 2: m.team2 || '' }
+                );
+                refreshOcrBrainBadge();
                 if (forceBtn) forceBtn.style.display = 'none';
-                showToast(allowWarningOverride ? "Saved (warnings overridden)" : "Full match player scorecard saved");
+                const learnedSuffix = lrnRes.rulesLearned > 0 ? ` • 🧠 ${lrnRes.rulesLearned} typo rule(s) learned` : '';
+                showToast((allowWarningOverride ? "Saved (warnings overridden)" : "Full match player scorecard saved") + learnedSuffix);
                 document.getElementById('playerScorecardModal').style.display = 'none';
             } catch (err) {
                 showToast("Save failed: " + err.message);
@@ -6987,9 +7146,14 @@ function fmtSessVal(val) {
             });
         }
 
-        window.openMatchPreview = (id) => {
+        let activePreviewMatchId = null;
+        let activePreviewInn = 1;
+        window.openMatchPreview = (id, preserveInn = null) => {
             const m = allMatches.find(x => x.id === id);
             if (!m || !previewModal) return;
+            const isRefresh = preserveInn === 1 || preserveInn === 2;
+            activePreviewMatchId = id;
+            activePreviewInn = isRefresh ? preserveInn : 1;
 
             document.getElementById('previewTitle').textContent = `${m.team1 || 'Team 1'} vs ${m.team2 || 'Team 2'}`;
 
@@ -7065,16 +7229,18 @@ function fmtSessVal(val) {
                 ${isAdmin ? `<button type="button" class="btn-primary" style="margin-top:10px;padding:10px;font-size:12.5px;" onclick="previewModal.style.display='none'; openPlayerScorecard('${m.id}');">🏏 Open Full Match Player Scorecard</button>` : ''}
             `;
 
+            const applyPreviewInn = (which) => {
+                activePreviewInn = which === 2 ? 2 : 1;
+                document.querySelectorAll('[data-prev-inn]').forEach(b => b.classList.toggle('active', Number(b.getAttribute('data-prev-inn')) === activePreviewInn));
+                document.getElementById('previewInnPane1').style.display = activePreviewInn === 1 ? 'block' : 'none';
+                document.getElementById('previewInnPane2').style.display = activePreviewInn === 2 ? 'block' : 'none';
+            };
             document.querySelectorAll('[data-prev-inn]').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const which = Number(btn.getAttribute('data-prev-inn')) === 2 ? 2 : 1;
-                    document.querySelectorAll('[data-prev-inn]').forEach(b => b.classList.toggle('active', Number(b.getAttribute('data-prev-inn')) === which));
-                    document.getElementById('previewInnPane1').style.display = which === 1 ? 'block' : 'none';
-                    document.getElementById('previewInnPane2').style.display = which === 2 ? 'block' : 'none';
-                });
+                btn.addEventListener('click', () => applyPreviewInn(Number(btn.getAttribute('data-prev-inn')) === 2 ? 2 : 1));
             });
+            applyPreviewInn(activePreviewInn);
             previewModal.style.display = 'flex';
-            pushAppState('previewModal');
+            if (!isRefresh) pushAppState('previewModal');
         };
 
         function renderList(matches) {

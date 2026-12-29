@@ -19,6 +19,7 @@
 const PLAYERS_CACHE_KEY = 'pitchstats_players_registry_v2';
 const LEGACY_CACHE_KEY = 'pitchstats_players_registry_v1';
 const BASE_NUMERIC_ID = 1001;
+export const VERIFIED_BADGE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z"/><path fill="#ffffff" d="M10.54 16.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/></svg>';
 
 export const PLAYER_ROLES = [
     'Batsman',
@@ -462,7 +463,8 @@ export function createPlayerRegistry({
     function resolvePlayerEntry(entry) {
         if (!entry) return entry;
         const prof = findPlayer(entry);
-        if (!prof) return entry;
+        if (!prof) return { ...entry, profileComplete: false };
+        const comp = getProfileCompletionStatus(prof);
         const resolvedBowlType = (prof.bowlType === 'spin' || prof.bowlType === 'pace')
             ? prof.bowlType
             : (entry.bowlType === 'spin' ? 'spin' : (entry.bowlType === 'pace' ? 'pace' : 'pace'));
@@ -475,7 +477,9 @@ export function createPlayerRegistry({
             profileBowlType: prof.bowlType || 'none',
             profileBatStyle: prof.batStyle || '',
             profileBatPos: prof.batPos || '',
-            profileBowlStyle: prof.bowlStyle || ''
+            profileBowlStyle: prof.bowlStyle || '',
+            profileComplete: comp.isComplete,
+            profileMissing: comp.missing
         };
     }
 
@@ -1234,12 +1238,16 @@ export function createPlayerRegistry({
                     ? `<div class="pl-missing-tag">⚠ Needs: ${esc(cStat.missing.join(', '))}</div>`
                     : '';
 
+                const setSignHtml = cStat.isComplete
+                    ? `<span class="pl-set-sign" title="Verified Profile">${VERIFIED_BADGE_SVG}</span>`
+                    : '';
+
                 return `
-                    <div class="pr-saved-item ${!cStat.isComplete ? 'is-incomplete' : ''}" data-open-pid="${p.playerId}" style="cursor:pointer;">
+                    <div class="pr-saved-item ${cStat.isComplete ? 'is-complete' : 'is-incomplete'}" data-open-pid="${p.playerId}" style="cursor:pointer;">
                         <div class="pr-saved-top" style="align-items:flex-start;flex-wrap:wrap;gap:4px;">
                             <span style="display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;">
                                 <span style="display:inline-block;background:rgba(250,204,21,0.16);color:#fde047;border:1px solid rgba(250,204,21,0.4);border-radius:6px;padding:1px 6px;font-size:10px;font-weight:900;">ID ${p.playerId}</span>
-                                <strong>${esc(p.name)}</strong>
+                                <strong>${esc(p.name)}</strong>${setSignHtml}
                                 ${badgesHtml}
                             </span>
                         </div>
@@ -1390,6 +1398,10 @@ export function createPlayerRegistry({
         getAllPlayers: () => players,
         getById,
         findPlayer,
+        isProfileComplete: (entryOrId) => {
+            const p = findPlayer(entryOrId);
+            return p ? getProfileCompletionStatus(p).isComplete : false;
+        },
         resolvePlayerEntry,
         ensurePlayerProfile,
         propagateProfileToAllMatches,

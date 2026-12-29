@@ -1,10 +1,10 @@
 /**
- * PitchStats Pro V107 — Gemini Vision API Scorecard Extractor (Unified Hybrid Engine)
+ * PitchStats Pro V111 — Self-Healing Auto-Model Gemini Vision API Extractor (`ocr-gemini.js`)
  *
- * - Stores API key ONLY in local browser storage (`localStorage`), NEVER in repo code.
- * - Produces the EXACT same normalized frame structure as `ocr-layout.js`, so every scan
- *   passes through the exact same innings isolation, squad guard, duplicate upsert & validator!
- * - Seamlessly falls back to offline Tesseract.js if offline, unconfigured, or on API error.
+ * - Dynamically queries `/v1beta/models` for live `generateContent` models on this API key.
+ * - Permanently excludes deprecated `gemini-2.0-*` models (never returns 2.0 404).
+ * - Self-heals if Google returns a recommended replacement model inside a 404 error message.
+ * - Stores API key & active working model ONLY in local browser storage (`localStorage`).
  */
 
 import {
@@ -14,11 +14,124 @@ import {
     parseDismissalLineText,
     parseInningsTotalString,
     matchTeamToInnings
-} from './ocr-layout.js';
-import { parseCricketOverBall, getPhaseKeyForOverBall } from './ocr-fow-engine.js';
+} from './ocr-layout.js?v=113';
+import { parseCricketOverBall, getPhaseKeyForOverBall } from './ocr-fow-engine.js?v=113';
 
+export const GEMINI_MODULE_VERSION = 'v113';
 export const GEMINI_API_KEY_STORAGE = 'pitchstats_gemini_api_key_v1';
-const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+export const GEMINI_MODEL_CACHE_KEY = 'pitchstats_gemini_active_model_v2';
+
+const FALLBACK_GEMINI_MODELS = [
+    'gemini-3.8-flash',
+    'gemini-3.5-flash',
+    'gemini-3.0-flash',
+    'gemini-3-flash-preview',
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite'
+];
+
+export function getCachedGeminiModel() {
+    try {
+        const m = String(localStorage.getItem(GEMINI_MODEL_CACHE_KEY) || '').trim();
+        if (!m || /gemini-2\.0/i.test(m)) return '';
+        return m;
+    } catch (e) {
+        return '';
+    }
+}
+
+export function setCachedGeminiModel(modelId) {
+    const clean = String(modelId || '').replace(/^models\//i, '').trim();
+    try {
+        if (clean && !/gemini-2\.0/i.test(clean)) localStorage.setItem(GEMINI_MODEL_CACHE_KEY, clean);
+        else localStorage.removeItem(GEMINI_MODEL_CACHE_KEY);
+    } catch (e) {}
+    return clean;
+}
+
+function rankVisionModelScore(modelId) {
+    const id = String(modelId || '').toLowerCase();
+    // Permanently exclude retired 1.0/1.5/2.0 & non-vision/non-JSON specialized models
+    if (/(embedding|embed|aqa|imagen|veo|tts|audio|live|native-audio|robotics|computer-use|learnlm|gemma|bison|gecko|text-|vision-001|gemini-1\.|gemini-2\.0)/i.test(id)) {
+        return -1;
+    }
+    if (!id.startsWith('gemini-')) return -1;
+
+    const vm = id.match(/^gemini-(\d+)(?:\.(\d+))?/);
+    const major = vm ? parseInt(vm[1], 10) : 0;
+    const minor = vm && vm[2] ? parseInt(vm[2], 10) : 0;
+    const verScore = major * 100 + minor * 10;
+
+    let score = verScore;
+    if (id.includes('flash') && !id.includes('lite')) score += 60;
+    else if (id.includes('flash-lite') || id.includes('lite')) score += 45;
+    else if (id.includes('pro')) score += 25;
+    else score += 10;
+
+    if (!/(preview|exp|beta)/i.test(id)) score += 12;
+    if (!/-\d{2,4}$/.test(id)) score += 5;
+    return score;
+}
+
+function extractRecommendedModelFromError(errMsg) {
+    const m = String(errMsg || '').match(/\bmodels\/(gemini-[a-z0-9._-]+)\b/i);
+    if (!m) return null;
+    const id = m[1].trim();
+    if (/gemini-2\.0/i.test(id)) return null;
+    return id;
+}
+
+export async function discoverAvailableGeminiModels(apiKey) {
+    const cleanKey = String(apiKey || getSavedGeminiApiKey() || '').trim();
+    const cached = getCachedGeminiModel();
+    const ordered = [];
+    const seen = new Set();
+    const pushModel = (m) => {
+        const clean = String(m || '').replace(/^models\//i, '').trim();
+        if (clean && !/gemini-2\.0/i.test(clean) && !seen.has(clean)) {
+            seen.add(clean);
+            ordered.push(clean);
+        }
+    };
+
+    if (cached) pushModel(cached);
+
+    let discoveredLive = [];
+    let listError = null;
+    if (cleanKey && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 12000) : null;
+        try {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(cleanKey)}&pageSize=100`;
+            const resp = await fetch(url, { method: 'GET', cache: 'no-store', ...(controller ? { signal: controller.signal } : {}) });
+            if (timer) clearTimeout(timer);
+            if (resp.ok) {
+                const data = await resp.json();
+                const rawList = Array.isArray(data?.models) ? data.models : [];
+                const ranked = [];
+                for (const m of rawList) {
+                    const methods = Array.isArray(m?.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+                    if (!methods.includes('generateContent')) continue;
+                    const id = String(m?.name || '').replace(/^models\//i, '').trim();
+                    const sc = rankVisionModelScore(id);
+                    if (sc > 0) ranked.push({ id, sc });
+                }
+                ranked.sort((a, b) => b.sc - a.sc);
+                discoveredLive = ranked.map(x => x.id);
+                for (const id of discoveredLive.slice(0, 8)) pushModel(id);
+            } else {
+                const ej = await resp.json().catch(() => ({}));
+                listError = `list(${resp.status}): ${ej?.error?.message || resp.statusText}`;
+            }
+        } catch (e) {
+            if (timer) clearTimeout(timer);
+            listError = `list: ${e?.message || e}`;
+        }
+    }
+
+    for (const fm of FALLBACK_GEMINI_MODELS) pushModel(fm);
+    return { models: ordered, discoveredLive, listError };
+}
 
 export function getSavedGeminiApiKey() {
     try {
@@ -33,6 +146,7 @@ export function setSavedGeminiApiKey(rawKey) {
     try {
         if (clean) localStorage.setItem(GEMINI_API_KEY_STORAGE, clean);
         else localStorage.removeItem(GEMINI_API_KEY_STORAGE);
+        localStorage.removeItem(GEMINI_MODEL_CACHE_KEY);
     } catch (e) {}
     return clean;
 }
@@ -48,31 +162,25 @@ export function hasGeminiApiKey() {
 async function fileToBase64Payload(file) {
     let originalWidth = 0;
     let originalHeight = 0;
+    // Always normalize screenshot into crisp, fast image/jpeg (<= 1920px) so mobile uploads never fail on HEIC/huge PNGs
     try {
         const bmp = await createImageBitmap(file);
         originalWidth = bmp.width;
         originalHeight = bmp.height;
-
-        // Keep sharp full resolution for mobile screenshots (<= 2600px); only re-encode if huge (> 3.5MB)
-        const needsCompress = file.size > 3.5 * 1024 * 1024 || Math.max(bmp.width, bmp.height) > 2800;
-        if (needsCompress) {
-            const scale = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
-            const canvas = document.createElement('canvas');
-            canvas.width = Math.round(bmp.width * scale);
-            canvas.height = Math.round(bmp.height * scale);
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.90);
-            canvas.width = canvas.height = 0;
-            bmp.close();
-            return {
-                mimeType: 'image/jpeg',
-                base64: dataUrl.split(',')[1],
-                originalWidth,
-                originalHeight
-            };
-        }
+        const maxSide = Math.max(bmp.width, bmp.height);
+        const scale = maxSide > 1920 ? (1920 / maxSide) : 1;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(bmp.width * scale));
+        canvas.height = Math.max(1, Math.round(bmp.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+        canvas.width = canvas.height = 0;
         bmp.close();
+        const b64 = dataUrl.split(',')[1];
+        if (b64 && b64.length > 100) {
+            return { mimeType: 'image/jpeg', base64: b64, originalWidth, originalHeight };
+        }
     } catch (e) {}
 
     const base64 = await new Promise((resolve, reject) => {
@@ -86,12 +194,9 @@ async function fileToBase64Payload(file) {
         reader.readAsDataURL(file);
     });
 
-    return {
-        mimeType: file.type && file.type.startsWith('image/') ? file.type : 'image/jpeg',
-        base64,
-        originalWidth,
-        originalHeight
-    };
+    const rawMime = String(file.type || '').toLowerCase();
+    const safeMime = (rawMime === 'image/png' || rawMime === 'image/webp' || rawMime === 'image/jpeg') ? rawMime : 'image/jpeg';
+    return { mimeType: safeMime, base64, originalWidth, originalHeight };
 }
 
 function buildCricketExtractionPrompt(options = {}) {
@@ -481,11 +586,72 @@ export function convertGeminiPayloadToFrame(rawJson, options = {}) {
  * Calls Google Gemini Vision API for a single screenshot with automatic model fallback and timeout.
  * Never throws — returns `{ ok: false, fallbackReason }` so caller seamlessly falls back to Offline Tesseract!
  */
+export async function testGeminiApiKey(rawKey) {
+    const apiKey = String(rawKey || getSavedGeminiApiKey() || '').trim();
+    if (!apiKey) return { ok: false, message: `[${GEMINI_MODULE_VERSION}] No API key entered` };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return { ok: false, message: `[${GEMINI_MODULE_VERSION}] Device is offline` };
+    }
+
+    setCachedGeminiModel('');
+    const { models, discoveredLive, listError } = await discoverAvailableGeminiModels(apiKey);
+    const queue = [...models.slice(0, 6)];
+    const tried = new Set();
+    const shortErrors = [];
+
+    while (queue.length > 0 && tried.size < 8) {
+        const model = queue.shift();
+        if (!model || tried.has(model)) continue;
+        tried.add(model);
+
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 15000) : null;
+        try {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+            const resp = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: 'Reply with OK' }] }],
+                    generationConfig: { maxOutputTokens: 12, temperature: 0 }
+                }),
+                ...(controller ? { signal: controller.signal } : {})
+            });
+            if (timer) clearTimeout(timer);
+
+            if (resp.ok) {
+                setCachedGeminiModel(model);
+                return { ok: true, model, discoveredLive, message: `API Key working (${model} • ${GEMINI_MODULE_VERSION})` };
+            }
+
+            const errJson = await resp.json().catch(() => ({}));
+            const msg = errJson?.error?.message || `HTTP ${resp.status}`;
+            shortErrors.push(`${model}(${resp.status})`);
+            if (resp.status === 401 || resp.status === 403 || /api[_\s]?key/i.test(msg)) {
+                return { ok: false, message: `[${GEMINI_MODULE_VERSION}] Key error (${resp.status}): ${msg}` };
+            }
+            const rec = extractRecommendedModelFromError(msg);
+            if (rec && !tried.has(rec)) queue.unshift(rec);
+        } catch (err) {
+            if (timer) clearTimeout(timer);
+            shortErrors.push(`${model}(${err?.name === 'AbortError' ? 'timeout' : 'net'})`);
+        }
+    }
+
+    const liveNote = discoveredLive.length
+        ? `Live: ${discoveredLive.slice(0, 4).join(', ')}`
+        : (listError || 'no live models returned');
+    return {
+        ok: false,
+        message: `[${GEMINI_MODULE_VERSION}] Tried: ${shortErrors.join(', ')} • ${liveNote}`
+    };
+}
+
 export async function scanScreenshotWithGeminiApi(file, options = {}) {
     const apiKey = String(options.apiKey || getSavedGeminiApiKey() || '').trim();
     if (!apiKey) return { ok: false, fallbackReason: 'no_api_key' };
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        return { ok: false, fallbackReason: 'offline' };
+        return { ok: false, fallbackReason: 'Device offline — used Offline OCR' };
     }
 
     const { onStatus = null, fileIndex = 0, totalFiles = 1 } = options;
@@ -495,81 +661,129 @@ export async function scanScreenshotWithGeminiApi(file, options = {}) {
         if (typeof onStatus === 'function') {
             onStatus(`SS ${fileIndex + 1}/${totalFiles} • Gemini AI Vision scanning...`);
         }
+
+        const cachedModel = getCachedGeminiModel();
+        let candidateModels = cachedModel ? [cachedModel] : [];
+        let discoveredOnce = false;
+
+        if (candidateModels.length === 0) {
+            const disc = await discoverAvailableGeminiModels(apiKey);
+            candidateModels = disc.models.slice(0, 6);
+            discoveredOnce = true;
+        }
+
         const imgPayload = await fileToBase64Payload(file);
         const promptText = buildCricketExtractionPrompt(options);
-        const body = {
-            contents: [{
-                parts: [
-                    { text: promptText },
-                    { inline_data: { mime_type: imgPayload.mimeType, data: imgPayload.base64 } }
-                ]
-            }],
-            generationConfig: {
-                temperature: 0.0,
-                responseMimeType: 'application/json'
+        const errors = [];
+        const triedModels = new Set();
+
+        const tryModelList = async (initialList) => {
+            const queue = [...initialList];
+            while (queue.length > 0 && triedModels.size < 8) {
+                const model = queue.shift();
+                if (!model || triedModels.has(model) || /gemini-2\.0/i.test(model)) continue;
+                triedModels.add(model);
+
+                const attempts = [
+                    { temperature: 0.0, responseMimeType: 'application/json' },
+                    { temperature: 0.0 }
+                ];
+
+                for (const genCfg of attempts) {
+                    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                    const timer = controller ? setTimeout(() => controller.abort(), 45000) : null;
+                    try {
+                        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+                        const body = {
+                            contents: [{
+                                parts: [
+                                    { text: promptText },
+                                    { inlineData: { mimeType: imgPayload.mimeType, data: imgPayload.base64 } }
+                                ]
+                            }],
+                            generationConfig: genCfg
+                        };
+
+                        const resp = await fetch(url, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(body),
+                            ...(controller ? { signal: controller.signal } : {})
+                        });
+                        if (timer) clearTimeout(timer);
+
+                        if (!resp.ok) {
+                            const errJson = await resp.json().catch(() => ({}));
+                            const msg = errJson?.error?.message || `HTTP ${resp.status}`;
+                            errors.push(`${model} (${resp.status}): ${msg}`);
+                            if (resp.status === 401 || resp.status === 403 || /api[_\s]?key/i.test(msg)) {
+                                return { fatalAuthError: `Gemini API key error (${resp.status}): ${msg}` };
+                            }
+                            const rec = extractRecommendedModelFromError(msg);
+                            if (rec && !triedModels.has(rec)) queue.unshift(rec);
+                            if (resp.status === 400) continue;
+                            break;
+                        }
+
+                        const data = await resp.json();
+                        const partsArr = data?.candidates?.[0]?.content?.parts || [];
+                        const rawText = partsArr.filter(p => !p.thought).map(p => p.text || '').join('\n').trim()
+                            || partsArr.map(p => p.text || '').join('\n').trim();
+                        if (!rawText) {
+                            const blockReason = data?.promptFeedback?.blockReason || data?.candidates?.[0]?.finishReason || 'empty response';
+                            errors.push(`${model}: ${blockReason}`);
+                            break;
+                        }
+
+                        const parsedJson = JSON.parse(stripJsonFences(rawText));
+                        const frame = convertGeminiPayloadToFrame(parsedJson, options);
+                        if (!frame) {
+                            errors.push(`${model}: invalid JSON structure`);
+                            break;
+                        }
+
+                        setCachedGeminiModel(model);
+                        const dur = Math.round(((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - t0);
+                        frame.qualityReport = {
+                            originalWidth: imgPayload.originalWidth,
+                            originalHeight: imgPayload.originalHeight,
+                            scaleFactor: 1,
+                            passesUsed: 1,
+                            strategyUsed: `gemini_api:${model}`,
+                            engine: 'gemini_api',
+                            downscaled: false
+                        };
+                        frame.visualProfile = { provider: `GEMINI AI (${model})`, theme: 'dark', activeInnings: frame.activeInnings };
+                        frame.stageLogs = [{ stage: `gemini_vision_${model}`, durationMs: dur, error: null }];
+                        return { ok: true, frame, modelUsed: model };
+                    } catch (reqErr) {
+                        if (timer) clearTimeout(timer);
+                        errors.push(`${model}: ${reqErr?.name === 'AbortError' ? 'timeout (>45s)' : (reqErr?.message || reqErr)}`);
+                        break;
+                    }
+                }
             }
+            return null;
         };
 
-        let lastErr = 'Gemini API request failed';
-        for (const model of GEMINI_MODELS) {
-            const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-            const timer = controller ? setTimeout(() => controller.abort(), 28000) : null;
-            try {
-                const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-                const resp = await fetch(url, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(body),
-                    ...(controller ? { signal: controller.signal } : {})
-                });
-                if (timer) clearTimeout(timer);
+        let result = await tryModelList(candidateModels);
+        if (result?.ok) return result;
+        if (result?.fatalAuthError) return { ok: false, fallbackReason: result.fatalAuthError };
 
-                if (!resp.ok) {
-                    const errJson = await resp.json().catch(() => ({}));
-                    const msg = errJson?.error?.message || `HTTP ${resp.status}`;
-                    lastErr = `${model}: ${msg}`;
-                    // Auth/key error -> don't retry other models, immediately fall back to offline OCR
-                    if (resp.status === 400 || resp.status === 401 || resp.status === 403) {
-                        return { ok: false, fallbackReason: `API key rejected (${resp.status}) — switched to Offline OCR` };
-                    }
-                    continue;
-                }
-
-                const data = await resp.json();
-                const rawText = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n') || '';
-                if (!rawText.trim()) {
-                    lastErr = `${model}: empty response`;
-                    continue;
-                }
-
-                const parsedJson = JSON.parse(stripJsonFences(rawText));
-                const frame = convertGeminiPayloadToFrame(parsedJson, options);
-                if (!frame) {
-                    lastErr = `${model}: invalid JSON structure`;
-                    continue;
-                }
-
-                const dur = Math.round(((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - t0);
-                frame.qualityReport = {
-                    originalWidth: imgPayload.originalWidth,
-                    originalHeight: imgPayload.originalHeight,
-                    scaleFactor: 1,
-                    passesUsed: 1,
-                    strategyUsed: `gemini_api:${model}`,
-                    engine: 'gemini_api',
-                    downscaled: false
-                };
-                frame.visualProfile = { provider: `GEMINI AI (${model})`, theme: 'dark', activeInnings: frame.activeInnings };
-                frame.stageLogs = [{ stage: `gemini_vision_${model}`, durationMs: dur, error: null }];
-                return { ok: true, frame, modelUsed: model };
-            } catch (reqErr) {
-                if (timer) clearTimeout(timer);
-                lastErr = `${model}: ${reqErr?.name === 'AbortError' ? 'timeout' : (reqErr?.message || reqErr)}`;
+        if (!discoveredOnce) {
+            setCachedGeminiModel('');
+            const disc = await discoverAvailableGeminiModels(apiKey);
+            const remaining = disc.models.filter(m => !triedModels.has(m)).slice(0, 5);
+            if (remaining.length > 0) {
+                result = await tryModelList(remaining);
+                if (result?.ok) return result;
+                if (result?.fatalAuthError) return { ok: false, fallbackReason: result.fatalAuthError };
             }
         }
 
-        return { ok: false, fallbackReason: `Gemini AI unavailable (${lastErr}) — auto-switched to Offline OCR` };
+        const primaryErr = errors[0] || 'No reachable Gemini model';
+        return { ok: false, fallbackReason: `[${GEMINI_MODULE_VERSION}] Gemini AI failed (${primaryErr}) — switched to Offline OCR` };
     } catch (err) {
-        return { ok: false, fallbackReason: `Gemini AI error (${err?.message || err}) — auto-switched to Offline OCR` };
+        return { ok: false, fallbackReason: `[${GEMINI_MODULE_VERSION}] Gemini AI error (${err?.message || err}) — switched to Offline OCR` };
     }
 }
