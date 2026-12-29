@@ -15,7 +15,6 @@
 
 import { parseCrexSessionRow, parseCrexSessionInningsHeading, SESSION_BANDS } from './ocr-session-engine.js';
 import { parseFallOfWicketRow, parseCricketOverBall } from './ocr-fow-engine.js';
-import { getLearnedTeamAliases, getLearnedLayoutPriors } from './ocr-learner.js?v=112';
 
 export const PAGE_TYPES = Object.freeze({
     SUMMARY_SESSION: 'summary_session',
@@ -144,9 +143,8 @@ export function teamsReferToSameSquad(nameA, nameB) {
     const b = cleanPlayerName(nameB).toLowerCase().trim();
     if (!a || !b) return false;
     if (a === b) return true;
-    const learnedTeams = getLearnedTeamAliases();
-    const expA = KNOWN_TEAM_CODES[a] || learnedTeams[a] || a;
-    const expB = KNOWN_TEAM_CODES[b] || learnedTeams[b] || b;
+    const expA = KNOWN_TEAM_CODES[a] || a;
+    const expB = KNOWN_TEAM_CODES[b] || b;
     if (expA === expB || expA.includes(expB) || expB.includes(expA)) return true;
 
     const wordsA = expA.split(/\s+/).filter(Boolean);
@@ -783,11 +781,10 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, optio
 
     let activeSection = pageInfo.pageType === PAGE_TYPES.SUMMARY_SESSION ? 'session_table' : 'preamble';
     let currentSessionInnings = 1;
-    const learnedCols = getLearnedLayoutPriors(provider, visualProfile?.aspectBucket || 'standard');
-    let activeBatCols = { ...prior.batCols, ...(learnedCols?.batCols || {}) };
-    let activeBowlCols = { ...prior.bowlCols, ...(learnedCols?.bowlCols || {}) };
+    let activeBatCols = { ...prior.batCols };
+    let activeBowlCols = { ...prior.bowlCols };
     let activeFowCols = { ...prior.fowCols };
-    let activeSessionCols = { ...prior.sessionCols, ...(learnedCols?.sessionCols || {}) };
+    let activeSessionCols = { ...prior.sessionCols };
     let pendingBatter = null;
     let headerCalibrationEvents = 0;
 

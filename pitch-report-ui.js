@@ -407,7 +407,7 @@ export function createPitchReportTool({
         try {
             unsubscribe = onSnapshot(collection(db, 'pitchReports'), (snap) => {
                 const cloudReports = [];
-                snap.forEach(d => { const data = d.data(); if (d.id === '__ocr_brain_master__' || data?.isSystemOcrBrain) return; cloudReports.push({ id: d.id, ...data }); });
+                snap.forEach(d => cloudReports.push({ id: d.id, ...d.data() }));
                 cloudReports.sort((a, b) => (b.createdAtMs || b.createdAt?.seconds * 1000 || 0) - (a.createdAtMs || a.createdAt?.seconds * 1000 || 0));
                 if (cloudReports.length > 0 || savedReports.length === 0) {
                     const localOnly = savedReports.filter(r => String(r.id || '').startsWith('local_'));

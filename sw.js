@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pitchstats-v112-cloud-brain';
-const OCR_ASSET_CACHE = 'pitchstats-v112-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v107-hybrid-auto';
+const OCR_ASSET_CACHE = 'pitchstats-v107-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -13,7 +13,6 @@ const PRECACHE_ASSETS = [
   './ocr-session-engine.js',
   './ocr-fow-engine.js',
   './ocr-validator.js',
-  './ocr-learner.js',
   './ocr-gemini.js',
   './ocr-engine.js',
   './ocr-regression-tests.js',
@@ -84,7 +83,7 @@ self.addEventListener('fetch', (event) => {
 
   if (isCode) {
     event.respondWith(
-      fetch(event.request, { cache: 'no-cache' })
+      fetch(event.request)
         .then((response) => {
           if (response && response.status === 200) {
             const clone = response.clone();
@@ -92,7 +91,7 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match(event.request, { ignoreSearch: true }))
+        .catch(() => caches.match(event.request))
     );
     return;
   }
