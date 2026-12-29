@@ -11,10 +11,10 @@ import {
     parseExtrasRow,
     CANONICAL_LAYOUT_PRIORS,
     PAGE_TYPES
-} from './ocr-layout.js?v=113';
-import { computeUpwardScaleFactor } from './ocr-vision.js?v=113';
-import { parseCricketOverBall } from './ocr-fow-engine.js?v=113';
-import { mergeAndValidateExtractions, canonicalAliasKey } from './ocr-validator.js?v=113';
+} from './ocr-layout.js?v=120';
+import { computeUpwardScaleFactor } from './ocr-vision.js?v=120';
+import { parseCricketOverBall } from './ocr-fow-engine.js?v=120';
+import { mergeAndValidateExtractions, canonicalAliasKey } from './ocr-validator.js?v=120';
 
 function mkW(text, nxc, nyc, tag = 'neutral_text', w = 0.04, conf = 90) {
     return {
@@ -227,7 +227,7 @@ export function runV98AddendumV3Suite() {
 }
 
 
-import { calculateInningsSessionPhases, fillMissingFinalSessionFromTotal } from './ocr-session-engine.js?v=113';
+import { calculateInningsSessionPhases, fillMissingFinalSessionFromTotal } from './ocr-session-engine.js?v=120';
 import { isValidNumericPlayerId, canonicalAliasKey as regAliasKey } from './player-registry.js';
 
 export function runV99VerificationSuite() {
@@ -474,8 +474,8 @@ export function runV103OptionalBatOrderSuite() {
 }
 
 
-import { parseInningsTotalString, normalizeDismissalOcrText } from './ocr-layout.js?v=113';
-import { buildPlayerDedupeKeys } from './ocr-validator.js?v=113';
+import { parseInningsTotalString, normalizeDismissalOcrText } from './ocr-layout.js?v=120';
+import { buildPlayerDedupeKeys } from './ocr-validator.js?v=120';
 
 export function runV104BrhScorecardFixesSuite() {
     const results = [];
@@ -641,7 +641,7 @@ export function runV104BrhScorecardFixesSuite() {
 }
 
 
-import { dedupeInningsPlayers, validateSquadMembership, validateInningsIntegrity } from './ocr-validator.js?v=113';
+import { dedupeInningsPlayers, validateSquadMembership, validateInningsIntegrity } from './ocr-validator.js?v=120';
 
 export function runV105SysBrhFullSuite() {
     const results = [];
@@ -848,7 +848,7 @@ export function runV106ExtrasAndSaveGateSuite() {
 }
 
 
-import { convertGeminiPayloadToFrame } from './ocr-gemini.js?v=113';
+import { convertGeminiPayloadToFrame } from './ocr-gemini.js?v=120';
 
 export function runV107HybridGeminiMapperSuite() {
     const results = [];
@@ -917,8 +917,8 @@ import {
     getLearnedLayoutPriors,
     applyLearnedCorrectionsToFrame,
     getOcrBrainSummary
-} from './ocr-learner.js?v=113';
-import { teamsReferToSameSquad } from './ocr-layout.js?v=113';
+} from './ocr-learner.js?v=120';
+import { teamsReferToSameSquad } from './ocr-layout.js?v=120';
 
 export function runV108SelfLearningSuite() {
     const results = [];
@@ -1013,7 +1013,7 @@ export function runV108SelfLearningSuite() {
 }
 
 
-import { mergeOcrBrains } from './ocr-learner.js?v=113';
+import { mergeOcrBrains } from './ocr-learner.js?v=120';
 
 export function runV112CloudBrainSyncSuite() {
     const results = [];

@@ -3636,7 +3636,7 @@
                     </div>
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V119 Unified Auto-Scanner (Gemini AI + Smart Profile Preview/Edit)</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V120 Fast API-Only Scanner (Gemini AI + Cloud Learning Brain)</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -3960,7 +3960,7 @@
             };
         };
         try {
-            const mod = await import("./ai-dashboard.js?v=116");
+            const mod = await import("./ai-dashboard.js?v=120");
             if (typeof mod.createAIDashboard === "function") {
                 createAIDashboard = mod.createAIDashboard;
             }
@@ -3969,12 +3969,8 @@
         }
         let ocrEngineModule = null;
         try {
-            ocrEngineModule = await import("./ocr-engine.js?v=113");
-            if (typeof ocrEngineModule.warmupOcrEngine === "function") {
-                const startWarmup = () => ocrEngineModule.warmupOcrEngine().catch(() => {});
-                if (typeof requestIdleCallback === "function") requestIdleCallback(startWarmup, { timeout: 2500 });
-                else setTimeout(startWarmup, 800);
-            }
+            ocrEngineModule = await import("./ocr-engine.js?v=120");
+            // V120 API-Only Mode: Offline Tesseract warmup disabled to save phone RAM & battery.
         } catch (ocrModErr) {
             console.warn("V97 OCR Engine module load error:", ocrModErr);
         }
@@ -3989,7 +3985,7 @@
         }
         let fillMissingFinalSessionFromTotal = (inn) => inn;
         try {
-            const sessMod = await import("./ocr-session-engine.js?v=113");
+            const sessMod = await import("./ocr-session-engine.js?v=120");
             if (typeof sessMod.fillMissingFinalSessionFromTotal === "function") {
                 fillMissingFinalSessionFromTotal = sessMod.fillMissingFinalSessionFromTotal;
             }
@@ -3998,7 +3994,7 @@
         let validateSquadMembership = (batters) => ({ validBatters: Array.isArray(batters) ? batters : [], rejectedPlayers: [] });
         let validateInningsIntegrity = () => ({ ok: true, errors: [], warnings: [] });
         try {
-            const valMod = await import("./ocr-validator.js?v=113");
+            const valMod = await import("./ocr-validator.js?v=120");
             if (typeof valMod.dedupeInningsPlayers === "function") dedupeInningsPlayers = valMod.dedupeInningsPlayers;
             if (typeof valMod.validateSquadMembership === "function") validateSquadMembership = valMod.validateSquadMembership;
             if (typeof valMod.validateInningsIntegrity === "function") validateInningsIntegrity = valMod.validateInningsIntegrity;
@@ -4011,7 +4007,7 @@
         let initOcrBrainCloudSync = () => {};
         let notifyOcrBrainAuth = () => {};
         try {
-            const lrnMod = await import("./ocr-learner.js?v=113");
+            const lrnMod = await import("./ocr-learner.js?v=120");
             if (typeof lrnMod.learnFromUserSave === "function") learnFromUserSave = lrnMod.learnFromUserSave;
             if (typeof lrnMod.getOcrBrainSummary === "function") getOcrBrainSummary = lrnMod.getOcrBrainSummary;
             if (typeof lrnMod.resetOcrBrain === "function") resetOcrBrain = lrnMod.resetOcrBrain;
@@ -4032,7 +4028,7 @@
         });
         const VERIFIED_TICK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z"/><path fill="#ffffff" d="M10.54 16.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/></svg>';
         try {
-            const plMod = await import("./player-registry.js?v=119");
+            const plMod = await import("./player-registry.js?v=120");
             if (typeof plMod.createPlayerRegistry === "function") {
                 createPlayerRegistry = plMod.createPlayerRegistry;
             }
@@ -5389,7 +5385,7 @@
 
             panel.innerHTML = `
                 <div class="ocr-diag-head">
-                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V113 VISION • HYBRID REPORT</strong>
+                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V120 VISION • API-ONLY REPORT</strong>
                     <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
                         ${pills}
                         <button type="button" id="ocrCopyJsonBtn" style="background:rgba(250,204,21,0.16);border:1px solid rgba(250,204,21,0.42);color:#fde047;border-radius:999px;padding:2px 8px;font-size:9px;font-weight:800;cursor:pointer;">📋 JSON</button>
@@ -5449,7 +5445,7 @@
             if (!geminiKeyToggleBtn) return;
             let hasK = false;
             try { hasK = String(localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim().length >= 16; } catch (e) {}
-            geminiKeyToggleBtn.textContent = hasK ? '✨ AI + Offline' : '🔑 Add AI Key';
+            geminiKeyToggleBtn.textContent = hasK ? '✨ API Only' : '🔑 Add AI Key';
             geminiKeyToggleBtn.style.borderColor = hasK ? 'rgba(52,211,153,0.6)' : 'rgba(250,204,21,0.45)';
             geminiKeyToggleBtn.style.color = hasK ? '#6ee7b7' : '#fde047';
             refreshOcrBrainBadge();
@@ -5479,7 +5475,7 @@
             } catch (e) {}
             refreshGeminiKeyBadge();
             if (geminiKeyPanel) geminiKeyPanel.style.display = 'none';
-            showToast(val ? 'Gemini AI Key saved on this phone (Auto AI + Offline active)' : 'Gemini AI Key cleared (Offline OCR mode)');
+            showToast(val ? 'Gemini AI Key saved (Fast API-Only + Learning active)' : 'Gemini AI Key cleared (Offline OCR mode)');
         });
         document.getElementById('testGeminiKeyBtn')?.addEventListener('click', async () => {
             const stEl = document.getElementById('geminiKeyTestStatus');
@@ -5490,7 +5486,7 @@
             }
             if (stEl) { stEl.textContent = 'Testing Gemini API key...'; stEl.style.color = '#7dd3fc'; }
             try {
-                const mod = await import('./ocr-gemini.js?v=113');
+                const mod = await import('./ocr-gemini.js?v=120');
                 const res = await mod.testGeminiApiKey(rawKey);
                 if (stEl) {
                     stEl.textContent = res.ok ? `✅ ${res.message}` : `❌ ${res.message}`;
@@ -5536,7 +5532,7 @@
 
                 if (!ocrEngineModule || typeof ocrEngineModule.scanScorecardScreenshots !== 'function') {
                     try {
-                        ocrEngineModule = await import("./ocr-engine.js?v=113");
+                        ocrEngineModule = await import("./ocr-engine.js?v=120");
                     } catch (impErr) {
                         if (ocrStatusEl) ocrStatusEl.textContent = `OCR module load failed (${impErr?.message || impErr}) — upload all 19 V113 files.`;
                         showToast('OCR module load failed');
@@ -5561,7 +5557,7 @@
                 const allowHeaderWrite = scanMode === 'auto' || scanMode === 'bat';
 
                 ocrTriggerBtn.disabled = true;
-                if (ocrStatusEl) ocrStatusEl.textContent = `Scanning ${files.length} SS (${scanMode.toUpperCase()}) at full native resolution...`;
+                if (ocrStatusEl) ocrStatusEl.textContent = `Scanning ${files.length} SS (${scanMode.toUpperCase()}) via Gemini AI...`;
 
                 try {
                     const existingBatKeysByInn = {

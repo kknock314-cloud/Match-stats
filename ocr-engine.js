@@ -20,20 +20,20 @@ import {
     buildCroppedRegionCanvas,
     classifyWordBoxColor,
     probeRowChevronDirection
-} from './ocr-vision.js?v=113';
+} from './ocr-vision.js?v=120';
 
 import {
     extractStructuredScorecardFromLayout,
     clusterWordsIntoRows,
     PAGE_TYPES,
     parseExtrasRow
-} from './ocr-layout.js?v=113';
+} from './ocr-layout.js?v=120';
 
-import { parseFallOfWicketRow } from './ocr-fow-engine.js?v=113';
-import { mergeAndValidateExtractions } from './ocr-validator.js?v=113';
-import { scanScreenshotWithGeminiApi, testGeminiApiKey, hasGeminiApiKey, getSavedGeminiApiKey, setSavedGeminiApiKey, clearSavedGeminiApiKey } from './ocr-gemini.js?v=113';
+import { parseFallOfWicketRow } from './ocr-fow-engine.js?v=120';
+import { mergeAndValidateExtractions } from './ocr-validator.js?v=120';
+import { scanScreenshotWithGeminiApi, testGeminiApiKey, hasGeminiApiKey, getSavedGeminiApiKey, setSavedGeminiApiKey, clearSavedGeminiApiKey } from './ocr-gemini.js?v=120';
 export { testGeminiApiKey, hasGeminiApiKey, getSavedGeminiApiKey, setSavedGeminiApiKey, clearSavedGeminiApiKey };
-import { learnFromGeminiFrame, learnLayoutPriors, applyLearnedCorrectionsToFrame, learnFromUserSave, getOcrBrainSummary, resetOcrBrain } from './ocr-learner.js?v=113';
+import { learnFromGeminiFrame, learnLayoutPriors, applyLearnedCorrectionsToFrame, learnFromUserSave, getOcrBrainSummary, resetOcrBrain } from './ocr-learner.js?v=120';
 export { learnFromUserSave, getOcrBrainSummary, resetOcrBrain };
 
 let scriptLoadPromise = null;
@@ -511,95 +511,119 @@ export function scanScorecardScreenshots(files, options = {}) {
 
         const frames = [];
         const allStageLogs = [];
-        const fallbackNotes = [];
-        const learnedFixNotes = [];
+        const apiErrors = [];
         let geminiFrames = 0;
-        let offlineFrames = 0;
-        let learnedFixesApplied = 0;
         let learnedNewPlayers = 0;
-        let offlineWarmed = false;
 
-        const canTryGemini = hasGeminiApiKey() && (typeof navigator === 'undefined' || navigator.onLine !== false);
+        // V120 API-ONLY MODE: Offline Tesseract OCR is disabled; Self-Learning Brain stays active!
+        if (!hasGeminiApiKey()) {
+            return {
+                scanMode,
+                scanModeLabel: 'API Key Required',
+                engineUsed: 'api_blocked',
+                apiFallbackReason: 'Gemini API Key not set — tap "🔑 Add AI Key" to paste your key (Offline OCR is disabled).',
+                unsupported: false,
+                sectionNotFound: false,
+                batters: [], updatedBatters: [], bowlers: [], updatedBowlers: [],
+                allBatters: [], allBowlers: [], fow: [],
+                warnings: ['Gemini API Key not set — tap "🔑 Add AI Key" to paste your key.'],
+                checks: [], repairs: [], dedupeLog: [],
+                qualityReport: null,
+                stageLogs: [{ stage: 'api_key_check', durationMs: 0, error: 'No Gemini API key' }]
+            };
+        }
 
-        for (let i = 0; i < list.length; i++) {
-            let frame = null;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            return {
+                scanMode,
+                scanModeLabel: 'Offline (API-Only)',
+                engineUsed: 'api_blocked',
+                apiFallbackReason: 'Internet connection required — Offline OCR is disabled (API-Only Mode).',
+                unsupported: false,
+                sectionNotFound: false,
+                batters: [], updatedBatters: [], bowlers: [], updatedBowlers: [],
+                allBatters: [], allBowlers: [], fow: [],
+                warnings: ['Internet connection required — Offline OCR is disabled.'],
+                checks: [], repairs: [], dedupeLog: [],
+                qualityReport: null,
+                stageLogs: [{ stage: 'network_check', durationMs: 0, error: 'Device offline' }]
+            };
+        }
 
-            // Step 1: Automatically use Gemini Vision AI first when API key is configured & device is online!
-            if (canTryGemini) {
-                const apiRes = await scanScreenshotWithGeminiApi(list[i], {
-                    scanMode, targetInnings, targetTeam, matchTeams, onStatus, fileIndex: i, totalFiles: list.length
+        if (typeof onStatus === 'function') {
+            onStatus(list.length > 1
+                ? `Scanning ${list.length} screenshots in parallel via Gemini AI...`
+                : 'Gemini AI Vision scanning...');
+        }
+
+        // Parallel batch scanning (up to 3 concurrent API calls) for 3-4x faster multi-SS extraction!
+        const BATCH_SIZE = 3;
+        const indexedFrames = new Array(list.length);
+        for (let start = 0; start < list.length; start += BATCH_SIZE) {
+            const batch = list.slice(start, start + BATCH_SIZE);
+            await Promise.all(batch.map(async (file, offset) => {
+                const idx = start + offset;
+                const apiRes = await scanScreenshotWithGeminiApi(file, {
+                    scanMode, targetInnings, targetTeam, matchTeams,
+                    onStatus: list.length === 1 ? onStatus : null,
+                    fileIndex: idx, totalFiles: list.length
                 });
                 if (apiRes.ok && apiRes.frame) {
-                    frame = apiRes.frame;
+                    indexedFrames[idx] = apiRes.frame;
                     geminiFrames++;
-                    // TEACHER: Automatically teach Offline OCR from this verified Gemini AI extraction!
-                    const teachRes = learnFromGeminiFrame(frame, matchTeams);
+                    // TEACHER: Self-Learning Brain + Automatic Firebase Cloud Sync stays ACTIVE!
+                    const teachRes = learnFromGeminiFrame(apiRes.frame, matchTeams);
                     learnedNewPlayers += (teachRes.newPlayers || 0);
-                } else if (apiRes.fallbackReason && apiRes.fallbackReason !== 'no_api_key') {
-                    fallbackNotes.push(apiRes.fallbackReason);
+                } else {
+                    apiErrors.push(apiRes.fallbackReason || `SS ${idx + 1}: Gemini API failed`);
                 }
-            }
+            }));
+        }
 
-            // Step 2: Seamless automatic fallback to Offline Tesseract OCR (boosted by Local Self-Learning Brain!)
-            if (!frame) {
-                if (!offlineWarmed) {
-                    if (typeof onStatus === 'function') {
-                        onStatus(canTryGemini ? 'Switching seamlessly to Self-Learning Offline OCR...' : 'Warming offline V108 Self-Learning OCR worker...');
-                    }
-                    await warmupOcrEngine();
-                    offlineWarmed = true;
-                }
-                frame = await scanSingleScreenshotFile(list[i], {
-                    scanMode, targetInnings, targetTeam, matchTeams, onStatus, fileIndex: i, totalFiles: list.length
-                });
-                offlineFrames++;
-
-                // STUDENT: Apply learned player spellings & typo corrections to Offline OCR output
-                const stuRes = applyLearnedCorrectionsToFrame(frame, knownPlayerNames);
-                if (stuRes.appliedCount > 0) {
-                    learnedFixesApplied += stuRes.appliedCount;
-                    learnedFixNotes.push(...stuRes.fixes);
-                }
-                // Learn phone-specific column centers whenever headers were calibrated cleanly
-                if ((frame.calibratedHeaders || 0) > 0 && frame.provider) {
-                    learnLayoutPriors(frame.provider, frame.visualProfile?.aspectBucket || 'standard', {
-                        batCols: frame.activeBatCols,
-                        bowlCols: frame.activeBowlCols,
-                        sessionCols: frame.activeSessionCols
-                    });
-                }
+        for (let i = 0; i < indexedFrames.length; i++) {
+            const f = indexedFrames[i];
+            if (!f) continue;
+            frames.push(f);
+            if (Array.isArray(f.stageLogs)) {
+                allStageLogs.push({ fileIndex: i, fileName: list[i]?.name || `ss_${i + 1}`, stages: f.stageLogs });
             }
+        }
 
-            frames.push(frame);
-            if (Array.isArray(frame.stageLogs)) {
-                allStageLogs.push({ fileIndex: i, fileName: list[i]?.name || `ss_${i + 1}`, stages: frame.stageLogs });
-            }
+        if (frames.length === 0) {
+            const errMsg = apiErrors[0] || 'Gemini API scan failed — please check your API key or network.';
+            return {
+                scanMode,
+                scanModeLabel: 'API Scan Failed',
+                engineUsed: 'api_error',
+                apiFallbackReason: errMsg,
+                unsupported: false,
+                sectionNotFound: false,
+                batters: [], updatedBatters: [], bowlers: [], updatedBowlers: [],
+                allBatters: [], allBowlers: [], fow: [],
+                warnings: apiErrors.length ? apiErrors : [errMsg],
+                checks: [], repairs: [], dedupeLog: [],
+                qualityReport: null,
+                stageLogs: [{ stage: 'gemini_api', durationMs: 0, error: errMsg }]
+            };
         }
 
         const merged = mergeAndValidateExtractions(frames, existingBatKeys, existingBowlKeys, {
             scanMode, targetInnings, format, matchTeams, existingMatchMeta, existingSquadMeta, existingBatKeysByInn, existingBowlKeysByInn, existingBatRows, existingBowlRows, existingBatRowsByInn, existingBowlRowsByInn, resolvePlayerId, resolvePlayerProfile
         });
 
-        if (fallbackNotes.length > 0) {
-            merged.warnings = [...new Set([...fallbackNotes, ...(merged.warnings || [])])];
+        if (apiErrors.length > 0) {
+            merged.warnings = [...new Set([...apiErrors, ...(merged.warnings || [])])];
         }
-        if (learnedFixNotes.length > 0) {
-            merged.repairs = [...learnedFixNotes, ...(merged.repairs || [])];
-        }
-
-        const engineUsed = geminiFrames > 0 && offlineFrames === 0
-            ? 'gemini_api'
-            : (geminiFrames > 0 ? 'hybrid' : 'offline_tesseract');
 
         const primaryProfile = frames[0]?.visualProfile || {};
         const qualityReport = frames[0]?.qualityReport || null;
         return {
             ...merged,
-            engineUsed,
-            apiFallbackReason: fallbackNotes[0] || null,
+            engineUsed: 'gemini_api',
+            apiFallbackReason: apiErrors[0] || null,
             geminiFrames,
-            offlineFrames,
-            learnedFixesApplied,
+            offlineFrames: 0,
+            learnedFixesApplied: 0,
             learnedNewPlayers,
             brainSummary: getOcrBrainSummary(),
             framesCount: frames.length,

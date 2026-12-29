@@ -14,10 +14,10 @@ import {
     parseDismissalLineText,
     parseInningsTotalString,
     matchTeamToInnings
-} from './ocr-layout.js?v=113';
-import { parseCricketOverBall, getPhaseKeyForOverBall } from './ocr-fow-engine.js?v=113';
+} from './ocr-layout.js?v=120';
+import { parseCricketOverBall, getPhaseKeyForOverBall } from './ocr-fow-engine.js?v=120';
 
-export const GEMINI_MODULE_VERSION = 'v113';
+export const GEMINI_MODULE_VERSION = 'v120';
 export const GEMINI_API_KEY_STORAGE = 'pitchstats_gemini_api_key_v1';
 export const GEMINI_MODEL_CACHE_KEY = 'pitchstats_gemini_active_model_v2';
 
@@ -168,13 +168,13 @@ async function fileToBase64Payload(file) {
         originalWidth = bmp.width;
         originalHeight = bmp.height;
         const maxSide = Math.max(bmp.width, bmp.height);
-        const scale = maxSide > 1920 ? (1920 / maxSide) : 1;
+        const scale = maxSide > 1280 ? (1280 / maxSide) : 1;
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(bmp.width * scale));
         canvas.height = Math.max(1, Math.round(bmp.height * scale));
         const ctx = canvas.getContext('2d');
         ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
         canvas.width = canvas.height = 0;
         bmp.close();
         const b64 = dataUrl.split(',')[1];
@@ -203,32 +203,37 @@ function buildCricketExtractionPrompt(options = {}) {
     const scanMode = options.scanMode || 'auto';
     const matchTeams = options.matchTeams || {};
     const teamHint = (matchTeams[1] || matchTeams[2])
-        ? `Known match teams: Innings 1 = "${matchTeams[1] || 'Unknown'}", Innings 2 = "${matchTeams[2] || 'Unknown'}".`
+        ? `Match teams: Innings 1 = "${matchTeams[1] || 'Unknown'}", Innings 2 = "${matchTeams[2] || 'Unknown'}".`
         : '';
 
-    return `You are a precision cricket scorecard OCR extractor for CREX and Cricbuzz mobile screenshots.
+    return `Extract cricket scorecard data from this CREX or Cricbuzz mobile screenshot into strict JSON.
 ${teamHint}
-Requested scanMode: "${scanMode}" ("auto" = extract everything visible; "bat" = batting + extras + total + headers; "bowl" = bowling + headers; "fow" = fall of wickets + headers; "session" = CREX session tables + headers).
+scanMode: "${scanMode}" ("auto"=all visible sections; "bat"=batting+extras+total+headers; "bowl"=bowling+headers; "fow"=fall of wickets+headers; "session"=CREX session tables+headers).
 
-CRITICAL RULES:
-1. EXPANDED VS COLLAPSED TEAM HEADERS:
-   - If two team header bars appear (e.g., "Sydney Sixers 169-7 (20.0) v" collapsed and "Brisbane Heat 142-6 (20.0) ^" expanded), return BOTH in "inningsHeaders", with "isExpanded": true ONLY on the team whose accordion chevron points UP (^) or whose Batter/Bowler/FOW table is directly underneath.
-   - Set "expandedTeam" to that expanded team's exact name. Never mix the collapsed team's score with the expanded team's batters!
-2. TOTAL & EXTRAS:
-   - Read "total" strictly from the "Total 142-6 (20.0)" row or the expanded team's header bar. NEVER calculate total by summing batter runs.
-   - Read "extras" strictly from the "Extras" row (e.g. "Extras 8 b 0, lb 3, w 5, nb 0, p 0" -> total: 8, b: 0, lb: 3, w: 5, nb: 0, p: 0). Ignore "Catch Drops (N)".
-3. FULL DISMISSAL TEXT:
-   - Keep verbatim dismissal text for every batter: e.g. "c Lachlan Shaw b Joel Davies", "lbw b Jack Edwards", "b Joel Davies", "c and b Spencer Johnson", "run out (Peirson)", "Not out". Never shorten catches to "OUT".
-   - Set status to "not_out" for "not out"/"batting", "retired_hurt" for "retired hurt", "run_out" for "run out", else "out".
-4. FALL OF WICKETS & PARTNERSHIPS:
-   - Extract "fow" ONLY from the "Fall of Wickets" table. NEVER create batters from "Fall of Wickets", "Did not bat", "Powerplay", or "Partnerships" rows!
-   - Normalize each FOW entry to numeric wicket (1..10), numeric score (team runs), string over ("0.1", "10.2", "18.2"), and clean batsman name (without (c)/(wk)).
-5. CREX SESSION TABLES (if visible):
-   - Extract each innings' session table rows (e.g. 6 overs, 10 overs, 15 overs, 20 overs) with numeric over, min, max, open, pass.
-6. UNSUPPORTED PAGES:
-   - Only mark "unsupported": true if the screenshot is clearly Squads/Commentary/Graphs/Points Table/Non-cricket with zero scorecard/session/FOW data.
+STRICT ANTI-CONFUSION RULES:
+1. EXPANDED vs COLLAPSED TEAM HEADERS:
+   - If two team header bars appear (e.g. "Sydney Sixers 169-7 (20.0) v" collapsed and "Brisbane Heat 142-6 (20.0) ^" expanded), include BOTH in "inningsHeaders".
+   - Set "isExpanded": true ONLY on the team whose chevron points UP (^) or whose Batter/Bowler/FOW table is directly below it. Set "expandedTeam" to that exact team name.
+   - NEVER assign the collapsed team's runs/wickets to the expanded team's batters.
+2. EXTRAS ROW (CRITICAL — NEVER SKIP):
+   - Always check directly below the last batter for the "Extras" row (e.g. "Extras 8 b 0, lb 3, w 5, nb 0, p 0" or "Extras 10 (b 1, lb 1, w 8)").
+   - Return exact integer "total" AND exact integers for "b", "lb", "w", "nb", "p" plus "detail" (e.g. "b 1, lb 1, w 8"). Ignore "Catch Drops (N)".
+   - Double-check: when all batters and Extras are visible, sum(batters.r) + extras.total MUST equal total.runs!
+3. TOTAL ROW:
+   - Read "total" strictly from the "Total" row (e.g. "176-7 (20.0)") or the expanded team's header bar. Never guess total.
+4. BATTERS (EXACT ORDER, FULL DISMISSAL TEXT):
+   - Extract EVERY visible batter row in exact top-to-bottom order with integer r, b, fours, sixes, numeric sr.
+   - Keep full dismissal text verbatim: e.g. "c Lachlan Shaw b Joel Davies", "lbw b Jack Edwards", "b Daniel Sams", "c and b Spencer Johnson", "run out (Sutherland/Bairstow)", "Not out".
+   - status: "not_out" if not out/batting, "retired_hurt" if retired hurt, "run_out" if run out, else "out".
+   - NEVER create batters from "Did not bat", "Fall of Wickets", "Powerplay", or "Partnerships".
+5. BOWLERS & FOW & SESSIONS:
+   - Extract EVERY visible bowler row in exact order (o, m, r, w, er).
+   - Extract EVERY visible Fall of Wickets row (wicket 1..10, score, over like "0.1" or "18.2", clean batsman name).
+   - Extract CREX session table rows (over, min, max, open, pass) if visible.
+6. UNSUPPORTED:
+   - Only set "unsupported": true if there is zero scorecard/session/FOW data (e.g. commentary/squads/points table).
 
-Return ONLY valid JSON matching this exact schema (use null or [] if a section is not visible in this screenshot):
+Return ONLY valid JSON (use null or [] when a section is not visible):
 {
   "pageType": "scorecard" | "summary_session" | "unsupported",
   "unsupported": false,
@@ -236,22 +241,22 @@ Return ONLY valid JSON matching this exact schema (use null or [] if a section i
   "matchResult": { "winner": null, "margin": null, "margin_type": null, "method": null },
   "expandedTeam": null,
   "inningsHeaders": [
-    { "inningsNumber": 1, "team": "Sydney Sixers", "runs": 169, "wkts": 7, "overs": "20.0", "isExpanded": false }
+    { "inningsNumber": 1, "team": "Team Name", "runs": 176, "wkts": 7, "overs": "20.0", "isExpanded": true }
   ],
   "total": { "runs": null, "wkts": null, "overs": null, "source": "total_row" },
   "extras": { "total": null, "b": 0, "lb": 0, "w": 0, "nb": 0, "p": 0, "detail": "" },
   "batters": [
-    { "name": "Hugh Weibgen", "isCaptain": false, "isKeeper": false, "r": 0, "b": 1, "fours": 0, "sixes": 0, "sr": 0, "status": "out", "dismissalText": "c Lachlan Shaw b Joel Davies", "dismissedBy": "Joel Davies" }
+    { "name": "David Warner", "isCaptain": false, "isKeeper": false, "r": 40, "b": 25, "fours": 5, "sixes": 2, "sr": 160.0, "status": "out", "dismissalText": "c Harry Manenti b Matt Hennig", "dismissedBy": "Matt Hennig" }
   ],
   "bowlers": [
-    { "name": "Joel Davies", "o": 4, "m": 0, "r": 25, "w": 2, "er": 6.2 }
+    { "name": "Mustafizur Rahman", "o": 4, "m": 0, "r": 30, "w": 1, "er": 7.5 }
   ],
   "fow": [
-    { "wicket": 1, "score": 0, "over": "0.1", "batsman": "Hugh Weibgen" }
+    { "wicket": 1, "score": 25, "over": "3.2", "batsman": "Matthew Gilkes" }
   ],
   "didNotBat": [],
   "sessionTables": {
-    "1": { "team": null, "rows": [ { "over": 6, "min": null, "max": null, "open": null, "pass": 48 } ] },
+    "1": { "team": null, "rows": [] },
     "2": { "team": null, "rows": [] }
   }
 }`;
@@ -385,17 +390,30 @@ export function convertGeminiPayloadToFrame(rawJson, options = {}) {
         };
     }
 
-    // Extras
+    // Extras (handles object, numeric, or raw string like "10 (b 1, lb 1, w 8)")
     let extras = null;
-    if (allowBat && rawJson.extras && typeof rawJson.extras === 'object') {
-        const ex = rawJson.extras;
-        const b = toIntOrNull(ex.b) || 0;
-        const lb = toIntOrNull(ex.lb) || 0;
-        const w = toIntOrNull(ex.w) || 0;
-        const nb = toIntOrNull(ex.nb) || 0;
-        const p = toIntOrNull(ex.p) || 0;
+    if (allowBat && rawJson.extras !== null && rawJson.extras !== undefined) {
+        const ex = (typeof rawJson.extras === 'object') ? rawJson.extras : { total: rawJson.extras, detail: String(rawJson.extras) };
+        const rawDetailStr = String(ex.detail || '');
+        const grabPart = (val, rx) => {
+            const n = toIntOrNull(val);
+            if (n !== null && n > 0) return n;
+            const m = rawDetailStr.match(rx);
+            return m ? (parseInt(m[1], 10) || 0) : (n || 0);
+        };
+        const b = grabPart(ex.b, /(?:^|[,\s(])b\s*(\d+)/i);
+        const lb = grabPart(ex.lb, /\blb\s*(\d+)/i);
+        const w = grabPart(ex.w ?? ex.wd, /\b(?:w|wd)\s*(\d+)/i);
+        const nb = grabPart(ex.nb, /\bnb\s*(\d+)/i);
+        const p = grabPart(ex.p ?? ex.pen, /\b(?:p|pen)\s*(\d+)/i);
         const partsSum = b + lb + w + nb + p;
-        const extTot = toIntOrNull(ex.total) ?? (partsSum > 0 ? partsSum : null);
+        let extTot = toIntOrNull(ex.total);
+        if (extTot === null && typeof ex.total === 'string') {
+            const mLead = ex.total.match(/(\d+)/);
+            if (mLead) extTot = parseInt(mLead[1], 10);
+        }
+        if (extTot === null && partsSum > 0) extTot = partsSum;
+        if (extTot === 0 && partsSum > 0) extTot = partsSum;
         if (extTot !== null && extTot >= 0 && extTot <= 150) {
             const parts = [];
             if (b > 0) parts.push(`b ${b}`);
@@ -685,6 +703,7 @@ export async function scanScreenshotWithGeminiApi(file, options = {}) {
                 triedModels.add(model);
 
                 const attempts = [
+                    { temperature: 0.0, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 } },
                     { temperature: 0.0, responseMimeType: 'application/json' },
                     { temperature: 0.0 }
                 ];
