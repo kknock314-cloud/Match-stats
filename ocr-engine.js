@@ -298,7 +298,7 @@ async function refineFowFromOriginalCrop(handle, source, visualProfile, extracte
 }
 
 async function scanSingleScreenshotFile(file, options = {}) {
-    const { scanMode = 'auto', targetInnings = 1, onStatus = null, fileIndex = 0, totalFiles = 1 } = options;
+    const { scanMode = 'auto', targetInnings = 1, targetTeam = '', onStatus = null, fileIndex = 0, totalFiles = 1 } = options;
     const stageLogs = [];
     let source = null;
 
@@ -351,7 +351,7 @@ async function scanSingleScreenshotFile(file, options = {}) {
                     }
                 }
 
-                const extracted = extractStructuredScorecardFromLayout(allWords, visualProfile, { scanMode, targetInnings });
+                const extracted = extractStructuredScorecardFromLayout(allWords, visualProfile, { scanMode, targetInnings, targetTeam });
 
                 if ((scanMode === 'auto' || scanMode === 'session') && extracted.pageType === PAGE_TYPES.SUMMARY_SESSION) {
                     await refineSessionPassCells(handle, source, visualProfile, extracted);
@@ -441,9 +441,13 @@ export function scanScorecardScreenshots(files, options = {}) {
             scanMode = 'auto',
             targetInnings = 1,
             format = 'T20',
+            targetTeam = '',
             existingMatchMeta = null,
             existingBatKeys = new Set(),
             existingBowlKeys = new Set(),
+            existingBatRows = [],
+            existingBowlRows = [],
+            resolvePlayerId = null,
             onStatus = null
         } = options;
 
@@ -465,7 +469,7 @@ export function scanScorecardScreenshots(files, options = {}) {
         const allStageLogs = [];
         for (let i = 0; i < list.length; i++) {
             const frame = await scanSingleScreenshotFile(list[i], {
-                scanMode, targetInnings, onStatus, fileIndex: i, totalFiles: list.length
+                scanMode, targetInnings, targetTeam, onStatus, fileIndex: i, totalFiles: list.length
             });
             frames.push(frame);
             if (Array.isArray(frame.stageLogs)) {
@@ -474,7 +478,7 @@ export function scanScorecardScreenshots(files, options = {}) {
         }
 
         const merged = mergeAndValidateExtractions(frames, existingBatKeys, existingBowlKeys, {
-            scanMode, targetInnings, format, existingMatchMeta
+            scanMode, targetInnings, format, existingMatchMeta, resolvePlayerId, existingBatRows, existingBowlRows
         });
 
         const primaryProfile = frames[0]?.visualProfile || {};

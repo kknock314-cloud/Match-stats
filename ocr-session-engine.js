@@ -411,29 +411,38 @@ export function fillMissingFinalSessionFromTotal(innObj) {
     const r20 = toPos(innObj.ov20);
     const oversNum = toPos(innObj.overs);
 
-    if (totalRuns !== null && totalRuns > 0) {
-        if (r6 !== null && r10 !== null && r15 !== null && (r20 === null || r20 === 0)) {
-            const sum15 = r6 + r10 + r15;
-            const rem = totalRuns - sum15;
-            if (rem > 0 || (rem === 0 && oversNum !== null && oversNum > 15)) {
-                innObj.ov20 = rem;
-                const endLbl = oversNum !== null && oversNum > 15 && oversNum < 20 ? String(oversNum) : '20';
-                if (!Array.isArray(innObj.partialSessions)) innObj.partialSessions = [];
-                if (!innObj.partialSessions.some(p => p?.startOver === 16)) {
-                    innObj.partialSessions.push({
-                        phase: `16-${endLbl}`,
-                        startOver: 16,
-                        endOver: endLbl,
-                        runs: rem,
-                        source: 'derived_from_total',
-                        split_available: true
-                    });
-                }
+    // Strictly derive final phase from observed session milestones + authoritative total (never guess earlier phases!)
+    // Also recalculates a stale previously-derived ov20 (e.g. 31 from stale 134 -> 39 once total is fixed to 142).
+    if (totalRuns !== null && totalRuns > 0 && r6 !== null && r10 !== null && r15 !== null) {
+        const sum15 = r6 + r10 + r15;
+        const rem = totalRuns - sum15;
+        const derivedSlot = Array.isArray(innObj.partialSessions)
+            ? innObj.partialSessions.find(p => p?.startOver === 16 && p?.source === 'derived_from_total')
+            : null;
+        const isMissingOrStaleDerived = (r20 === null || r20 === 0) || (derivedSlot && (sum15 + r20 !== totalRuns));
+
+        if (isMissingOrStaleDerived && (rem > 0 || (rem === 0 && oversNum !== null && oversNum > 15))) {
+            innObj.ov20 = rem;
+            const endLbl = oversNum !== null && oversNum > 15 && oversNum < 20 ? String(oversNum) : '20';
+            if (!Array.isArray(innObj.partialSessions)) innObj.partialSessions = [];
+            if (derivedSlot) {
+                derivedSlot.runs = rem;
+                derivedSlot.phase = `16-${endLbl}`;
+                derivedSlot.endOver = endLbl;
+            } else {
+                innObj.partialSessions.push({
+                    phase: `16-${endLbl}`,
+                    startOver: 16,
+                    endOver: endLbl,
+                    runs: rem,
+                    source: 'derived_from_total',
+                    split_available: true
+                });
             }
-        } else if (r6 !== null && r10 !== null && r15 === null && r20 === null && oversNum !== null && oversNum > 10 && oversNum <= 15) {
-            const rem = totalRuns - (r6 + r10);
-            if (rem >= 0) innObj.ov15 = rem;
         }
+    } else if (totalRuns !== null && totalRuns > 0 && r6 !== null && r10 !== null && r15 === null && r20 === null && oversNum !== null && oversNum > 10 && oversNum <= 15) {
+        const rem = totalRuns - (r6 + r10);
+        if (rem >= 0) innObj.ov15 = rem;
     }
 
     const totalWkts = toPos(innObj.wkts);

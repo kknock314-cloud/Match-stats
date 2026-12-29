@@ -472,3 +472,170 @@ export function runV103OptionalBatOrderSuite() {
     console.table(results);
     return { passed, total: results.length, results };
 }
+
+
+import { parseInningsTotalString, normalizeDismissalOcrText } from './ocr-layout.js';
+import { buildPlayerDedupeKeys } from './ocr-validator.js';
+
+export function runV104BrhScorecardFixesSuite() {
+    const results = [];
+    const chk = (group, name, exp, act) => {
+        const e = JSON.stringify(exp), a = JSON.stringify(act);
+        results.push({ group, name, pass: e === a, expected: e, actual: a });
+    };
+
+    const bc = CANONICAL_LAYOUT_PRIORS['cricbuzz-dark'].batCols;
+    const wc = CANONICAL_LAYOUT_PRIORS['cricbuzz-dark'].bowlCols;
+    const profCb = { provider: 'cricbuzz-dark', theme: 'dark', activeInnings: 2, gestureTopY: 0.968 };
+
+    const brhBatWords = [
+        mkW('Sydney', 0.08, 0.22), mkW('Sixers', 0.18, 0.22), mkW('169-7', 0.75, 0.22), mkW('(20.0)', 0.86, 0.22),
+        mkW('Brisbane', 0.09, 0.28), mkW('Heat', 0.20, 0.28), mkW('142-6', 0.75, 0.28), mkW('(20.0)', 0.86, 0.28),
+        mkW('Batter', 0.08, 0.32), mkW('R', bc.r, 0.32), mkW('B', bc.b, 0.32), mkW('4s', bc.fours, 0.32), mkW('6s', bc.sixes, 0.32), mkW('SR', bc.sr, 0.32),
+        mkW('Hugh', 0.07, 0.36, 'player_link_blue'), mkW('Weibgen', 0.17, 0.36, 'player_link_blue'), mkW('0', bc.r, 0.36), mkW('1', bc.b, 0.36), mkW('0', bc.fours, 0.36), mkW('0', bc.sixes, 0.36), mkW('0', bc.sr, 0.36),
+        mkW('c', 0.04, 0.38, 'stat_primary'), mkW('Lachlan', 0.11, 0.38, 'stat_primary'), mkW('Shaw', 0.19, 0.38, 'stat_primary'), mkW('b', 0.24, 0.38, 'stat_primary'), mkW('Joel', 0.29, 0.38, 'stat_primary'), mkW('Davies', 0.37, 0.38, 'stat_primary'),
+        mkW('Jack', 0.07, 0.41, 'player_link_blue'), mkW('Wildermuth', 0.18, 0.41, 'player_link_blue'), mkW('31', bc.r, 0.41), mkW('27', bc.b, 0.41), mkW('3', bc.fours, 0.41), mkW('0', bc.sixes, 0.41), mkW('114.81', bc.sr, 0.41),
+        mkW('©', 0.04, 0.43, 'stat_primary'), mkW('Joel', 0.10, 0.43, 'stat_primary'), mkW('Davies', 0.18, 0.43, 'stat_primary'), mkW('b', 0.24, 0.43, 'stat_primary'), mkW('Ben', 0.29, 0.43, 'stat_primary'), mkW('Dwarshuis', 0.38, 0.43, 'stat_primary'),
+        mkW('Tim', 0.07, 0.47, 'player_link_blue'), mkW('Robinson', 0.16, 0.47, 'player_link_blue'), mkW('1', bc.r, 0.47), mkW('2', bc.b, 0.47), mkW('0', bc.fours, 0.47), mkW('0', bc.sixes, 0.47), mkW('50', bc.sr, 0.47),
+        mkW('b', 0.04, 0.49, 'stat_primary'), mkW('Joel', 0.09, 0.49, 'stat_primary'), mkW('Davies', 0.16, 0.49, 'stat_primary'),
+        mkW('Nathan', 0.08, 0.53, 'player_link_blue'), mkW('McSweeney', 0.20, 0.53, 'player_link_blue'), mkW('(c)', 0.30, 0.53, 'player_link_blue'), mkW('43', bc.r, 0.53), mkW('37', bc.b, 0.53), mkW('4', bc.fours, 0.53), mkW('0', bc.sixes, 0.53), mkW('116.22', bc.sr, 0.53),
+        mkW('lbw', 0.06, 0.55, 'stat_primary'), mkW('b', 0.11, 0.55, 'stat_primary'), mkW('Jack', 0.16, 0.55, 'stat_primary'), mkW('Edwards', 0.24, 0.55, 'stat_primary'),
+        mkW('Bevon', 0.08, 0.58, 'player_link_blue'), mkW('Jacobs', 0.17, 0.58, 'player_link_blue'), mkW('25', bc.r, 0.58), mkW('23', bc.b, 0.58), mkW('1', bc.fours, 0.58), mkW('1', bc.sixes, 0.58), mkW('108.7', bc.sr, 0.58),
+        mkW('not', 0.06, 0.60, 'stat_primary'), mkW('out', 0.11, 0.60, 'stat_primary'),
+        mkW('Marnus', 0.08, 0.64, 'player_link_blue'), mkW('Labuschagne', 0.21, 0.64, 'player_link_blue'), mkW('11', bc.r, 0.64), mkW('10', bc.b, 0.64), mkW('2', bc.fours, 0.64), mkW('0', bc.sixes, 0.64), mkW('110', bc.sr, 0.64),
+        mkW('c', 0.04, 0.66, 'stat_primary'), mkW('Jack', 0.10, 0.66, 'stat_primary'), mkW('Edwards', 0.19, 0.66, 'stat_primary'), mkW('b', 0.26, 0.66, 'stat_primary'), mkW('Chris', 0.32, 0.66, 'stat_primary'), mkW('Jordan', 0.40, 0.66, 'stat_primary'),
+        mkW('Max', 0.07, 0.69, 'player_link_blue'), mkW('Bryant', 0.15, 0.69, 'player_link_blue'), mkW('19', bc.r, 0.69), mkW('14', bc.b, 0.69), mkW('2', bc.fours, 0.69), mkW('1', bc.sixes, 0.69), mkW('135.71', bc.sr, 0.69),
+        mkW('Josh', 0.08, 0.71, 'stat_primary'), mkW('Philippe', 0.18, 0.71, 'stat_primary'), mkW('b', 0.25, 0.71, 'stat_primary'), mkW('Jack', 0.31, 0.71, 'stat_primary'), mkW('Edwards', 0.40, 0.71, 'stat_primary'),
+        mkW('Tom', 0.07, 0.75, 'player_link_blue'), mkW('Curran', 0.15, 0.75, 'player_link_blue'), mkW('4', bc.r, 0.75), mkW('6', bc.b, 0.75), mkW('0', bc.fours, 0.75), mkW('0', bc.sixes, 0.75), mkW('66.67', bc.sr, 0.75),
+        mkW('not', 0.06, 0.77, 'stat_primary'), mkW('out', 0.11, 0.77, 'stat_primary'),
+        mkW('Extras', 0.08, 0.80), mkW('8', 0.58, 0.80), mkW('b', 0.62, 0.80), mkW('0,', 0.65, 0.80), mkW('lb', 0.69, 0.80), mkW('3,', 0.73, 0.80), mkW('w', 0.77, 0.80), mkW('5,', 0.80, 0.80), mkW('nb', 0.85, 0.80), mkW('0,', 0.89, 0.80), mkW('p', 0.92, 0.80), mkW('0', 0.95, 0.80),
+        mkW('Total', 0.08, 0.84), mkW('142-6', 0.77, 0.84), mkW('(20.0)', 0.88, 0.84)
+    ];
+
+    const brhBowlFowWords = [
+        mkW('Bowler', 0.08, 0.30), mkW('O', wc.o, 0.30), mkW('M', wc.m, 0.30), mkW('R', wc.r, 0.30), mkW('W', wc.w, 0.30), mkW('ER', wc.er, 0.30),
+        mkW('Joel', 0.07, 0.34, 'player_link_blue'), mkW('Davies', 0.16, 0.34, 'player_link_blue'), mkW('4', wc.o, 0.34), mkW('0', wc.m, 0.34), mkW('25', wc.r, 0.34), mkW('2', wc.w, 0.34), mkW('6.2', wc.er, 0.34),
+        mkW('Sean', 0.07, 0.38, 'player_link_blue'), mkW('Abbott', 0.16, 0.38, 'player_link_blue'), mkW('2', wc.o, 0.38), mkW('0', wc.m, 0.38), mkW('17', wc.r, 0.38), mkW('0', wc.w, 0.38), mkW('8.5', wc.er, 0.38),
+        mkW('Jack', 0.07, 0.42, 'player_link_blue'), mkW('Edwards', 0.16, 0.42, 'player_link_blue'), mkW('4', wc.o, 0.42), mkW('0', wc.m, 0.42), mkW('30', wc.r, 0.42), mkW('2', wc.w, 0.42), mkW('7.5', wc.er, 0.42),
+        mkW('Ben', 0.07, 0.46, 'player_link_blue'), mkW('Dwarshuis', 0.17, 0.46, 'player_link_blue'), mkW('3', wc.o, 0.46), mkW('0', wc.m, 0.46), mkW('28', wc.r, 0.46), mkW('1', wc.w, 0.46), mkW('9.3', wc.er, 0.46),
+        mkW('Jafer', 0.07, 0.50, 'player_link_blue'), mkW('Chohan', 0.16, 0.50, 'player_link_blue'), mkW('3', wc.o, 0.50), mkW('0', wc.m, 0.50), mkW('15', wc.r, 0.50), mkW('0', wc.w, 0.50), mkW('5', wc.er, 0.50),
+        mkW('Chris', 0.07, 0.54, 'player_link_blue'), mkW('Jordan', 0.16, 0.54, 'player_link_blue'), mkW('4', wc.o, 0.54), mkW('0', wc.m, 0.54), mkW('24', wc.r, 0.54), mkW('1', wc.w, 0.54), mkW('6', wc.er, 0.54),
+        mkW('Fall', 0.06, 0.58), mkW('of', 0.10, 0.58), mkW('Wickets', 0.18, 0.58), mkW('Score', 0.71, 0.58), mkW('Over', 0.90, 0.58),
+        mkW('Hugh', 0.07, 0.62, 'player_link_blue'), mkW('Weibgen', 0.17, 0.62, 'player_link_blue'), mkW('0-1', 0.71, 0.62), mkW('0.1', 0.90, 0.62),
+        mkW('Tim', 0.07, 0.66, 'player_link_blue'), mkW('Robinson', 0.17, 0.66, 'player_link_blue'), mkW('2-2', 0.71, 0.66), mkW('0.4', 0.90, 0.66),
+        mkW('Jack', 0.07, 0.70, 'player_link_blue'), mkW('Wildermuth', 0.18, 0.70, 'player_link_blue'), mkW('72-3', 0.71, 0.70), mkW('10.2', 0.90, 0.70),
+        mkW('Nathan', 0.08, 0.74, 'player_link_blue'), mkW('McSweeney', 0.20, 0.74, 'player_link_blue'), mkW('81-4', 0.71, 0.74), mkW('12.4', 0.90, 0.74),
+        mkW('Marnus', 0.08, 0.78, 'player_link_blue'), mkW('Labuschagne', 0.21, 0.78, 'player_link_blue'), mkW('103-5', 0.71, 0.78), mkW('15.1', 0.90, 0.78),
+        mkW('Max', 0.07, 0.82, 'player_link_blue'), mkW('Bryant', 0.15, 0.82, 'player_link_blue'), mkW('134-6', 0.71, 0.82), mkW('18.2', 0.90, 0.82),
+        mkW('Partnerships', 0.12, 0.90),
+        mkW('Hugh', 0.07, 0.94, 'player_link_blue'), mkW('Weibgen', 0.17, 0.94, 'player_link_blue'), mkW('0(0)', 0.27, 0.94), mkW('0(1)', 0.50, 0.94), mkW('Jack', 0.72, 0.94, 'player_link_blue'), mkW('Wildermuth', 0.84, 0.94, 'player_link_blue'), mkW('0(0)', 0.93, 0.94)
+    ];
+
+    const pidLookup = (nm) => {
+        const map = { h_weibgen: 1127, n_mcsweeney: 1130, b_jacobs: 1131 };
+        return map[canonicalAliasKey(nm)] || null;
+    };
+
+    const f1 = extractStructuredScorecardFromLayout(brhBatWords, profCb, { scanMode: 'auto', targetInnings: 2, targetTeam: 'Brisbane Heat' });
+    const f1Again = extractStructuredScorecardFromLayout(brhBatWords, profCb, { scanMode: 'auto', targetInnings: 2, targetTeam: 'Brisbane Heat' });
+    const f2 = extractStructuredScorecardFromLayout(brhBowlFowWords, profCb, { scanMode: 'auto', targetInnings: 2, targetTeam: 'Brisbane Heat' });
+
+    const existingBatKeys = new Set(['pid:1127', 'alias:h_weibgen', 'hweibgen', 'pid:1130', 'alias:n_mcsweeney', 'nmcsweeney', 'pid:1131', 'alias:b_jacobs', 'bjacobs']);
+    const existingBatRows = [
+        { playerId: 1127, name: 'H Weibgen', r: 0, b: 1, fours: 0, sixes: 0 },
+        { playerId: 1130, name: 'N McSweeney', r: 43, b: 37, fours: 4, sixes: 0 },
+        { playerId: 1131, name: 'B Jacobs', r: 25, b: 23, fours: 1, sixes: 1 }
+    ];
+
+    const merged = mergeAndValidateExtractions([f1, f1Again, f2], existingBatKeys, new Set(), {
+        scanMode: 'auto',
+        targetInnings: 2,
+        resolvePlayerId: pidLookup,
+        existingBatRows,
+        existingMatchMeta: { 2: { team: 'Brisbane Heat', runs: 134, wkts: 0, overs: 20 } }
+    });
+
+    chk('Bug1', 'Re-uploading same SS twice merges cleanly: 8 batters total (5 new + 3 merged, 0 duplicates, 0 from FOW/Partnerships)',
+        { total: 8, newBats: 5, mergedBats: 3 },
+        { total: merged.allBatters.length, newBats: merged.batters.length, mergedBats: merged.updatedBatters.length }
+    );
+
+    const conflictFrame = {
+        ...f1Again,
+        batters: f1Again.batters.map(b => b.name.includes('McSweeney') ? { ...b, r: 44 } : b)
+    };
+    const conflictMerged = mergeAndValidateExtractions([f1, conflictFrame], new Set(), new Set(), {
+        scanMode: 'auto', targetInnings: 2, resolvePlayerId: pidLookup
+    });
+    const mcSweeneyRow = conflictMerged.allBatters.find(b => b.name.includes('McSweeney'));
+    chk('Bug1', 'Differing duplicate row flagged needs_review for manual check',
+        { count: 8, flagged: true, hasCheckWarn: true },
+        { count: conflictMerged.allBatters.length, flagged: !!mcSweeneyRow?.needs_review, hasCheckWarn: conflictMerged.checks.some(c => !c.ok && /Manual check/i.test(c.label)) }
+    );
+
+    chk('Bug2+3', 'Total=142, Wkts=6, Extras=8 (batters 134 + extras 8 = 142), overrides stale 134/0',
+        { runs: 142, wkts: 6, overs: 20, extras: 8 },
+        { runs: merged.totalMeta?.runs, wkts: merged.totalMeta?.wkts, overs: merged.totalMeta?.overs, extras: merged.extras?.total }
+    );
+    chk('Bug3', 'parseInningsTotalString handles both "-" and "/" formats',
+        { dash: { runs: 142, wkts: 6, overs: 20 }, slash: { runs: 142, wkts: 6, overs: 20 } },
+        {
+            dash: { runs: parseInningsTotalString('Total 142-6 (20.0)')?.runs, wkts: parseInningsTotalString('Total 142-6 (20.0)')?.wkts, overs: parseInningsTotalString('Total 142-6 (20.0)')?.overs },
+            slash: { runs: parseInningsTotalString('Total 142/6 (20)')?.runs, wkts: parseInningsTotalString('Total 142/6 (20)')?.wkts, overs: parseInningsTotalString('Total 142/6 (20)')?.overs }
+        }
+    );
+
+    const badTotalFrame = { ...f1, extras: { total: 4, b: 0, lb: 0, w: 4, nb: 0, p: 0, partsValid: true, partsSum: 4 } };
+    const mismatchRes = mergeAndValidateExtractions([badTotalFrame], new Set(), new Set(), { scanMode: 'bat', targetInnings: 2 });
+    chk('Bug2', 'Total mismatch (134 + 4 = 138 != 142) emits warning and keeps total=142',
+        { runs: 142, hasMismatchWarn: true },
+        { runs: mismatchRes.totalMeta?.runs, hasMismatchWarn: mismatchRes.warnings.some(w => /Total mismatch/i.test(w)) }
+    );
+
+    chk('Bug3', 'Full dismissal text preserved verbatim for catches, lbw, bowled',
+        [
+            'c Lachlan Shaw b Joel Davies',
+            'c Joel Davies b Ben Dwarshuis',
+            'b Joel Davies',
+            'lbw b Jack Edwards',
+            'Not out',
+            'c Jack Edwards b Chris Jordan',
+            'c Josh Philippe b Jack Edwards',
+            'Not out'
+        ],
+        merged.allBatters.map(b => b.dismissalText)
+    );
+
+    const runOutBatters = f1.batters.map((b, i) => i === 5 ? { ...b, dismissalMode: 'run_out', runOut: true, dismissalText: 'run out (Silk)', dismissedBy: '' } : b);
+    const runOutBowlers = f2.bowlers.map(bw => bw.name.includes('Jordan') ? { ...bw, w: 0 } : bw);
+    const runOutRes = mergeAndValidateExtractions([{ ...f1, batters: runOutBatters }, { ...f2, bowlers: runOutBowlers }], new Set(), new Set(), { scanMode: 'auto', targetInnings: 2 });
+    chk('Bug3', 'Bowler wkts (5) < Total wkts (6) with 1 run out passes validation cleanly',
+        { fowCount: 6, bowlCheckOk: true },
+        { fowCount: runOutRes.fow.length, bowlCheckOk: runOutRes.checks.find(c => /Bowling wickets/i.test(c.label))?.ok }
+    );
+
+    const inn2Doc = {
+        runs: 142, wkts: 6, overs: 20,
+        ov6: 36, ov10: 35, ov15: 32, ov20: 31,
+        partialSessions: [{ phase: '16-20', startOver: 16, endOver: '20', runs: 31, source: 'derived_from_total' }]
+    };
+    fillMissingFinalSessionFromTotal(inn2Doc);
+    const phaseRunSum = inn2Doc.ov6 + inn2Doc.ov10 + inn2Doc.ov15 + inn2Doc.ov20;
+    const pw = merged.phaseWkts;
+    const phaseWktSum = (pw?.ov6Wkt || 0) + (pw?.ov10Wkt || 0) + (pw?.ov15Wkt || 0) + (pw?.ov20Wkt || 0);
+    chk('Phases', 'Phase runs add up to 142 (36+35+32+39) and FOW phase wickets add up to 6 (2+0+2+2)',
+        { runs: [36, 35, 32, 39], runSum: 142, wkts: [2, 0, 2, 2], wktSum: 6 },
+        { runs: [inn2Doc.ov6, inn2Doc.ov10, inn2Doc.ov15, inn2Doc.ov20], runSum: phaseRunSum, wkts: [pw?.ov6Wkt, pw?.ov10Wkt, pw?.ov15Wkt, pw?.ov20Wkt], wktSum: phaseWktSum }
+    );
+
+    const emptySessDoc = { runs: 142, wkts: 6, overs: 20, ov6: null, ov10: null, ov15: null, ov20: null };
+    fillMissingFinalSessionFromTotal(emptySessDoc);
+    chk('Phases', 'Missing session milestones are never guessed',
+        { ov6: null, ov10: null, ov15: null, ov20: null },
+        { ov6: emptySessDoc.ov6, ov10: emptySessDoc.ov10, ov15: emptySessDoc.ov15, ov20: emptySessDoc.ov20 }
+    );
+
+    const passed = results.filter(r => r.pass).length;
+    console.table(results);
+    return { passed, total: results.length, results };
+}

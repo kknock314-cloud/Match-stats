@@ -3470,7 +3470,7 @@
                     </select>
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V103 Offline CREX/Cricbuzz + Optional Bat Order & Numeric ID • Memory only</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V104 Offline CREX/Cricbuzz + Dedupe/Total/Wickets & Full Dismissals • Memory only</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -4475,7 +4475,7 @@
                     ? (initDismissalText || 'Run Out')
                     : (initMode === 'retired_hurt'
                         ? 'Retired Hurt'
-                        : (initDismissedBy ? `b ${initDismissedBy}` : (initDismissalText || 'Out'))));
+                        : (initDismissalText || (initDismissedBy ? `b ${initDismissedBy}` : 'Out'))));
 
             card.innerHTML = `
                 <div class="crex-player-top">
@@ -4837,29 +4837,93 @@
             const host = document.getElementById(hostId);
             if (!host) return set;
             const isBowl = hostId.includes('Bowlers');
-            const selector = isBowl ? '.c-bowl-name' : '.c-bat-name';
-            host.querySelectorAll(selector).forEach(inp => {
-                const k = normalizePlayerKeyForHost(inp.value);
+            const rowSel = isBowl ? '.crex-bowl-row' : '.crex-bat-row';
+            const inpSel = isBowl ? '.c-bowl-name' : '.c-bat-name';
+            host.querySelectorAll(rowSel).forEach(row => {
+                const inp = row.querySelector(inpSel);
+                const rawName = inp?.value || '';
+                const pid = row.dataset.playerId || playerRegistry.findPlayer(rawName)?.playerId || null;
+                if (pid) set.add(`pid:${pid}`);
+                const k = normalizePlayerKeyForHost(rawName);
                 if (k) set.add(k);
-                if (isBowl) {
-                    const ak = canonicalBowlerAliasForHost(inp.value);
-                    if (ak) set.add(ak);
-                }
+                const ak = canonicalBowlerAliasForHost(rawName);
+                if (ak) { set.add(ak); set.add(`alias:${ak}`); }
             });
             return set;
         }
 
+        function getExistingRowsInHost(hostId) {
+            const out = [];
+            const host = document.getElementById(hostId);
+            if (!host) return out;
+            const isBowl = hostId.includes('Bowlers');
+            if (isBowl) {
+                host.querySelectorAll('.crex-bowl-row').forEach(row => {
+                    const name = row.querySelector('.c-bowl-name')?.value?.trim() || '';
+                    const pid = row.dataset.playerId ? Number(row.dataset.playerId) : (playerRegistry.findPlayer(name)?.playerId || null);
+                    const toN = (s) => s !== '' && !Number.isNaN(Number(s)) ? Number(s) : null;
+                    out.push({
+                        playerId: pid,
+                        name,
+                        o: toN(row.querySelector('.c-bowl-ov')?.value?.trim() || ''),
+                        m: toN(row.querySelector('.c-bowl-m')?.value?.trim() || ''),
+                        r: toN(row.querySelector('.c-bowl-r')?.value?.trim() || ''),
+                        w: toN(row.querySelector('.c-bowl-w')?.value?.trim() || '')
+                    });
+                });
+            } else {
+                host.querySelectorAll('.crex-bat-row').forEach(row => {
+                    const name = row.querySelector('.c-bat-name')?.value?.trim() || '';
+                    const pid = row.dataset.playerId ? Number(row.dataset.playerId) : (playerRegistry.findPlayer(name)?.playerId || null);
+                    const toN = (s) => s !== '' && !Number.isNaN(Number(s)) ? Number(s) : null;
+                    out.push({
+                        playerId: pid,
+                        name,
+                        r: toN(row.querySelector('.c-bat-r')?.value?.trim() || ''),
+                        b: toN(row.querySelector('.c-bat-b')?.value?.trim() || ''),
+                        fours: toN(row.querySelector('.c-bat-4s')?.value?.trim() || ''),
+                        sixes: toN(row.querySelector('.c-bat-6s')?.value?.trim() || '')
+                    });
+                });
+            }
+            return out;
+        }
+
         function mergeIntoExistingBatRow(batHost, item) {
             if (!batHost || !item?.name) return false;
+            const targetPid = item.playerId ? String(item.playerId) : (playerRegistry.findPlayer(item.name)?.playerId ? String(playerRegistry.findPlayer(item.name).playerId) : null);
             const targetK = normalizePlayerKeyForHost(item.name);
+            const targetAk = canonicalBowlerAliasForHost(item.name);
             for (const row of batHost.querySelectorAll('.crex-bat-row')) {
                 const nameInp = row.querySelector('.c-bat-name');
-                if (normalizePlayerKeyForHost(nameInp?.value) === targetK) {
-                    if (item.r != null) row.querySelector('.c-bat-r').value = item.r;
-                    if (item.b != null) row.querySelector('.c-bat-b').value = item.b;
-                    if (item.fours != null) row.querySelector('.c-bat-4s').value = item.fours;
-                    if (item.sixes != null) row.querySelector('.c-bat-6s').value = item.sixes;
-                    if (item.dismissalText) row.dataset.dismissalText = item.dismissalText;
+                const rowPid = row.dataset.playerId || (playerRegistry.findPlayer(nameInp?.value)?.playerId ? String(playerRegistry.findPlayer(nameInp.value).playerId) : null);
+                const rk = normalizePlayerKeyForHost(nameInp?.value);
+                const rak = canonicalBowlerAliasForHost(nameInp?.value);
+                const matched = (targetPid && rowPid && rowPid === targetPid) || rk === targetK || (targetAk && rak === targetAk);
+                if (matched) {
+                    if (targetPid && !row.dataset.playerId) row.dataset.playerId = targetPid;
+                    const rInp = row.querySelector('.c-bat-r');
+                    const bInp = row.querySelector('.c-bat-b');
+                    const f4Inp = row.querySelector('.c-bat-4s');
+                    const s6Inp = row.querySelector('.c-bat-6s');
+                    const hasConflict = !!item.needs_review || (
+                        (rInp.value !== '' && item.r != null && Number(rInp.value) !== Number(item.r)) ||
+                        (bInp.value !== '' && item.b != null && Number(bInp.value) !== Number(item.b))
+                    );
+                    if (!hasConflict) {
+                        if (item.r != null) rInp.value = item.r;
+                        if (item.b != null) bInp.value = item.b;
+                        if (item.fours != null) f4Inp.value = item.fours;
+                        if (item.sixes != null) s6Inp.value = item.sixes;
+                    } else {
+                        row.style.borderColor = 'rgba(245, 158, 11, 0.85)';
+                        row.dataset.needsReview = '1';
+                    }
+                    const incDism = String(item.dismissalText || '').trim();
+                    const curDism = String(row.dataset.dismissalText || '').trim();
+                    if (incDism && (!curDism || /^out$/i.test(curDism) || incDism.length > curDism.length)) {
+                        row.dataset.dismissalText = incDism;
+                    }
                     if (item.dismissedBy) row.dataset.dismissedBy = item.dismissedBy;
                     if (item.dismissalMode) {
                         row.dataset.dismissalMode = item.dismissalMode;
@@ -4869,11 +4933,12 @@
                         const lbl = row.querySelector('.c-bat-mode-lbl');
                         if (btn) { btn.textContent = meta.label; btn.className = `crex-flag-btn c-bat-cycle-btn ${meta.cls}`; }
                         if (lbl) {
-                            lbl.textContent = item.dismissalText || (item.dismissedBy ? `b ${item.dismissedBy}` : meta.sub);
-                            lbl.style.color = meta.subColor;
+                            const bestText = row.dataset.dismissalText || (row.dataset.dismissedBy ? `b ${row.dataset.dismissedBy}` : meta.sub);
+                            lbl.textContent = hasConflict ? `⚠ Check diff • ${bestText}` : bestText;
+                            lbl.style.color = hasConflict ? '#fbbf24' : meta.subColor;
                         }
                     }
-                    row.querySelector('.c-bat-sr').textContent = calcStrikeRate(row.querySelector('.c-bat-r').value, row.querySelector('.c-bat-b').value);
+                    row.querySelector('.c-bat-sr').textContent = calcStrikeRate(rInp.value, bInp.value);
                     return true;
                 }
             }
@@ -4882,18 +4947,35 @@
 
         function mergeIntoExistingBowlRow(bowlHost, item) {
             if (!bowlHost || !item?.name) return false;
+            const targetPid = item.playerId ? String(item.playerId) : (playerRegistry.findPlayer(item.name)?.playerId ? String(playerRegistry.findPlayer(item.name).playerId) : null);
             const targetK = normalizePlayerKeyForHost(item.name);
             const targetAk = canonicalBowlerAliasForHost(item.name);
             for (const row of bowlHost.querySelectorAll('.crex-bowl-row')) {
                 const nameInp = row.querySelector('.c-bowl-name');
+                const rowPid = row.dataset.playerId || (playerRegistry.findPlayer(nameInp?.value)?.playerId ? String(playerRegistry.findPlayer(nameInp.value).playerId) : null);
                 const rk = normalizePlayerKeyForHost(nameInp?.value);
                 const rak = canonicalBowlerAliasForHost(nameInp?.value);
-                if (rk === targetK || (targetAk && rak === targetAk)) {
-                    if (item.o != null) row.querySelector('.c-bowl-ov').value = item.o;
-                    if (item.m != null) row.querySelector('.c-bowl-m').value = item.m;
-                    if (item.r != null) row.querySelector('.c-bowl-r').value = item.r;
-                    if (item.w != null) row.querySelector('.c-bowl-w').value = item.w;
-                    row.querySelector('.c-bowl-econ').textContent = calcEconomy(row.querySelector('.c-bowl-r').value, row.querySelector('.c-bowl-ov').value);
+                const matched = (targetPid && rowPid && rowPid === targetPid) || rk === targetK || (targetAk && rak === targetAk);
+                if (matched) {
+                    if (targetPid && !row.dataset.playerId) row.dataset.playerId = targetPid;
+                    const ovInp = row.querySelector('.c-bowl-ov');
+                    const mInp = row.querySelector('.c-bowl-m');
+                    const rInp = row.querySelector('.c-bowl-r');
+                    const wInp = row.querySelector('.c-bowl-w');
+                    const hasConflict = !!item.needs_review || (
+                        (rInp.value !== '' && item.r != null && Number(rInp.value) !== Number(item.r)) ||
+                        (wInp.value !== '' && item.w != null && Number(wInp.value) !== Number(item.w))
+                    );
+                    if (!hasConflict) {
+                        if (item.o != null) ovInp.value = item.o;
+                        if (item.m != null) mInp.value = item.m;
+                        if (item.r != null) rInp.value = item.r;
+                        if (item.w != null) wInp.value = item.w;
+                    } else {
+                        row.style.borderColor = 'rgba(245, 158, 11, 0.85)';
+                        row.dataset.needsReview = '1';
+                    }
+                    row.querySelector('.c-bowl-econ').textContent = calcEconomy(rInp.value, ovInp.value);
                     return true;
                 }
             }
@@ -5031,7 +5113,7 @@
                 const allowBowlWrite = scanMode === 'auto' || scanMode === 'bowl';
                 const allowSessionWrite = scanMode === 'auto' || scanMode === 'session';
                 const allowFowWrite = scanMode === 'auto' || scanMode === 'fow';
-                const allowHeaderWrite = scanMode === 'auto';
+                const allowHeaderWrite = scanMode === 'auto' || scanMode === 'bat';
 
                 ocrTriggerBtn.disabled = true;
                 if (ocrStatusEl) ocrStatusEl.textContent = `Scanning ${files.length} SS (${scanMode.toUpperCase()}) at full native resolution...`;
@@ -5039,10 +5121,13 @@
                 try {
                     const existingBatKeys = getExistingKeysInHost(targetBatHostId);
                     const existingBowlKeys = getExistingKeysInHost(targetBowlHostId);
+                    const existingBatRows = getExistingRowsInHost(targetBatHostId);
+                    const existingBowlRows = getExistingRowsInHost(targetBowlHostId);
 
                     const result = await ocrEngineModule.scanScorecardScreenshots(files, {
                         scanMode,
                         targetInnings: targetInningsNum,
+                        targetTeam: batTeam,
                         format: m?.format || 'T20',
                         existingMatchMeta: {
                             1: { team: m?.team1 || null, runs: m?.inn1?.runs || 0, wkts: m?.inn1?.wkts ?? null, overs: m?.inn1?.overs || 0 },
@@ -5050,6 +5135,9 @@
                         },
                         existingBatKeys,
                         existingBowlKeys,
+                        existingBatRows,
+                        existingBowlRows,
+                        resolvePlayerId: (nm) => playerRegistry.findPlayer(nm)?.playerId || null,
                         onStatus: (msg) => {
                             if (ocrStatusEl) ocrStatusEl.textContent = msg;
                         }
@@ -5080,23 +5168,30 @@
 
                     let appendedBats = 0, mergedBats = 0;
                     if (allowBatWrite && batHost) {
-                        const currentBatCount = batHost.querySelectorAll('.crex-bat-row').length || 0;
-                        const allowedNewBats = Math.max(0, 11 - currentBatCount);
-                        const battersToAppend = (result.batters || []).slice(0, allowedNewBats);
-                        battersToAppend.forEach(item => {
-                            const resolvedItem = playerRegistry.resolvePlayerEntry(item);
-                            const rowEl = createBatterRowEl(resolvedItem, () => batTeam);
-                            batHost.appendChild(rowEl);
-                            attachReorderControls(rowEl, targetBatHostId);
-                            appendedBats++;
-                        });
                         (result.updatedBatters || []).forEach(item => {
                             const resolvedItem = playerRegistry.resolvePlayerEntry(item);
                             if (mergeIntoExistingBatRow(batHost, resolvedItem)) mergedBats++;
                         });
+                        (result.batters || []).forEach(item => {
+                            const resolvedItem = playerRegistry.resolvePlayerEntry(item);
+                            // Double-guard: merge by playerId/alias if already present in DOM (never append duplicate!)
+                            if (mergeIntoExistingBatRow(batHost, resolvedItem)) {
+                                mergedBats++;
+                                return;
+                            }
+                            if ((batHost.querySelectorAll('.crex-bat-row').length || 0) >= 11) return;
+                            const rowEl = createBatterRowEl(resolvedItem, () => batTeam);
+                            if (resolvedItem.needs_review) {
+                                rowEl.style.borderColor = 'rgba(245, 158, 11, 0.85)';
+                                rowEl.dataset.needsReview = '1';
+                            }
+                            batHost.appendChild(rowEl);
+                            attachReorderControls(rowEl, targetBatHostId);
+                            appendedBats++;
+                        });
                         if (appendedBats > 0) renumberCrexOrder(targetBatHostId);
 
-                        // Populate Extras input immediately when detected or derived!
+                        // Populate Extras input immediately when detected!
                         if (result.extras && result.extras.total != null) {
                             const extInp = document.getElementById(isInn2 ? 'inn2ExtrasInput' : 'inn1ExtrasInput');
                             const extDet = document.getElementById(isInn2 ? 'inn2ExtrasDetailInput' : 'inn1ExtrasDetailInput');
@@ -5107,17 +5202,26 @@
 
                     let appendedBowls = 0, mergedBowls = 0;
                     if (allowBowlWrite && bowlHost) {
+                        (result.updatedBowlers || []).forEach(item => {
+                            const resolvedItem = playerRegistry.resolvePlayerEntry(item);
+                            if (mergeIntoExistingBowlRow(bowlHost, resolvedItem)) mergedBowls++;
+                        });
                         (result.bowlers || []).forEach(item => {
                             const resolvedItem = playerRegistry.resolvePlayerEntry(item);
+                            if (mergeIntoExistingBowlRow(bowlHost, resolvedItem)) {
+                                mergedBowls++;
+                                return;
+                            }
                             const recordedRole = findBowlerRecordedType(resolvedItem);
                             if (recordedRole) resolvedItem.bowlType = recordedRole;
                             const rowEl = createBowlerRowEl(resolvedItem, () => bowlTeam, targetBatHostId);
+                            if (resolvedItem.needs_review) {
+                                rowEl.style.borderColor = 'rgba(245, 158, 11, 0.85)';
+                                rowEl.dataset.needsReview = '1';
+                            }
                             bowlHost.appendChild(rowEl);
                             attachReorderControls(rowEl, targetBowlHostId);
                             appendedBowls++;
-                        });
-                        (result.updatedBowlers || []).forEach(item => {
-                            if (mergeIntoExistingBowlRow(bowlHost, item)) mergedBowls++;
                         });
                         if (appendedBowls > 0) renumberCrexOrder(targetBowlHostId);
                     }
@@ -5374,10 +5478,10 @@
                                         statusSub = `<div style="font-size:9px;color:#fdba74;font-weight:700;">RUN OUT${roNote}</div>`;
                                     } else if (bMode === 'retired_hurt') {
                                         statusSub = `<div style="font-size:9px;color:#c4b5fd;font-weight:700;">RETIRED HURT</div>`;
+                                    } else if (b.dismissalText && !/^out$/i.test(String(b.dismissalText).trim())) {
+                                        statusSub = `<div style="font-size:9px;color:#fde68a;font-weight:700;">${String(b.dismissalText).replace(/</g, '&lt;')}</div>`;
                                     } else if (matchedBowlers.length > 0) {
                                         statusSub = `<div style="font-size:9px;color:#fde68a;font-weight:700;">b ${matchedBowlers.map(bn => bn.replace(/</g, '&lt;')).join(', ')}</div>`;
-                                    } else if (b.dismissalText) {
-                                        statusSub = `<div style="font-size:9px;color:#fca5a5;font-weight:700;">${String(b.dismissalText).replace(/</g, '&lt;')}</div>`;
                                     } else {
                                         statusSub = `<div style="font-size:9px;color:#94a3b8;font-weight:700;">OUT</div>`;
                                     }
@@ -5618,12 +5722,11 @@
                 return Number(`${Math.floor(totalBalls / 6)}.${totalBalls % 6}`);
             };
 
-            // V99 Reconciliation:
-            // - Header totalMeta is authoritative when present.
-            // - Always counts Extras into total runs (`batSum + extras`) so `134` + `8` = `142`!
-            // - Fixes `wkts === 0` bug (`!(Number(innObj.wkts) > 0)`) so `134/0` becomes `142/6`!
-            // - Auto-derives missing final session (`ov20`) from `runs - (ov6 + ov10 + ov15)`!
-            const reconcileAndApplyInn = (innObj, batList, bowlList, ocrMeta, extInfo) => {
+            // V104 Strict Reconciliation:
+            // - Total & Wickets come strictly from scanned "Total 142-6 (20.0)" / Innings Header (never from batter runs alone!).
+            // - Validates batters + extras == total and FOW == battersOut == totalWkts; warns on mismatch.
+            const saveValidationWarnings = [];
+            const reconcileAndApplyInn = (innObj, batList, bowlList, ocrMeta, extInfo, innLabel = '') => {
                 if (extInfo?.total !== null && extInfo?.total !== undefined) {
                     innObj.extras = Number(extInfo.total);
                 }
@@ -5632,24 +5735,26 @@
                 }
 
                 const batSum = batList.reduce((s, p) => s + (Number(p.r) || 0), 0);
-                const extNum = Number(innObj.extras) || 0;
-                const batPlusExtras = batSum + extNum;
+                const hasExplicitExtras = innObj.extras !== null && innObj.extras !== undefined && innObj.extras !== '';
+                const extNum = hasExplicitExtras ? Number(innObj.extras) : 0;
 
                 if (ocrMeta?.totalMeta?.runs != null) {
                     innObj.runs = Number(ocrMeta.totalMeta.runs);
-                    if (innObj.extras == null && batList.length > 0 && innObj.runs > batSum && (innObj.runs - batSum) <= 45) {
-                        innObj.extras = innObj.runs - batSum;
-                        if (!innObj.extrasDetail) innObj.extrasDetail = 'auto';
-                    }
-                } else if (batList.length > 0) {
+                } else if (batList.length > 0 && hasExplicitExtras) {
                     const curRuns = Number(innObj.runs) || 0;
-                    if (curRuns === 0 || (extNum > 0 && curRuns === batSum)) {
-                        innObj.runs = batPlusExtras;
+                    if (curRuns === 0 || curRuns === batSum) {
+                        innObj.runs = batSum + extNum;
                     }
+                }
+
+                if (batList.length > 0 && Number(innObj.runs) > 0 && hasExplicitExtras && (batSum + extNum) !== Number(innObj.runs)) {
+                    saveValidationWarnings.push(`${innLabel} total mismatch: Batters(${batSum}) + Extras(${extNum}) = ${batSum + extNum} != Total(${innObj.runs})`);
                 }
 
                 if (ocrMeta?.totalMeta?.wkts != null) {
                     innObj.wkts = Math.min(10, Math.max(0, Number(ocrMeta.totalMeta.wkts)));
+                } else if (Array.isArray(ocrMeta?.fow) && ocrMeta.fow.length > 0 && !(Number(innObj.wkts) > 0)) {
+                    innObj.wkts = Math.min(10, ocrMeta.fow.length);
                 } else if (batList.length > 0 && !(Number(innObj.wkts) > 0)) {
                     const calcWkts = batList.filter(p => p.status !== 'not_out' && p.status !== 'retired_hurt').length;
                     if (calcWkts > 0) innObj.wkts = Math.min(10, calcWkts);
@@ -5684,10 +5789,10 @@
             };
 
             if (b1.length > 0 || bw1.length > 0 || pendingOcrInnMeta.inn1 || ext1.total !== null) {
-                reconcileAndApplyInn(nextInn1, b1, bw1, pendingOcrInnMeta.inn1, ext1);
+                reconcileAndApplyInn(nextInn1, b1, bw1, pendingOcrInnMeta.inn1, ext1, '1st Inn');
             }
             if (b2.length > 0 || bw2.length > 0 || pendingOcrInnMeta.inn2 || ext2.total !== null) {
-                reconcileAndApplyInn(nextInn2, b2, bw2, pendingOcrInnMeta.inn2, ext2);
+                reconcileAndApplyInn(nextInn2, b2, bw2, pendingOcrInnMeta.inn2, ext2, '2nd Inn');
             }
 
             // Persist parsed Match Result banner so UI never stays "Result Pending" when a banner matched!
@@ -5725,7 +5830,7 @@
                     inn2: nextInn2,
                     ...autoInnUpdate
                 });
-                showToast("Full match player scorecard saved");
+                showToast(saveValidationWarnings.length ? `Saved with warning: ${saveValidationWarnings[0]}` : "Full match player scorecard saved");
                 document.getElementById('playerScorecardModal').style.display = 'none';
             } catch (err) {
                 showToast("Save failed: " + err.message);

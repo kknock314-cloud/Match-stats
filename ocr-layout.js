@@ -492,8 +492,70 @@ export function mapNumericWordsToColumns(rowWords, colCenters, colBands = null, 
     return assigned;
 }
 
+/**
+ * Parses innings score/total strings in both "-" and "/" formats:
+ *   "142-6 (20.0)", "142/6 (20)", "142 - 6 (20.0 ov)", "142-6", or all-out "142 (19.3)" -> 10 wkts.
+ */
+export function parseInningsTotalString(txt) {
+    const clean = String(txt || '')
+        .replace(/[oO](?=\d|\s*\))/g, '0')
+        .replace(/[–—]/g, '-')
+        .trim();
+    const m = clean.match(/(\d{1,3})\s*[-\/]\s*(\d{1,2})(?:\s*\(\s*(\d{1,2}(?:\.[0-5])?)(?:\s*(?:ov|overs?))?\s*\))?/i);
+    if (m) {
+        const runs = parseInt(m[1], 10);
+        const wkts = parseInt(m[2], 10);
+        if (runs >= 0 && runs <= 999 && wkts >= 0 && wkts <= 10) {
+            const ovRaw = m[3] ? (m[3].includes('.') ? m[3] : `${m[3]}.0`) : null;
+            const ovObj = ovRaw ? parseCricketOverBall(ovRaw, { allowBallSix: false }) : null;
+            return {
+                runs,
+                wkts,
+                overs: ovObj ? parseFloat(ovObj.over) : null,
+                oversStr: ovObj ? ovObj.over : null
+            };
+        }
+    }
+    const allOut = clean.match(/\b(\d{1,3})\s*\(\s*(\d{1,2}(?:\.[0-5])?)(?:\s*(?:ov|overs?))?\s*\)/i);
+    if (allOut) {
+        const runs = parseInt(allOut[1], 10);
+        const ovRaw = allOut[2].includes('.') ? allOut[2] : `${allOut[2]}.0`;
+        const ovObj = parseCricketOverBall(ovRaw, { allowBallSix: false });
+        if (runs >= 0 && runs <= 999) {
+            return {
+                runs,
+                wkts: 10,
+                overs: ovObj ? parseFloat(ovObj.over) : null,
+                oversStr: ovObj ? ovObj.over : null
+            };
+        }
+    }
+    return null;
+}
+
+/**
+ * Normalizes OCR-garbled dismissal lines so catches ("c X b Y"), lbw ("lbw b Y"),
+ * bowled ("b Y"), stumped ("st X b Y"), and run outs preserve full text instead of falling back to "OUT".
+ */
+export function normalizeDismissalOcrText(rawText) {
+    let s = String(rawText || '').replace(/\s+/g, ' ').trim();
+    if (!s) return '';
+    // Fix OCR-garbled leading catch token ("© ", "¢ ", "( ", "< ", "c.", "e ", "o ")
+    s = s.replace(/^(?:[©¢(<]|c\.)\s*(?=[A-Z][a-z]+.*?\bb\s+[A-Z])/i, 'c ');
+    s = s.replace(/^[eo]\s+(?=[A-Z][a-z]{2,}.*?\bb\s+[A-Z])/, 'c ');
+    // Fix dropped space after 'c': "cLachlan Shaw b Joel Davies"
+    s = s.replace(/^c(?=[A-Z][a-z]{2,}.*?\bb\s+[A-Z])/, 'c ');
+    // Fix dropped leading 'c' before "<Fielder> b <Bowler>"
+    if (/^[A-Z][A-Za-z .'-]{2,32}\s+b\s+[A-Z][A-Za-z .'-]{2,32}$/.test(s) && !/^(lbw|st|run\s*out|hit\s*wicket)\b/i.test(s)) {
+        s = `c ${s}`;
+    }
+    // Fix OCR "1bw" / "Ibw" -> "lbw"
+    s = s.replace(/^[1Il|]bw\b/i, 'lbw');
+    return s;
+}
+
 export function parseDismissalLineText(rawText) {
-    const raw = String(rawText || '').trim();
+    const raw = normalizeDismissalOcrText(rawText);
     const low = raw.toLowerCase();
     if (!low) return null;
 
@@ -519,19 +581,20 @@ export function parseDismissalLineText(rawText) {
 }
 
 export function isLikelyDismissalRow(row, provider = 'crex-dark') {
-    const low = row.text.trim().toLowerCase();
+    const normTxt = normalizeDismissalOcrText(row.text);
+    const low = normTxt.toLowerCase();
     if (!low) return false;
     if (/^(not\s*out|batting|retired\s*hurt|retired\s*out|run\s*out|runout|lbw\b|b\s+|c\s+|st\s+|hit\s*wicket)/i.test(low)) {
         return true;
     }
     const hasRightStats = row.words.some(w => w.nxc > 0.48 && /^\d+(\.\d+)?$/.test(cleanNumericToken(w.text)));
     if (!hasRightStats) {
-        const leftWords = row.words.filter(w => w.nxc < 0.52);
+        const leftWords = row.words.filter(w => w.nxc < 0.56);
         const amberCnt = leftWords.filter(w => w.color?.tag === 'dismissal_amber').length;
-        const mutedCnt = leftWords.filter(w => w.color?.tag === 'dismissal_muted').length;
         const blueCnt = leftWords.filter(w => w.color?.tag === 'player_link_blue').length;
         if (provider === 'crex-light' && amberCnt > 0) return true;
-        if (blueCnt === 0 && mutedCnt > 0 && /\bb\s+[A-Za-z]{2,}/i.test(row.text)) return true;
+        // High-contrast grey dismissal text on Cricbuzz dark is often tagged stat_primary (not dismissal_muted)!
+        if (blueCnt === 0 && /\bb\s+[A-Za-z]{2,}/i.test(normTxt)) return true;
     }
     return false;
 }
@@ -719,13 +782,27 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, optio
             continue;
         }
 
-        // 5. Cricbuzz team innings header bar
-        const tmMatch = txt.match(/^([A-Za-z][A-Za-z .'-]{2,32}?)\s+(\d{1,3})\s*[-\/]\s*(\d{1,2})\s*\(\s*(\d{1,2}\.[0-5])\s*\)/i);
-        if (tmMatch && !/^total\b/i.test(low) && !isNonPlayerLine(tmMatch[1])) {
-            const ovObj = parseCricketOverBall(tmMatch[4], { allowBallSix: false });
-            const tEntry = { team: cleanPlayerName(tmMatch[1]), runs: parseInt(tmMatch[2], 10), wkts: parseInt(tmMatch[3], 10), overs: parseFloat(ovObj?.over || tmMatch[4]), oversStr: ovObj?.over || tmMatch[4] };
-            if (!totalMeta || row.nyc > 0.18) totalMeta = tEntry;
-            continue;
+        // 5. Cricbuzz / CREX team innings header bar (handles "-" and "/" formats; prefers targetTeam or expanded lower header)
+        if (!/^total\b/i.test(low) && !/^extras\b/i.test(low)) {
+            const tmNameM = txt.match(/^([A-Za-z][A-Za-z .'-]{2,32}?)\s+(?=\d{1,3}\s*[-\/]\s*\d{1,2})/);
+            const parsedHdr = tmNameM ? parseInningsTotalString(txt.slice(tmNameM[0].length)) : null;
+            if (tmNameM && parsedHdr && !isNonPlayerLine(tmNameM[1]) && row.nyc < 0.40) {
+                const hdrTeam = cleanPlayerName(tmNameM[1]);
+                const tEntry = {
+                    team: hdrTeam,
+                    runs: parsedHdr.runs,
+                    wkts: parsedHdr.wkts,
+                    overs: parsedHdr.overs,
+                    oversStr: parsedHdr.oversStr,
+                    source: 'innings_header'
+                };
+                const targetTeamLow = String(options.targetTeam || '').trim().toLowerCase();
+                const matchesTarget = targetTeamLow && hdrTeam.toLowerCase().includes(targetTeamLow);
+                if (!totalMeta || (totalMeta.source !== 'total_row' && (matchesTarget || (!totalMeta._matchedTarget && row.nyc > 0.18)))) {
+                    totalMeta = { ...tEntry, _matchedTarget: !!matchesTarget };
+                }
+                continue;
+            }
         }
 
         // 6. Section & Column Headers
@@ -775,13 +852,19 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, optio
             continue;
         }
 
-        // 8. Total Row
+        // 8. Total Row (authoritative source — handles "142-6 (20.0)", "142/6 (20)", "142-6", all-out "142 (19.3)")
         if (/^total\b/i.test(low)) {
             pendingBatter = null;
-            const totM = txt.match(/(\d{1,3})\s*[-\/]\s*(\d{1,2})\s*\(\s*(\d{1,2}\.[0-5])\s*\)/);
-            if (totM) {
-                const ovObj = parseCricketOverBall(totM[3], { allowBallSix: false });
-                totalMeta = { ...(totalMeta || {}), runs: parseInt(totM[1], 10), wkts: parseInt(totM[2], 10), overs: parseFloat(ovObj?.over || totM[3]), oversStr: ovObj?.over || totM[3] };
+            const parsedTot = parseInningsTotalString(txt);
+            if (parsedTot) {
+                totalMeta = {
+                    ...(totalMeta || {}),
+                    runs: parsedTot.runs,
+                    wkts: parsedTot.wkts,
+                    overs: parsedTot.overs ?? totalMeta?.overs ?? null,
+                    oversStr: parsedTot.oversStr ?? totalMeta?.oversStr ?? null,
+                    source: 'total_row'
+                };
             }
             continue;
         }
@@ -866,7 +949,11 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, optio
 
         // 13. Batting / Bowling Row Extraction — STRICTLY gated by allowBat / allowBowl!
         if (!allowBat && !allowBowl) continue;
+        if (activeSection === 'fow' || activeSection === 'partnerships' || activeSection === 'powerplay' || activeSection === 'did_not_bat' || activeSection === 'fan_poll') continue;
         if (isNonPlayerLine(txt)) continue;
+        // Never allow Fall of Wickets or Partnerships rows to create batters (even if header scrolled off-screen!)
+        if (/\d+\s*\(\s*\d+\s*\)/.test(txt)) continue;
+        if (parseFallOfWicketRow(row, { provider }) !== null) continue;
 
         const leftNameWords = row.words.filter(w => w.nxc < prior.nameMaxX);
         const rightStatWords = row.words.filter(w => w.nxc >= 0.44 && w.nxc <= prior.chevronMinX);
@@ -874,7 +961,6 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, optio
 
         const rightBlueWords = row.words.filter(w => w.nxc > 0.62 && w.color?.tag === 'player_link_blue');
         if (rightBlueWords.length >= 1) continue;
-        if (/\d+\(\d+\)/.test(txt)) continue;
 
         const blueLeftWords = leftNameWords.filter(w => w.color?.tag === 'player_link_blue');
         const nameSourceWords = (blueLeftWords.length > 0 && (provider === 'cricbuzz-dark' || provider === 'cricbuzz-light'))
@@ -1018,7 +1104,7 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, optio
         calibratedHeaders: headerCalibrationEvents,
         activeBatCols, activeBowlCols, activeSessionCols,
         matchResult, matchResultText,
-        totalMeta, extras, didNotBat,
+        totalMeta: totalMeta ? (({ _matchedTarget, ...rest }) => rest)(totalMeta) : null, extras, didNotBat,
         batters, bowlers, fow, powerplay,
         sessionTablesByInnings, sessionTeamLabels,
         fowStageLog,

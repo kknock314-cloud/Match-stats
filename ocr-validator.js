@@ -51,6 +51,52 @@ export function canonicalAliasKey(name) {
     return `${firstInitial}_${surname}`;
 }
 
+/**
+ * Builds canonical dedupe keys for a player record within an innings:
+ * Priority: (innings + playerId) -> fallback (innings + canonicalAliasKey, e.g. "N McSweeney" == "Nathan McSweeney") -> normalized name.
+ */
+export function buildPlayerDedupeKeys(playerObj, inningsNo, kind = 'bat', resolvePlayerId = null) {
+    const rawPid = playerObj?.playerId ?? (typeof resolvePlayerId === 'function' ? resolvePlayerId(playerObj?.name) : null);
+    const pid = (rawPid !== null && rawPid !== undefined && /^\d+$/.test(String(rawPid))) ? Number(rawPid) : null;
+    const aliasK = canonicalAliasKey(playerObj?.name || '');
+    const normK = normalizePlayerKey(playerObj?.name || '');
+
+    const pidKey = pid ? `inn${inningsNo}::${kind}:pid:${pid}` : null;
+    const aliasKey = aliasK ? `inn${inningsNo}::${kind}:alias:${aliasK}` : null;
+    const normKey = normK ? `inn${inningsNo}::${kind}:norm:${normK}` : null;
+    const primaryKey = pidKey || aliasKey || normKey || null;
+
+    const lookupKeys = [pidKey, aliasKey, normKey].filter(Boolean);
+    const uiMatchTokens = [
+        pid ? `pid:${pid}` : null,
+        aliasK ? `alias:${aliasK}` : null,
+        aliasK || null,
+        normK || null
+    ].filter(Boolean);
+
+    return { pid, primaryKey, pidKey, aliasKey, normKey, lookupKeys, uiMatchTokens };
+}
+
+function getBatterStatDiffs(a, b) {
+    const diffs = [];
+    for (const [fld, lbl] of [['r', 'R'], ['b', 'B'], ['fours', '4s'], ['sixes', '6s']]) {
+        if (a?.[fld] != null && b?.[fld] != null && Number(a[fld]) !== Number(b[fld])) {
+            diffs.push(`${lbl}:${a[fld]} vs ${b[fld]}`);
+        }
+    }
+    return diffs;
+}
+
+function getBowlerStatDiffs(a, b) {
+    const diffs = [];
+    for (const [fld, lbl] of [['o', 'O'], ['m', 'M'], ['r', 'R'], ['w', 'W']]) {
+        if (a?.[fld] != null && b?.[fld] != null && Number(a[fld]) !== Number(b[fld])) {
+            diffs.push(`${lbl}:${a[fld]} vs ${b[fld]}`);
+        }
+    }
+    return diffs;
+}
+
 function isPlausibleDigitConfusion(a, b) {
     const sa = String(Math.round(a)), sb = String(Math.round(b));
     if (sa === sb) return true;
@@ -299,10 +345,13 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
     const allowBowl = scanMode === 'auto' || scanMode === 'bowl';
     const allowSession = scanMode === 'auto' || scanMode === 'session';
     const allowFow = scanMode === 'auto' || scanMode === 'fow';
-    const allowHeaderWrite = scanMode === 'auto';
+    const allowHeaderWrite = scanMode === 'auto' || scanMode === 'bat';
 
     const targetInnings = options.targetInnings === 2 ? 2 : 1;
     const format = options.format || 'T20';
+    const resolvePlayerId = typeof options.resolvePlayerId === 'function' ? options.resolvePlayerId : null;
+    const existingBatRows = Array.isArray(options.existingBatRows) ? options.existingBatRows : [];
+    const existingBowlRows = Array.isArray(options.existingBowlRows) ? options.existingBowlRows : [];
 
     const batters = [];
     const batterIdxByKey = new Map();
@@ -317,13 +366,15 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
             team: existingMatchMeta[1]?.team || null,
             totalRuns: existingMatchMeta[1]?.runs > 0 ? Number(existingMatchMeta[1].runs) : null,
             wickets: existingMatchMeta[1]?.wkts != null && existingMatchMeta[1]?.runs > 0 ? Number(existingMatchMeta[1].wkts) : null,
-            overs: existingMatchMeta[1]?.overs > 0 ? String(existingMatchMeta[1].overs) : null
+            overs: existingMatchMeta[1]?.overs > 0 ? String(existingMatchMeta[1].overs) : null,
+            source: 'existing_match'
         },
         2: {
             team: existingMatchMeta[2]?.team || null,
             totalRuns: existingMatchMeta[2]?.runs > 0 ? Number(existingMatchMeta[2].runs) : null,
             wickets: existingMatchMeta[2]?.wkts != null && existingMatchMeta[2]?.runs > 0 ? Number(existingMatchMeta[2].wkts) : null,
-            overs: existingMatchMeta[2]?.overs > 0 ? String(existingMatchMeta[2].overs) : null
+            overs: existingMatchMeta[2]?.overs > 0 ? String(existingMatchMeta[2].overs) : null,
+            source: 'existing_match'
         }
     };
     const powerplay = [];
@@ -362,16 +413,22 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
                 : { ...frame.matchResult };
         }
 
-        // Read header scores in ALL modes (for validation & innings routing!)
+        const SOURCE_PRIORITY = { existing_match: 0, innings_header: 1, total_row: 2 };
+
+        // Read header scores in ALL modes (freshly scanned headers ALWAYS override stale existing_match metadata!)
         for (const innNo of [1, 2]) {
             const h = frame.inningsScoreHeader?.[innNo];
             if (h) {
-                inningsHeaderMeta[innNo] = {
-                    team: h.team || h.code || inningsHeaderMeta[innNo].team || null,
-                    totalRuns: h.totalRuns ?? inningsHeaderMeta[innNo].totalRuns ?? null,
-                    wickets: h.wickets ?? inningsHeaderMeta[innNo].wickets ?? null,
-                    overs: h.overs ?? inningsHeaderMeta[innNo].overs ?? null
-                };
+                const curPrio = SOURCE_PRIORITY[inningsHeaderMeta[innNo].source] ?? 0;
+                if (curPrio <= SOURCE_PRIORITY.innings_header) {
+                    inningsHeaderMeta[innNo] = {
+                        team: h.team || h.code || inningsHeaderMeta[innNo].team || null,
+                        totalRuns: h.totalRuns ?? inningsHeaderMeta[innNo].totalRuns ?? null,
+                        wickets: h.wickets ?? inningsHeaderMeta[innNo].wickets ?? null,
+                        overs: h.overs ?? inningsHeaderMeta[innNo].overs ?? null,
+                        source: 'innings_header'
+                    };
+                }
             }
             if (frame.sessionTeamLabels?.[innNo] && !inningsHeaderMeta[innNo].team) {
                 inningsHeaderMeta[innNo].team = frame.sessionTeamLabels[innNo];
@@ -384,21 +441,28 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
         const frameInnNo = frame.activeInnings || targetInnings;
 
         if (allowBat && frame.extras && (!extras || frame.extras.total >= extras.total)) extras = frame.extras;
-        if (frame.totalMeta && (!totalMeta || (frame.totalMeta.runs > 0 && !totalMeta.runs))) {
-            totalMeta = { ...(totalMeta || {}), ...frame.totalMeta };
-        }
-        if (frame.totalMeta && inningsHeaderMeta[frameInnNo].totalRuns == null) {
-            inningsHeaderMeta[frameInnNo] = {
-                team: frame.totalMeta.team || inningsHeaderMeta[frameInnNo].team || null,
-                totalRuns: frame.totalMeta.runs ?? null,
-                wickets: frame.totalMeta.wkts ?? null,
-                overs: frame.totalMeta.oversStr || (frame.totalMeta.overs != null ? String(frame.totalMeta.overs) : null)
-            };
+        if (frame.totalMeta && frame.totalMeta.runs != null) {
+            const incSrc = frame.totalMeta.source || 'innings_header';
+            const incPrio = SOURCE_PRIORITY[incSrc] ?? 1;
+            const curTotPrio = totalMeta ? (SOURCE_PRIORITY[totalMeta.source || 'innings_header'] ?? 1) : -1;
+            if (!totalMeta || incPrio >= curTotPrio) {
+                totalMeta = { ...(totalMeta || {}), ...frame.totalMeta, source: incSrc };
+            }
+            const curHdrPrio = SOURCE_PRIORITY[inningsHeaderMeta[frameInnNo].source] ?? 0;
+            if (incPrio >= curHdrPrio) {
+                inningsHeaderMeta[frameInnNo] = {
+                    team: frame.totalMeta.team || inningsHeaderMeta[frameInnNo].team || null,
+                    totalRuns: frame.totalMeta.runs,
+                    wickets: frame.totalMeta.wkts != null ? frame.totalMeta.wkts : inningsHeaderMeta[frameInnNo].wickets,
+                    overs: frame.totalMeta.oversStr || (frame.totalMeta.overs != null ? String(frame.totalMeta.overs) : inningsHeaderMeta[frameInnNo].overs),
+                    source: incSrc
+                };
+            }
         }
 
         (frame.didNotBat || []).forEach(n => didNotBatSet.add(n));
 
-        // 1. Batters: dedupe key = (innings, normalized name)
+        // 1. Batters: unique key = (innings + playerId), fallback (innings + canonicalAliasKey, e.g. "N McSweeney" == "Nathan McSweeney")
         if (allowBat) {
             for (const rawBat of (frame.batters || [])) {
                 const vRes = validateAndRepairBatter(rawBat);
@@ -406,16 +470,31 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
                 const bat = vRes.batter;
                 repairs.push(...bat.repairs);
                 warnings.push(...bat.warnings);
-                const normName = normalizePlayerKey(bat.name);
-                if (!normName) continue;
-                const dedupeKey = `inn${frameInnNo}::bat:${normName}`;
 
-                if (batterIdxByKey.has(dedupeKey)) {
-                    const existing = batters[batterIdxByKey.get(dedupeKey)];
+                const keyInfo = buildPlayerDedupeKeys(bat, frameInnNo, 'bat', resolvePlayerId);
+                if (!keyInfo.primaryKey) continue;
+                if (keyInfo.pid && !bat.playerId) bat.playerId = keyInfo.pid;
+
+                let existingIdx = null;
+                for (const lk of keyInfo.lookupKeys) {
+                    if (batterIdxByKey.has(lk)) { existingIdx = batterIdxByKey.get(lk); break; }
+                }
+
+                if (existingIdx !== null) {
+                    const existing = batters[existingIdx];
+                    const diffs = getBatterStatDiffs(existing, bat);
                     let merged = false;
+                    if (diffs.length > 0) {
+                        existing.needs_review = true;
+                        existing.conflictDetails = `Duplicate batter conflict (${bat.name}): ${diffs.join(', ')}`;
+                        warnings.push(`Manual check required — ${existing.conflictDetails}`);
+                    }
+                    if (!existing.playerId && bat.playerId) { existing.playerId = bat.playerId; merged = true; }
                     if (!existing.dismissedBy && bat.dismissedBy) { existing.dismissedBy = bat.dismissedBy; merged = true; }
-                    if ((!existing.dismissalText || existing.dismissalText === '') && bat.dismissalText) {
-                        existing.dismissalText = bat.dismissalText;
+                    const incDism = String(bat.dismissalText || '').trim();
+                    const curDism = String(existing.dismissalText || '').trim();
+                    if (incDism && (!curDism || /^out$/i.test(curDism) || incDism.length > curDism.length)) {
+                        existing.dismissalText = incDism;
                         existing.dismissalMode = bat.dismissalMode;
                         existing.status = bat.status;
                         if (bat.runOut) existing.runOut = true;
@@ -424,31 +503,62 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
                     }
                     if (bat.isCaptain) existing.isCaptain = true;
                     if (bat.isKeeper) existing.isKeeper = true;
-                    dedupeLog.push({ recordType: 'batter', key: dedupeKey, rule: 'batter_key=(innings,normalized_name)', action: merged ? 'merged_upgraded' : 'skipped_duplicate', item: bat.name });
+                    for (const lk of keyInfo.lookupKeys) batterIdxByKey.set(lk, existingIdx);
+                    dedupeLog.push({
+                        recordType: 'batter',
+                        key: keyInfo.primaryKey,
+                        rule: keyInfo.pidKey ? 'batter_key=(innings,playerId)' : 'batter_key=(innings,alias_name)',
+                        action: diffs.length > 0 ? 'conflict_flagged' : (merged ? 'merged_upgraded' : 'merged_duplicate'),
+                        item: bat.name,
+                        ...(diffs.length > 0 ? { diffs } : {})
+                    });
                 } else {
-                    batterIdxByKey.set(dedupeKey, batters.length);
+                    const idx = batters.length;
+                    for (const lk of keyInfo.lookupKeys) batterIdxByKey.set(lk, idx);
                     batters.push(bat);
                 }
             }
         }
 
-        // 2. Bowlers: dedupe key = (innings, canonical alias key — merges Sean Anthony Abbott / S A Abbott / Sean Abbott)
+        // 2. Bowlers: unique key = (innings + playerId), fallback (innings + canonicalAliasKey)
         if (allowBowl) {
             for (const rawBowl of (frame.bowlers || [])) {
                 if (isNonPlayerLine(rawBowl.name)) {
                     warnings.push(`Blocked non-player bowler text: "${rawBowl.name}"`);
                     continue;
                 }
-                const aliasK = canonicalAliasKey(rawBowl.name) || normalizePlayerKey(rawBowl.name);
-                if (!aliasK) continue;
-                const dedupeKey = `inn${frameInnNo}::bowl:${aliasK}`;
-                if (bowlerIdxByKey.has(dedupeKey)) {
-                    const existing = rawBowlers[bowlerIdxByKey.get(dedupeKey)];
-                    const upgrade = (rawBowl.confidence || 0) > (existing.confidence || 0);
-                    dedupeLog.push({ recordType: 'bowler', key: dedupeKey, rule: 'bowler_key=(innings,alias_name)', action: upgrade ? 'merged_upgraded' : 'skipped_duplicate', item: rawBowl.name });
-                    if (upgrade) rawBowlers[bowlerIdxByKey.get(dedupeKey)] = { ...existing, ...rawBowl };
+                const keyInfo = buildPlayerDedupeKeys(rawBowl, frameInnNo, 'bowl', resolvePlayerId);
+                if (!keyInfo.primaryKey) continue;
+                if (keyInfo.pid && !rawBowl.playerId) rawBowl.playerId = keyInfo.pid;
+
+                let existingIdx = null;
+                for (const lk of keyInfo.lookupKeys) {
+                    if (bowlerIdxByKey.has(lk)) { existingIdx = bowlerIdxByKey.get(lk); break; }
+                }
+
+                if (existingIdx !== null) {
+                    const existing = rawBowlers[existingIdx];
+                    const diffs = getBowlerStatDiffs(existing, rawBowl);
+                    const upgrade = diffs.length === 0 && (rawBowl.confidence || 0) > (existing.confidence || 0);
+                    if (diffs.length > 0) {
+                        existing.needs_review = true;
+                        existing.conflictDetails = `Duplicate bowler conflict (${rawBowl.name}): ${diffs.join(', ')}`;
+                        warnings.push(`Manual check required — ${existing.conflictDetails}`);
+                    }
+                    if (!existing.playerId && rawBowl.playerId) existing.playerId = rawBowl.playerId;
+                    if (upgrade) rawBowlers[existingIdx] = { ...existing, ...rawBowl };
+                    for (const lk of keyInfo.lookupKeys) bowlerIdxByKey.set(lk, existingIdx);
+                    dedupeLog.push({
+                        recordType: 'bowler',
+                        key: keyInfo.primaryKey,
+                        rule: keyInfo.pidKey ? 'bowler_key=(innings,playerId)' : 'bowler_key=(innings,alias_name)',
+                        action: diffs.length > 0 ? 'conflict_flagged' : (upgrade ? 'merged_upgraded' : 'merged_duplicate'),
+                        item: rawBowl.name,
+                        ...(diffs.length > 0 ? { diffs } : {})
+                    });
                 } else {
-                    bowlerIdxByKey.set(dedupeKey, rawBowlers.length);
+                    const idx = rawBowlers.length;
+                    for (const lk of keyInfo.lookupKeys) bowlerIdxByKey.set(lk, idx);
                     rawBowlers.push(rawBowl);
                 }
             }
@@ -544,29 +654,38 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
     // Mode-scoped checks ONLY (Section 1: report card shows mode used and ONLY that mode's checks!)
     const checks = [];
 
+    const battersOutCount = batters.filter(b => b.status !== 'not_out' && b.status !== 'retired_hurt').length;
+
     if (allowBat && batters.length > 0) {
         const batRunsSum = batters.reduce((s, b) => s + (Number(b.r) || 0), 0);
-        if (!extras && effTotalRuns !== null && effTotalRuns > batRunsSum) {
-            const gap = effTotalRuns - batRunsSum;
-            const outCount = batters.filter(b => b.status !== 'not_out' && b.status !== 'retired_hurt').length;
-            const likelyFullCard = (effTotalWkts !== null && outCount >= effTotalWkts) || batters.length >= 6;
-            if (likelyFullCard && gap > 0 && gap <= 45) {
-                extras = { total: gap, b: 0, lb: 0, w: 0, nb: 0, p: 0, detail: 'Derived (Total - Batters)', source: 'derived_from_total', partsValid: true, partsSum: gap };
-                repairs.push(`Extras derived from Total (${effTotalRuns}) - Batters (${batRunsSum}) = ${gap}`);
-            }
-        }
         const extrasRuns = extras ? (Number(extras.total) || 0) : 0;
         const computedTotalRuns = batRunsSum + extrasRuns;
         if (effTotalRuns !== null) {
             const diff = effTotalRuns - computedTotalRuns;
+            if (diff !== 0) {
+                warnings.push(`Total mismatch: Batters(${batRunsSum}) + Extras(${extrasRuns}) = ${computedTotalRuns}, but Total/Header is ${effTotalRuns} (diff ${diff > 0 ? '+' : ''}${diff})`);
+            }
             checks.push({
                 ok: diff === 0,
                 label: diff === 0
-                    ? `Batting verified: ${batters.length} batters (${batRunsSum}) + ${extrasRuns} extras = ${effTotalRuns}`
-                    : `Batting delta ${diff > 0 ? '+' : ''}${diff}: Batters(${batRunsSum}) + Extras(${extrasRuns}) = ${computedTotalRuns} vs Header(${effTotalRuns})`
+                    ? `Total verified: ${batters.length} batters (${batRunsSum}) + ${extrasRuns} extras = ${effTotalRuns}`
+                    : `Total mismatch (${diff > 0 ? '+' : ''}${diff}): Batters(${batRunsSum}) + Extras(${extrasRuns}) = ${computedTotalRuns} vs Total(${effTotalRuns})`
             });
         } else {
-            checks.push({ ok: true, label: `Batting extracted: ${batters.length} batters (${batRunsSum} runs)` });
+            checks.push({ ok: true, label: `Batting extracted: ${batters.length} batters (${batRunsSum} runs, ${battersOutCount} out)` });
+        }
+
+        if (effTotalWkts !== null) {
+            const wktMatch = battersOutCount === effTotalWkts;
+            if (!wktMatch) {
+                warnings.push(`Wicket cross-check mismatch: ${battersOutCount} batters out vs Total wickets ${effTotalWkts}`);
+            }
+            checks.push({
+                ok: wktMatch,
+                label: wktMatch
+                    ? `Wickets verified: ${battersOutCount} batters out = Total ${effTotalWkts}w`
+                    : `Wicket mismatch: ${battersOutCount} batters out vs Total ${effTotalWkts}w`
+            });
         }
     }
 
@@ -579,44 +698,92 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
             checks.push({
                 ok: sumBalls === targetBalls && validBowlers.length === bowlers.length,
                 label: sumBalls === targetBalls
-                    ? `Bowling overs verified: ${sumOversDisp} ov (Header ${effTotalOversStr})`
-                    : `Bowling overs ${sumOversDisp} vs Header ${effTotalOversStr}`
+                    ? `Bowling overs verified: ${sumOversDisp} ov (Total ${effTotalOversStr})`
+                    : `Bowling overs ${sumOversDisp} vs Total ${effTotalOversStr}`
             });
         }
         const sumBowlWkts = bowlers.reduce((s, bw) => s + (Number(bw.w) || 0), 0);
+        const bowlWktOk = effTotalWkts === null || sumBowlWkts <= effTotalWkts;
+        if (!bowlWktOk) {
+            warnings.push(`Bowling wickets (${sumBowlWkts}) exceed innings total wickets (${effTotalWkts})`);
+        }
+        const runOutNote = (effTotalWkts !== null && sumBowlWkts < effTotalWkts)
+            ? ` (${effTotalWkts - sumBowlWkts} non-bowler wkt${effTotalWkts - sumBowlWkts === 1 ? '' : 's'}, e.g. run out)`
+            : '';
         checks.push({
-            ok: effTotalWkts === null || sumBowlWkts <= effTotalWkts,
-            label: `Bowling wickets: ${sumBowlWkts}w (Header: ${effTotalWkts ?? '-'}w)`
+            ok: bowlWktOk,
+            label: `Bowling wickets: ${sumBowlWkts}w (Total: ${effTotalWkts ?? '-'}w)${runOutNote}`
         });
     }
 
     if (allowFow && activeFow.hasEvents) {
         const pw = activeFow.phaseWickets;
         const fowXCheck = (allowBat && batters.length > 0) ? crossCheckFowWithBatters(activeFow.fallOfWickets, batters) : null;
+        const fowPhaseSum = ['1-6', '7-10', '11-15', '16-20'].reduce((s, k) => s + (pw[k] != null ? Number(pw[k]) : 0), 0);
+        const matchesHeaderWkts = effTotalWkts === null || activeFow.totalEvents === effTotalWkts;
+        const matchesBatOut = !(allowBat && batters.length > 0) || activeFow.totalEvents === battersOutCount;
+        const fowOk = !activeFow.isPartial && matchesHeaderWkts && matchesBatOut && fowPhaseSum === activeFow.totalEvents;
+        if (!matchesHeaderWkts) {
+            warnings.push(`FOW count (${activeFow.totalEvents}) != Total wickets (${effTotalWkts})`);
+        }
+        if (!matchesBatOut) {
+            warnings.push(`FOW count (${activeFow.totalEvents}) != Batters out (${battersOutCount})`);
+        }
         checks.push({
-            ok: !activeFow.isPartial,
-            label: `Inn ${targetInnings} FOW (${activeFow.totalEvents}w${activeFow.isPartial ? ` • missing #${activeFow.missingWickets.join(',')}` : ''}): 1-6:${pw['1-6'] ?? '-'} | 7-10:${pw['7-10'] ?? '-'} | 11-15:${pw['11-15'] ?? '-'} | 16-20:${pw['16-20'] ?? '-'}${fowXCheck ? ` • Bat match ${fowXCheck.matched}/${activeFow.totalEvents}` : ''}`
+            ok: fowOk,
+            label: `Inn ${targetInnings} FOW (${activeFow.totalEvents}w = ${fowPhaseSum} phase wkts${activeFow.isPartial ? ` • missing #${activeFow.missingWickets.join(',')}` : ''}): 1-6:${pw['1-6'] ?? '-'} | 7-10:${pw['7-10'] ?? '-'} | 11-15:${pw['11-15'] ?? '-'} | 16-20:${pw['16-20'] ?? '-'}${fowXCheck ? ` • Bat match ${fowXCheck.matched}/${activeFow.totalEvents}` : ''}`
         });
     }
 
     if (allowSession) {
         for (const innNo of [1, 2]) {
             const sc = inningsEngines[innNo].sessCalc;
+            const metaInn = inningsHeaderMeta[innNo];
             if (sc.brackets.length > 0) {
+                const sumPhaseRuns = sc.brackets.reduce((s, b) => s + (b.runs ?? 0), 0);
+                const runsOk = sc.errors.length === 0 && (metaInn?.totalRuns == null || sumPhaseRuns === metaInn.totalRuns);
+                if (metaInn?.totalRuns != null && sumPhaseRuns !== metaInn.totalRuns) {
+                    warnings.push(`Inn ${innNo} phase runs sum (${sumPhaseRuns}) != Total (${metaInn.totalRuns})`);
+                }
                 const summaryStr = sc.brackets.map(b => `${b.phase}:${b.runs ?? '-'}${b.source === 'derived_from_total' ? '*' : ''}`).join(' | ');
-                checks.push({ ok: sc.errors.length === 0, label: `Inn ${innNo} Sessions: ${summaryStr}` });
+                checks.push({ ok: runsOk, label: `Inn ${innNo} Sessions (${sumPhaseRuns}/${metaInn?.totalRuns ?? '-'}): ${summaryStr}` });
             }
         }
     }
 
-    // Separate newly added vs merged-with-existing-UI rows (NEVER reject re-upload — merge cleanly!)
+    const findExistingUiMatch = (rows, keyInfo) => {
+        for (const er of rows) {
+            if (keyInfo.pid && er.playerId && Number(er.playerId) === keyInfo.pid) return er;
+            const eAlias = canonicalAliasKey(er.name || '');
+            const eNorm = normalizePlayerKey(er.name || '');
+            if (keyInfo.uiMatchTokens.includes(`alias:${eAlias}`) || (eNorm && keyInfo.uiMatchTokens.includes(eNorm))) return er;
+        }
+        return null;
+    };
+
     const newBatters = [];
     const updatedBatters = [];
     for (const b of batters) {
-        const k = normalizePlayerKey(b.name);
-        if (existingBatKeys.has(k)) {
+        const keyInfo = buildPlayerDedupeKeys(b, targetInnings, 'bat', resolvePlayerId);
+        const uiHit = keyInfo.uiMatchTokens.some(tok => existingBatKeys.has(tok));
+        if (uiHit) {
+            const existingUiRow = findExistingUiMatch(existingBatRows, keyInfo);
+            if (existingUiRow) {
+                const diffs = getBatterStatDiffs(existingUiRow, b);
+                if (diffs.length > 0) {
+                    b.needs_review = true;
+                    b.conflictDetails = `Re-upload conflict with existing row (${b.name}): ${diffs.join(', ')}`;
+                    warnings.push(`Manual check required — ${b.conflictDetails}`);
+                }
+            }
             updatedBatters.push(b);
-            dedupeLog.push({ recordType: 'batter', key: `inn${targetInnings}::bat:${k}`, rule: 'ui_merge=(innings,normalized_name)', action: 'merged_into_existing_ui_row', item: b.name });
+            dedupeLog.push({
+                recordType: 'batter',
+                key: keyInfo.primaryKey,
+                rule: keyInfo.pidKey ? 'ui_merge=(innings,playerId)' : 'ui_merge=(innings,alias_name)',
+                action: b.needs_review ? 'ui_conflict_flagged' : 'merged_into_existing_ui_row',
+                item: b.name
+            });
         } else {
             newBatters.push(b);
         }
@@ -625,14 +792,37 @@ export function mergeAndValidateExtractions(frameResults = [], existingBatKeys =
     const newBowlers = [];
     const updatedBowlers = [];
     for (const bw of bowlers) {
-        const k = normalizePlayerKey(bw.name);
-        const ak = canonicalAliasKey(bw.name);
-        if (existingBowlKeys.has(k) || existingBowlKeys.has(ak)) {
+        const keyInfo = buildPlayerDedupeKeys(bw, targetInnings, 'bowl', resolvePlayerId);
+        const uiHit = keyInfo.uiMatchTokens.some(tok => existingBowlKeys.has(tok));
+        if (uiHit) {
+            const existingUiRow = findExistingUiMatch(existingBowlRows, keyInfo);
+            if (existingUiRow) {
+                const diffs = getBowlerStatDiffs(existingUiRow, bw);
+                if (diffs.length > 0) {
+                    bw.needs_review = true;
+                    bw.conflictDetails = `Re-upload conflict with existing bowler (${bw.name}): ${diffs.join(', ')}`;
+                    warnings.push(`Manual check required — ${bw.conflictDetails}`);
+                }
+            }
             updatedBowlers.push(bw);
-            dedupeLog.push({ recordType: 'bowler', key: `inn${targetInnings}::bowl:${ak}`, rule: 'ui_merge=(innings,alias_name)', action: 'merged_into_existing_ui_row', item: bw.name });
+            dedupeLog.push({
+                recordType: 'bowler',
+                key: keyInfo.primaryKey,
+                rule: keyInfo.pidKey ? 'ui_merge=(innings,playerId)' : 'ui_merge=(innings,alias_name)',
+                action: bw.needs_review ? 'ui_conflict_flagged' : 'merged_into_existing_ui_row',
+                item: bw.name
+            });
         } else {
             newBowlers.push(bw);
         }
+    }
+
+    const conflictRows = [...batters, ...bowlers].filter(x => x.needs_review && x.conflictDetails);
+    if (conflictRows.length > 0) {
+        checks.push({
+            ok: false,
+            label: `Manual check needed: ${conflictRows.map(c => c.conflictDetails).join(' | ')}`
+        });
     }
 
     // Check single-section not found across ALL uploaded frames
