@@ -3473,17 +3473,18 @@
                 <div id="geminiKeyPanel" style="display:none;width:100%;margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(9,13,20,0.92);border:1px solid rgba(250,204,21,0.35);">
                     <div style="display:flex;gap:6px;align-items:center;">
                         <input type="password" id="geminiApiKeyInput" placeholder="Paste Google Gemini API key (AIza...)" autocomplete="off" style="flex:1;padding:6px 9px;font-size:11.5px;border-radius:8px;">
-                        <button type="button" class="btn-primary" id="saveGeminiKeyBtn" style="width:auto;padding:6px 11px;font-size:11px;margin:0;">Save</button>
-                        <button type="button" class="pr-btn-secondary" id="clearGeminiKeyBtn" style="padding:6px 9px;font-size:11px;">Clear</button>
+                        <button type="button" class="btn-primary" id="saveGeminiKeyBtn" style="width:auto;padding:6px 10px;font-size:11px;margin:0;">Save</button>
+                        <button type="button" class="pr-btn-secondary" id="testGeminiKeyBtn" style="padding:6px 9px;font-size:11px;border-color:rgba(56,189,248,0.5);color:#7dd3fc;">Test</button>
+                        <button type="button" class="pr-btn-secondary" id="clearGeminiKeyBtn" style="padding:6px 8px;font-size:11px;">Clear</button>
                     </div>
-                    <div style="font-size:9.5px;color:#94a3b8;margin-top:5px;">Saved only on this phone (never in GitHub). Scan SS auto-uses Gemini AI when online and Self-Learning Offline OCR if offline.</div>
+                    <div id="geminiKeyTestStatus" style="font-size:10px;color:#94a3b8;margin-top:5px;">Saved only on this phone (never in GitHub). Tap "Test" to verify your API key live.</div>
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.18);">
                         <span id="ocrBrainStatusText" style="font-size:10px;color:#7dd3fc;font-weight:700;">🧠 Offline Brain: 0 players • 0 teams • 0 fixes</span>
                         <button type="button" class="pr-btn-secondary" id="resetOcrBrainBtn" style="padding:3px 7px;font-size:9.5px;">Reset Brain</button>
                     </div>
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V108 Unified Auto-Scanner (Gemini AI + Self-Learning Offline OCR) • Local Brain active</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V109 Unified Auto-Scanner (Fast Gemini AI + Self-Learning Offline OCR) • Test Key & Exact Diagnostics</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -5092,6 +5093,16 @@
                 `<div class="ocr-diag-check ${c.ok ? 'ok' : 'warn'}"><span>${c.ok ? '✓' : '⚠'}</span><span>${escHtml(c.label)}</span></div>`
             ).join('');
 
+            const fallbackHtml = result.apiFallbackReason
+                ? `<div class="ocr-diag-check warn"><span>⚠</span><span>${escHtml(result.apiFallbackReason)}</span></div>`
+                : '';
+
+            const extraWarnings = (result.warnings || [])
+                .filter(w => w && w !== result.apiFallbackReason && !((result.checks || []).some(c => c.label && c.label.includes(w))))
+                .slice(0, 3)
+                .map(w => `<div class="ocr-diag-check warn"><span>⚠</span><span>${escHtml(w)}</span></div>`)
+                .join('');
+
             const repairsHtml = (result.repairs || []).slice(0, 4).map(r =>
                 `<div class="ocr-diag-repair">🔧 Auto-repaired: ${escHtml(r)}</div>`
             ).join('');
@@ -5100,16 +5111,23 @@
                 ? `<div class="ocr-diag-check ok"><span>🏆</span><span>Result: ${escHtml(result.matchResult.winner)} won by ${escHtml(result.matchResult.margin ?? '')} ${escHtml(result.matchResult.margin_type ?? result.matchResult.resultType ?? '')}${result.matchResult.method ? ` (${escHtml(result.matchResult.method)})` : ''}${result.matchResult.trophyVerified === true ? ' • Trophy ✓' : ''}</span></div>`
                 : '';
 
+            const emptyFallbackHtml = (!checksHtml && !fallbackHtml && !extraWarnings)
+                ? '<div class="ocr-diag-check ok"><span>✓</span><span>Extraction completed</span></div>'
+                : '';
+
             panel.innerHTML = `
                 <div class="ocr-diag-head">
-                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V98 VISION • MODE-ISOLATED REPORT</strong>
+                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V109 VISION • HYBRID REPORT</strong>
                     <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
                         ${pills}
                         <button type="button" id="ocrCopyJsonBtn" style="background:rgba(250,204,21,0.16);border:1px solid rgba(250,204,21,0.42);color:#fde047;border-radius:999px;padding:2px 8px;font-size:9px;font-weight:800;cursor:pointer;">📋 JSON</button>
                     </div>
                 </div>
+                ${fallbackHtml}
                 ${resBannerHtml}
-                ${checksHtml || '<div class="ocr-diag-check ok"><span>✓</span><span>Extraction completed</span></div>'}
+                ${checksHtml}
+                ${extraWarnings}
+                ${emptyFallbackHtml}
                 ${repairsHtml}
             `;
             panel.classList.add('show');
@@ -5179,6 +5197,30 @@
             refreshGeminiKeyBadge();
             if (geminiKeyPanel) geminiKeyPanel.style.display = 'none';
             showToast(val ? 'Gemini AI Key saved on this phone (Auto AI + Offline active)' : 'Gemini AI Key cleared (Offline OCR mode)');
+        });
+        document.getElementById('testGeminiKeyBtn')?.addEventListener('click', async () => {
+            const stEl = document.getElementById('geminiKeyTestStatus');
+            const rawKey = String(geminiApiKeyInput?.value || localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
+            if (!rawKey) {
+                if (stEl) { stEl.textContent = '⚠ Paste your Gemini API key first.'; stEl.style.color = '#fbbf24'; }
+                return;
+            }
+            if (stEl) { stEl.textContent = 'Testing Gemini API key...'; stEl.style.color = '#7dd3fc'; }
+            try {
+                const mod = await import('./ocr-gemini.js');
+                const res = await mod.testGeminiApiKey(rawKey);
+                if (stEl) {
+                    stEl.textContent = res.ok ? `✅ ${res.message}` : `❌ ${res.message}`;
+                    stEl.style.color = res.ok ? '#4ade80' : '#f87171';
+                }
+                if (res.ok) {
+                    try { localStorage.setItem(GEMINI_KEY_STORAGE, rawKey); } catch (e) {}
+                    refreshGeminiKeyBadge();
+                    showToast(`✅ ${res.message}`);
+                }
+            } catch (e) {
+                if (stEl) { stEl.textContent = `❌ Test failed: ${e?.message || e}`; stEl.style.color = '#f87171'; }
+            }
         });
         document.getElementById('clearGeminiKeyBtn')?.addEventListener('click', () => {
             try { localStorage.removeItem(GEMINI_KEY_STORAGE); } catch (e) {}

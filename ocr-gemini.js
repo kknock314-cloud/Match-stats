@@ -18,7 +18,7 @@ import {
 import { parseCricketOverBall, getPhaseKeyForOverBall } from './ocr-fow-engine.js';
 
 export const GEMINI_API_KEY_STORAGE = 'pitchstats_gemini_api_key_v1';
-const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
 
 export function getSavedGeminiApiKey() {
     try {
@@ -48,31 +48,25 @@ export function hasGeminiApiKey() {
 async function fileToBase64Payload(file) {
     let originalWidth = 0;
     let originalHeight = 0;
+    // Always normalize screenshot into crisp, fast image/jpeg (<= 1920px) so mobile uploads never fail on HEIC/huge PNGs
     try {
         const bmp = await createImageBitmap(file);
         originalWidth = bmp.width;
         originalHeight = bmp.height;
-
-        // Keep sharp full resolution for mobile screenshots (<= 2600px); only re-encode if huge (> 3.5MB)
-        const needsCompress = file.size > 3.5 * 1024 * 1024 || Math.max(bmp.width, bmp.height) > 2800;
-        if (needsCompress) {
-            const scale = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
-            const canvas = document.createElement('canvas');
-            canvas.width = Math.round(bmp.width * scale);
-            canvas.height = Math.round(bmp.height * scale);
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.90);
-            canvas.width = canvas.height = 0;
-            bmp.close();
-            return {
-                mimeType: 'image/jpeg',
-                base64: dataUrl.split(',')[1],
-                originalWidth,
-                originalHeight
-            };
-        }
+        const maxSide = Math.max(bmp.width, bmp.height);
+        const scale = maxSide > 1920 ? (1920 / maxSide) : 1;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(bmp.width * scale));
+        canvas.height = Math.max(1, Math.round(bmp.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+        canvas.width = canvas.height = 0;
         bmp.close();
+        const b64 = dataUrl.split(',')[1];
+        if (b64 && b64.length > 100) {
+            return { mimeType: 'image/jpeg', base64: b64, originalWidth, originalHeight };
+        }
     } catch (e) {}
 
     const base64 = await new Promise((resolve, reject) => {
@@ -86,12 +80,9 @@ async function fileToBase64Payload(file) {
         reader.readAsDataURL(file);
     });
 
-    return {
-        mimeType: file.type && file.type.startsWith('image/') ? file.type : 'image/jpeg',
-        base64,
-        originalWidth,
-        originalHeight
-    };
+    const rawMime = String(file.type || '').toLowerCase();
+    const safeMime = (rawMime === 'image/png' || rawMime === 'image/webp' || rawMime === 'image/jpeg') ? rawMime : 'image/jpeg';
+    return { mimeType: safeMime, base64, originalWidth, originalHeight };
 }
 
 function buildCricketExtractionPrompt(options = {}) {
@@ -481,11 +472,55 @@ export function convertGeminiPayloadToFrame(rawJson, options = {}) {
  * Calls Google Gemini Vision API for a single screenshot with automatic model fallback and timeout.
  * Never throws — returns `{ ok: false, fallbackReason }` so caller seamlessly falls back to Offline Tesseract!
  */
+export async function testGeminiApiKey(rawKey) {
+    const apiKey = String(rawKey || getSavedGeminiApiKey() || '').trim();
+    if (!apiKey) return { ok: false, message: 'No API key entered' };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return { ok: false, message: 'Device is offline' };
+    }
+
+    let lastMsg = 'Request failed';
+    for (const model of GEMINI_MODELS) {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 15000) : null;
+        try {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+            const resp = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: 'Reply with OK' }] }],
+                    generationConfig: { maxOutputTokens: 8, temperature: 0 }
+                }),
+                ...(controller ? { signal: controller.signal } : {})
+            });
+            if (timer) clearTimeout(timer);
+            if (resp.ok) {
+                return { ok: true, model, message: `API Key working (${model})` };
+            }
+            const errJson = await resp.json().catch(() => ({}));
+            const msg = errJson?.error?.message || `HTTP ${resp.status}`;
+            lastMsg = `${model} (${resp.status}): ${msg}`;
+            if (resp.status === 401 || resp.status === 403 || /api[_\s]?key/i.test(msg)) {
+                return { ok: false, message: `Key error (${resp.status}): ${msg}` };
+            }
+        } catch (err) {
+            if (timer) clearTimeout(timer);
+            lastMsg = `${model}: ${err?.name === 'AbortError' ? 'timeout' : (err?.message || err)}`;
+        }
+    }
+    return { ok: false, message: lastMsg };
+}
+
+/**
+ * Calls Google Gemini Vision API for a single screenshot with automatic model fallback and fast mobile JPEG encoding.
+ * Never throws — returns `{ ok: false, fallbackReason }` with exact error message so user always sees why it fell back.
+ */
 export async function scanScreenshotWithGeminiApi(file, options = {}) {
     const apiKey = String(options.apiKey || getSavedGeminiApiKey() || '').trim();
     if (!apiKey) return { ok: false, fallbackReason: 'no_api_key' };
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        return { ok: false, fallbackReason: 'offline' };
+        return { ok: false, fallbackReason: 'Device offline — used Offline OCR' };
     }
 
     const { onStatus = null, fileIndex = 0, totalFiles = 1 } = options;
@@ -497,79 +532,96 @@ export async function scanScreenshotWithGeminiApi(file, options = {}) {
         }
         const imgPayload = await fileToBase64Payload(file);
         const promptText = buildCricketExtractionPrompt(options);
-        const body = {
-            contents: [{
-                parts: [
-                    { text: promptText },
-                    { inline_data: { mime_type: imgPayload.mimeType, data: imgPayload.base64 } }
-                ]
-            }],
-            generationConfig: {
-                temperature: 0.0,
-                responseMimeType: 'application/json'
-            }
-        };
 
         let lastErr = 'Gemini API request failed';
         for (const model of GEMINI_MODELS) {
-            const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-            const timer = controller ? setTimeout(() => controller.abort(), 28000) : null;
-            try {
-                const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-                const resp = await fetch(url, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(body),
-                    ...(controller ? { signal: controller.signal } : {})
-                });
-                if (timer) clearTimeout(timer);
+            // Try fast JSON config first; if 400 non-key error occurs (e.g. thinkingConfig unsupported), retry plain config
+            const attempts = model.startsWith('gemini-2.5')
+                ? [
+                    { temperature: 0.0, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 } },
+                    { temperature: 0.0, responseMimeType: 'application/json' }
+                ]
+                : [
+                    { temperature: 0.0, responseMimeType: 'application/json' },
+                    { temperature: 0.0 }
+                ];
 
-                if (!resp.ok) {
-                    const errJson = await resp.json().catch(() => ({}));
-                    const msg = errJson?.error?.message || `HTTP ${resp.status}`;
-                    lastErr = `${model}: ${msg}`;
-                    // Auth/key error -> don't retry other models, immediately fall back to offline OCR
-                    if (resp.status === 400 || resp.status === 401 || resp.status === 403) {
-                        return { ok: false, fallbackReason: `API key rejected (${resp.status}) — switched to Offline OCR` };
+            for (const genCfg of attempts) {
+                const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                const timer = controller ? setTimeout(() => controller.abort(), 45000) : null;
+                try {
+                    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+                    const body = {
+                        contents: [{
+                            parts: [
+                                { text: promptText },
+                                { inlineData: { mimeType: imgPayload.mimeType, data: imgPayload.base64 } }
+                            ]
+                        }],
+                        generationConfig: genCfg
+                    };
+
+                    const resp = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(body),
+                        ...(controller ? { signal: controller.signal } : {})
+                    });
+                    if (timer) clearTimeout(timer);
+
+                    if (!resp.ok) {
+                        const errJson = await resp.json().catch(() => ({}));
+                        const msg = errJson?.error?.message || `HTTP ${resp.status}`;
+                        lastErr = `${model} (${resp.status}): ${msg}`;
+                        // Genuine auth/key error -> report exact message and fall back immediately
+                        if (resp.status === 401 || resp.status === 403 || /api[_\s]?key/i.test(msg)) {
+                            return { ok: false, fallbackReason: `Gemini API key error (${resp.status}): ${msg}` };
+                        }
+                        // If 400 was on optional generationConfig, try second attempt on same model; else move to next model
+                        if (resp.status === 400) continue;
+                        break;
                     }
-                    continue;
-                }
 
-                const data = await resp.json();
-                const rawText = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n') || '';
-                if (!rawText.trim()) {
-                    lastErr = `${model}: empty response`;
-                    continue;
-                }
+                    const data = await resp.json();
+                    const partsArr = data?.candidates?.[0]?.content?.parts || [];
+                    const rawText = partsArr.filter(p => !p.thought).map(p => p.text || '').join('\n').trim()
+                        || partsArr.map(p => p.text || '').join('\n').trim();
+                    if (!rawText) {
+                        const blockReason = data?.promptFeedback?.blockReason || data?.candidates?.[0]?.finishReason || 'empty response';
+                        lastErr = `${model}: ${blockReason}`;
+                        break;
+                    }
 
-                const parsedJson = JSON.parse(stripJsonFences(rawText));
-                const frame = convertGeminiPayloadToFrame(parsedJson, options);
-                if (!frame) {
-                    lastErr = `${model}: invalid JSON structure`;
-                    continue;
-                }
+                    const parsedJson = JSON.parse(stripJsonFences(rawText));
+                    const frame = convertGeminiPayloadToFrame(parsedJson, options);
+                    if (!frame) {
+                        lastErr = `${model}: invalid JSON structure`;
+                        break;
+                    }
 
-                const dur = Math.round(((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - t0);
-                frame.qualityReport = {
-                    originalWidth: imgPayload.originalWidth,
-                    originalHeight: imgPayload.originalHeight,
-                    scaleFactor: 1,
-                    passesUsed: 1,
-                    strategyUsed: `gemini_api:${model}`,
-                    engine: 'gemini_api',
-                    downscaled: false
-                };
-                frame.visualProfile = { provider: `GEMINI AI (${model})`, theme: 'dark', activeInnings: frame.activeInnings };
-                frame.stageLogs = [{ stage: `gemini_vision_${model}`, durationMs: dur, error: null }];
-                return { ok: true, frame, modelUsed: model };
-            } catch (reqErr) {
-                if (timer) clearTimeout(timer);
-                lastErr = `${model}: ${reqErr?.name === 'AbortError' ? 'timeout' : (reqErr?.message || reqErr)}`;
+                    const dur = Math.round(((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - t0);
+                    frame.qualityReport = {
+                        originalWidth: imgPayload.originalWidth,
+                        originalHeight: imgPayload.originalHeight,
+                        scaleFactor: 1,
+                        passesUsed: 1,
+                        strategyUsed: `gemini_api:${model}`,
+                        engine: 'gemini_api',
+                        downscaled: false
+                    };
+                    frame.visualProfile = { provider: `GEMINI AI (${model})`, theme: 'dark', activeInnings: frame.activeInnings };
+                    frame.stageLogs = [{ stage: `gemini_vision_${model}`, durationMs: dur, error: null }];
+                    return { ok: true, frame, modelUsed: model };
+                } catch (reqErr) {
+                    if (timer) clearTimeout(timer);
+                    lastErr = `${model}: ${reqErr?.name === 'AbortError' ? 'timeout (>45s)' : (reqErr?.message || reqErr)}`;
+                    break;
+                }
             }
         }
 
-        return { ok: false, fallbackReason: `Gemini AI unavailable (${lastErr}) — auto-switched to Offline OCR` };
+        return { ok: false, fallbackReason: `Gemini AI failed (${lastErr}) — switched to Offline OCR` };
     } catch (err) {
-        return { ok: false, fallbackReason: `Gemini AI error (${err?.message || err}) — auto-switched to Offline OCR` };
+        return { ok: false, fallbackReason: `Gemini AI error (${err?.message || err}) — switched to Offline OCR` };
     }
 }

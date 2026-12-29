@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pitchstats-v108-self-learning';
-const OCR_ASSET_CACHE = 'pitchstats-v108-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v109-gemini-fix';
+const OCR_ASSET_CACHE = 'pitchstats-v109-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

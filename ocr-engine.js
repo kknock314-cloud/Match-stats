@@ -31,8 +31,8 @@ import {
 
 import { parseFallOfWicketRow } from './ocr-fow-engine.js';
 import { mergeAndValidateExtractions } from './ocr-validator.js';
-import { scanScreenshotWithGeminiApi, hasGeminiApiKey, getSavedGeminiApiKey, setSavedGeminiApiKey, clearSavedGeminiApiKey } from './ocr-gemini.js';
-export { hasGeminiApiKey, getSavedGeminiApiKey, setSavedGeminiApiKey, clearSavedGeminiApiKey };
+import { scanScreenshotWithGeminiApi, testGeminiApiKey, hasGeminiApiKey, getSavedGeminiApiKey, setSavedGeminiApiKey, clearSavedGeminiApiKey } from './ocr-gemini.js';
+export { testGeminiApiKey, hasGeminiApiKey, getSavedGeminiApiKey, setSavedGeminiApiKey, clearSavedGeminiApiKey };
 import { learnFromGeminiFrame, learnLayoutPriors, applyLearnedCorrectionsToFrame, learnFromUserSave, getOcrBrainSummary, resetOcrBrain } from './ocr-learner.js';
 export { learnFromUserSave, getOcrBrainSummary, resetOcrBrain };
 
@@ -594,6 +594,7 @@ export function scanScorecardScreenshots(files, options = {}) {
         return {
             ...merged,
             engineUsed,
+            apiFallbackReason: fallbackNotes[0] || null,
             geminiFrames,
             offlineFrames,
             learnedFixesApplied,
