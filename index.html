@@ -3382,6 +3382,169 @@
             color: #fde047;
             margin-top: 3px;
         }
+        .ocr-diag-issue-row {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 6px;
+            margin-top: 4px;
+            padding: 4px 6px;
+            border-radius: 7px;
+            background: rgba(251, 191, 36, 0.06);
+            border: 1px solid rgba(251, 191, 36, 0.16);
+        }
+        .ocr-diag-issue-row.is-ok {
+            background: rgba(74, 222, 128, 0.06);
+            border-color: rgba(74, 222, 128, 0.2);
+        }
+        .ocr-diag-issue-row.is-block {
+            background: rgba(248, 113, 113, 0.09);
+            border-color: rgba(248, 113, 113, 0.28);
+            color: #fca5a5;
+        }
+        .ocr-diag-issue-msg {
+            display: flex;
+            align-items: flex-start;
+            gap: 5px;
+            flex: 1;
+            min-width: 0;
+        }
+        .ocr-diag-fix-actions {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            gap: 4px;
+            flex-shrink: 0;
+            max-width: 48%;
+        }
+        .ocr-fix-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            margin: 6px 0 4px;
+            padding: 6px 7px;
+            border-radius: 8px;
+            background: rgba(250, 204, 21, 0.08);
+            border: 1px solid rgba(250, 204, 21, 0.3);
+        }
+        .ocr-fix-btn {
+            appearance: none;
+            border: 1px solid rgba(250, 204, 21, 0.55);
+            background: rgba(250, 204, 21, 0.16);
+            color: #fde047;
+            border-radius: 6px;
+            padding: 2.5px 7px;
+            font-size: 9.5px;
+            font-weight: 800;
+            line-height: 1.2;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .ocr-fix-btn.is-primary {
+            background: #facc15;
+            border-color: #fde047;
+            color: #0b1120;
+        }
+        .ocr-fix-btn.is-sky {
+            background: rgba(56, 189, 248, 0.14);
+            border-color: rgba(56, 189, 248, 0.45);
+            color: #7dd3fc;
+        }
+        .ocr-fix-btn.is-danger {
+            background: rgba(248, 113, 113, 0.14);
+            border-color: rgba(248, 113, 113, 0.45);
+            color: #fca5a5;
+        }
+        .psc-total-bar {
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid rgba(250, 204, 21, 0.22);
+            border-radius: 10px;
+            padding: 7px 9px;
+            margin-bottom: 8px;
+        }
+        .psc-total-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .psc-total-inputs {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .psc-total-lbl {
+            font-size: 9.5px;
+            font-weight: 900;
+            color: #facc15;
+            letter-spacing: 0.4px;
+            margin-right: 2px;
+        }
+        .psc-mini-num {
+            width: 52px;
+            padding: 4px 5px;
+            font-size: 12px;
+            font-weight: 800;
+            text-align: center;
+            border-radius: 7px;
+            background: rgba(7, 10, 18, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: #f8fafc;
+            box-sizing: border-box;
+        }
+        .psc-mini-num.is-wkt { width: 42px; }
+        .psc-mini-num.is-ov { width: 48px; }
+        .psc-mini-num:focus {
+            outline: none;
+            border-color: rgba(250, 204, 21, 0.78);
+        }
+        .psc-phases-drawer {
+            display: none;
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px dashed rgba(255, 255, 255, 0.12);
+        }
+        .psc-phases-drawer.open { display: block; }
+        .psc-phase-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 5px;
+            margin-top: 4px;
+        }
+        .psc-phase-cell {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .psc-phase-cell span {
+            font-size: 8.5px;
+            font-weight: 800;
+            color: #94a3b8;
+            text-align: center;
+        }
+        .psc-phase-cell input {
+            width: 100%;
+            padding: 4px 3px;
+            font-size: 11px;
+            font-weight: 700;
+            text-align: center;
+            border-radius: 6px;
+            background: rgba(7, 10, 18, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #f8fafc;
+            box-sizing: border-box;
+        }
+        @keyframes fixFocusPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0); }
+            50% { box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.65); border-color: rgba(250, 204, 21, 0.95); }
+        }
+        .crex-player-card.fix-focus-pulse {
+            animation: fixFocusPulse 0.7s ease 2;
+            border-color: rgba(250, 204, 21, 0.92) !important;
+        }
 
     </style>
 </head>
@@ -3736,7 +3899,7 @@
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
                 <button type="button" class="pr-btn-secondary" id="ocrCancelScanBtn" style="display:none;padding:4px 8px;font-size:10px;border-color:rgba(248,113,113,0.55);color:#fca5a5;">✕ Cancel</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V127 Turbo API-Only Scanner (Gemini AI + Fast Hedge)</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V129 Turbo API-Only Scanner (Gemini AI + Inline Issue Fix)</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -3747,6 +3910,41 @@
                 <div class="crex-team-hint">
                     <span>Batting Team: <strong id="pscBat1Team">-</strong></span>
                     <span>Bowling Team: <strong id="pscBowl1Team">-</strong></span>
+                </div>
+                <div class="psc-total-bar" id="pscInn1TotalBar">
+                    <div class="psc-total-row">
+                        <div class="psc-total-inputs">
+                            <span class="psc-total-lbl">TOTAL</span>
+                            <input type="number" id="pscInn1Runs" class="psc-mini-num" min="0" max="999" placeholder="R" title="Innings Total Runs">
+                            <span style="color:#64748b;font-weight:900;">/</span>
+                            <input type="number" id="pscInn1Wkts" class="psc-mini-num is-wkt" min="0" max="10" placeholder="W" title="Innings Total Wickets">
+                            <input type="number" id="pscInn1Overs" class="psc-mini-num is-ov" step="0.1" min="0" max="99" placeholder="Ov" title="Innings Overs">
+                        </div>
+                        <div style="display:inline-flex;align-items:center;gap:4px;">
+                            <button type="button" class="ocr-fix-btn" id="pscInn1SyncBtn" title="Auto-fill Total, Wkts & Overs from edited cards">⚡ Sync</button>
+                            <button type="button" class="ocr-fix-btn is-sky" id="pscInn1PhasesToggle" title="Edit phase runs, wickets & FOW">Phases ▾</button>
+                        </div>
+                    </div>
+                    <div class="psc-phases-drawer" id="pscInn1PhasesDrawer">
+                        <div style="font-size:9px;font-weight:800;color:#fde047;letter-spacing:0.3px;">PHASE RUNS (1–6, 7–10, 11–15, 16–20)</div>
+                        <div class="psc-phase-grid">
+                            <div class="psc-phase-cell"><span>1–6 OV</span><input type="number" id="pscInn1Ov6" min="0" max="200" placeholder="-"></div>
+                            <div class="psc-phase-cell"><span>7–10 OV</span><input type="number" id="pscInn1Ov10" min="0" max="200" placeholder="-"></div>
+                            <div class="psc-phase-cell"><span>11–15 OV</span><input type="number" id="pscInn1Ov15" min="0" max="200" placeholder="-"></div>
+                            <div class="psc-phase-cell"><span>16–20 OV</span><input type="number" id="pscInn1Ov20" min="0" max="200" placeholder="-"></div>
+                        </div>
+                        <div style="font-size:9px;font-weight:800;color:#7dd3fc;letter-spacing:0.3px;margin-top:7px;">PHASE WICKETS</div>
+                        <div class="psc-phase-grid">
+                            <div class="psc-phase-cell"><span>1–6 W</span><input type="number" id="pscInn1Ov6Wkt" min="0" max="10" placeholder="-"></div>
+                            <div class="psc-phase-cell"><span>7–10 W</span><input type="number" id="pscInn1Ov10Wkt" min="0" max="10" placeholder="-"></div>
+                            <div class="psc-phase-cell"><span>11–15 W</span><input type="number" id="pscInn1Ov15Wkt" min="0" max="10" placeholder="-"></div>
+                            <div class="psc-phase-cell"><span>16–20 W</span><input type="number" id="pscInn1Ov20Wkt" min="0" max="10" placeholder="-"></div>
+                        </div>
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:6px;border-top:1px dashed rgba(255,255,255,0.08);">
+                            <span id="pscInn1FowCount" style="font-size:9.5px;color:#94a3b8;font-weight:700;">FOW Events: 0</span>
+                            <button type="button" class="ocr-fix-btn is-danger" id="pscInn1ClearFowBtn">Clear FOW</button>
+                        </div>
+                    </div>
                 </div>
                 <div class="crex-block">
                     <div class="crex-block-head">
@@ -3777,6 +3975,41 @@
                 <div class="crex-team-hint">
                     <span>Batting Team: <strong id="pscBat2Team">-</strong></span>
                     <span>Bowling Team: <strong id="pscBowl2Team">-</strong></span>
+                </div>
+                <div class="psc-total-bar" id="pscInn2TotalBar">
+                    <div class="psc-total-row">
+                        <div class="psc-total-inputs">
+                            <span class="psc-total-lbl">TOTAL</span>
+                            <input type="number" id="pscInn2Runs" class="psc-mini-num" min="0" max="999" placeholder="R" title="Innings Total Runs">
+                            <span style="color:#64748b;font-weight:900;">/</span>
+                            <input type="number" id="pscInn2Wkts" class="psc-mini-num is-wkt" min="0" max="10" placeholder="W" title="Innings Total Wickets">
+                            <input type="number" id="pscInn2Overs" class="psc-mini-num is-ov" step="0.1" min="0" max="99" placeholder="Ov" title="Innings Overs">
+                        </div>
+                        <div style="display:inline-flex;align-items:center;gap:4px;">
+                            <button type="button" class="ocr-fix-btn" id="pscInn2SyncBtn" title="Auto-fill Total, Wkts & Overs from edited cards">⚡ Sync</button>
+                            <button type="button" class="ocr-fix-btn is-sky" id="pscInn2PhasesToggle" title="Edit phase runs, wickets & FOW">Phases ▾</button>
+                        </div>
+                    </div>
+                    <div class="psc-phases-drawer" id="pscInn2PhasesDrawer">
+                        <div style="font-size:9px;font-weight:800;color:#fde047;letter-spacing:0.3px;">PHASE RUNS (1–6, 7–10, 11–15, 16–20)</div>
+                        <div class="psc-phase-grid">
+                            <div class="psc-phase-cell"><span>1–6 OV</span><input type="number" id="pscInn2Ov6" min="0" max="200" placeholder="-"></div>
+                            <div class="psc-phase-cell"><span>7–10 OV</span><input type="number" id="pscInn2Ov10" min="0" max="200" placeholder="-"></div>
+                            <div class="psc-phase-cell"><span>11–15 OV</span><input type="number" id="pscInn2Ov15" min="0" max="200" placeholder="-"></div>
+                            <div class="psc-phase-cell"><span>16–20 OV</span><input type="number" id="pscInn2Ov20" min="0" max="200" placeholder="-"></div>
+                        </div>
+                        <div style="font-size:9px;font-weight:800;color:#7dd3fc;letter-spacing:0.3px;margin-top:7px;">PHASE WICKETS</div>
+                        <div class="psc-phase-grid">
+                            <div class="psc-phase-cell"><span>1–6 W</span><input type="number" id="pscInn2Ov6Wkt" min="0" max="10" placeholder="-"></div>
+                            <div class="psc-phase-cell"><span>7–10 W</span><input type="number" id="pscInn2Ov10Wkt" min="0" max="10" placeholder="-"></div>
+                            <div class="psc-phase-cell"><span>11–15 W</span><input type="number" id="pscInn2Ov15Wkt" min="0" max="10" placeholder="-"></div>
+                            <div class="psc-phase-cell"><span>16–20 W</span><input type="number" id="pscInn2Ov20Wkt" min="0" max="10" placeholder="-"></div>
+                        </div>
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:6px;border-top:1px dashed rgba(255,255,255,0.08);">
+                            <span id="pscInn2FowCount" style="font-size:9.5px;color:#94a3b8;font-weight:700;">FOW Events: 0</span>
+                            <button type="button" class="ocr-fix-btn is-danger" id="pscInn2ClearFowBtn">Clear FOW</button>
+                        </div>
+                    </div>
                 </div>
                 <div class="crex-block">
                     <div class="crex-block-head">
@@ -3810,7 +4043,7 @@
     </div>
 
     <!-- Login Modal -->
-    <div class="modal-overlay" id="loginModal">
+    <div class="modal-overlay" id="loginModal" style="z-index: 10003;">
         <div class="modal-card login-card">
             <div class="modal-top">
                 <h3>Admin Login</h3>
@@ -4035,7 +4268,7 @@
     </div>
 
     <!-- Modern Custom Confirmation & Input Modal -->
-    <div class="modal-overlay" id="customDialogModal" style="z-index: 10001;">
+    <div class="modal-overlay" id="customDialogModal" style="z-index: 10004;">
         <div class="modal-card dialog-card">
             <div class="dialog-icon-wrap danger" id="dialogIconWrap"></div>
             <div class="dialog-title" id="dialogTitle">Delete Scorecard?</div>
@@ -4132,7 +4365,7 @@
         });
         const VERIFIED_TICK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z"/><path fill="#ffffff" d="M10.54 16.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/></svg>';
         try {
-            const plMod = await import("./player-registry.js?v=127");
+            const plMod = await import("./player-registry.js?v=128");
             if (typeof plMod.createPlayerRegistry === "function") {
                 createPlayerRegistry = plMod.createPlayerRegistry;
             }
@@ -4203,16 +4436,19 @@
             getAllMatches: () => allMatches,
             showToast,
             pushAppState,
+            navPush,
+            navPopTop: () => navCloseTop(),
+            navUpdateTop,
+            navGetTop: () => (navStack.length ? navStack[navStack.length - 1] : null),
             onPlayersChanged: () => {
                 applyFiltersAndRender();
                 if (typeof refreshOpenEditorVerifiedBadges === 'function') refreshOpenEditorVerifiedBadges();
-                if (previewModal && previewModal.style.display === 'flex' && activePreviewMatchId) {
-                    window.openMatchPreview(activePreviewMatchId, activePreviewInn);
+                const top = navStack.length ? navStack[navStack.length - 1] : null;
+                if (top && top.type === 'preview' && previewModal && previewModal.style.display === 'flex' && activePreviewMatchId) {
+                    window.openMatchPreview(activePreviewMatchId, activePreviewInn, { fromNav: true, preserveScroll: true });
                 }
             },
             onOpenMatchPreview: (mid) => {
-                const pm = document.getElementById('playerPreviewModal');
-                if (pm) pm.style.display = 'none';
                 window.openMatchPreview(mid);
             }
         });
@@ -4299,69 +4535,265 @@
             });
         });
 
-        // Android Gesture Navigation Back-Button Guard
+        // Android Gesture & Hardware Back-Button Step-by-Step Navigation Stack (V128)
         let lastBackTime = 0;
         let activeDialogCancel = null;
+        let currentActiveTab = 'core';
+        const navStack = [];
+        let navBackPending = false;
+        let navBackFallbackTimer = null;
+
+        function getModalElByType(type) {
+            if (type === 'preview') return previewModal;
+            if (type === 'playerScorecard') return document.getElementById('playerScorecardModal');
+            if (type === 'playerPreview') return document.getElementById('playerPreviewModal');
+            if (type === 'playerProfile') return document.getElementById('playerProfileModal');
+            if (type === 'addMatch') return addModal;
+            if (type === 'login') return loginModal;
+            if (type === 'dialog') return customDialogModal;
+            return null;
+        }
+
+        function setVisibleTabVisual(tabName) {
+            const target = tabName || 'core';
+            currentActiveTab = target;
+            document.querySelectorAll('.stats-tab-btn').forEach(b => {
+                b.classList.toggle('active', b.getAttribute('data-stat-tab') === target);
+            });
+            document.getElementById('tabPaneCore')?.classList.toggle('active', target === 'core');
+            document.getElementById('tabPaneDeep')?.classList.toggle('active', target === 'deep');
+            document.getElementById('tabPaneAI')?.classList.toggle('active', target === 'ai');
+            document.getElementById('tabPanePitch')?.classList.toggle('active', target === 'pitch');
+            document.getElementById('tabPanePlayers')?.classList.toggle('active', target === 'players');
+            if (target === 'ai' || target === 'pitch' || target === 'players') {
+                applyFiltersAndRender();
+            }
+        }
+
+        function closeOpenDropdowns() {
+            let closed = false;
+            document.querySelectorAll('.autocomplete-list, .yt-suggest-list').forEach(ul => {
+                if (ul.style.display === 'block') {
+                    ul.style.display = 'none';
+                    closed = true;
+                }
+            });
+            return closed;
+        }
+
+        function captureCurrentPreviewScroll() {
+            const top = navStack.length ? navStack[navStack.length - 1] : null;
+            if (top && top.type === 'preview' && previewModal && previewModal.style.display === 'flex') {
+                const card = previewModal.querySelector('.modal-card');
+                if (card) top.scrollTop = card.scrollTop || 0;
+            }
+        }
+
+        function syncVisibleModalLayers() {
+            const fullTypes = ['preview', 'playerScorecard', 'playerPreview', 'playerProfile', 'addMatch'];
+            // Find topmost full-screen overlay & whether dialog/login are open above it
+            let topFullIdx = -1;
+            let showDialog = false;
+            let showLogin = false;
+            for (let i = navStack.length - 1; i >= 0; i--) {
+                const t = navStack[i].type;
+                if (t === 'dialog') { showDialog = true; continue; }
+                if (t === 'login') { showLogin = true; continue; }
+                if (fullTypes.includes(t) && topFullIdx === -1) {
+                    topFullIdx = i;
+                }
+            }
+            const activeFullType = topFullIdx >= 0 ? navStack[topFullIdx].type : null;
+            fullTypes.forEach(t => {
+                const el = getModalElByType(t);
+                if (el) el.style.display = (t === activeFullType) ? 'flex' : 'none';
+            });
+            if (loginModal) loginModal.style.display = showLogin ? 'flex' : 'none';
+            if (customDialogModal && !showDialog) customDialogModal.style.display = 'none';
+        }
+
+        function navGetTop() {
+            return navStack.length ? navStack[navStack.length - 1] : null;
+        }
+
+        function navUpdateTop(expectedType, patch) {
+            const top = navGetTop();
+            if (top && (!expectedType || top.type === expectedType) && patch && typeof patch === 'object') {
+                Object.assign(top, patch);
+            }
+        }
 
         function pushAppState(tag) {
             try {
-                history.pushState({ pitchStats: tag, ts: Date.now() }, '');
+                history.pushState({ psRole: 'step', psDepth: 1 + navStack.length, pitchStats: tag, ts: Date.now() }, '');
+            } catch (e) {}
+        }
+
+        function navPush(entry) {
+            if (!entry || !entry.type) return;
+            closeOpenDropdowns();
+            captureCurrentPreviewScroll();
+            navStack.push({ ...entry });
+            try {
+                history.pushState({ psRole: 'step', psDepth: 1 + navStack.length, type: entry.type, ts: Date.now() }, '');
+            } catch (e) {}
+            syncVisibleModalLayers();
+        }
+
+        function restoreEntryAfterPop(entry, popped) {
+            if (!entry) {
+                syncVisibleModalLayers();
+                setVisibleTabVisual('core');
+                return;
+            }
+            if (entry.type === 'tab') {
+                syncVisibleModalLayers();
+                setVisibleTabVisual(entry.tab || 'core');
+                return;
+            }
+            if (entry.type === 'preview' && entry.matchId) {
+                // Re-render fresh data on the exact same match & innings (shows newly saved edits/Verified Badge)
+                window.openMatchPreview(entry.matchId, entry.inn || 1, {
+                    fromNav: true,
+                    restoreScrollTop: typeof entry.scrollTop === 'number' ? entry.scrollTop : 0
+                });
+                syncVisibleModalLayers();
+                return;
+            }
+            if (entry.type === 'playerPreview' && entry.pid) {
+                playerRegistry.openPlayerPreviewModal(entry.pid, {
+                    fromNav: true,
+                    leagueFilter: entry.leagueFilter || 'ALL',
+                    formatFilter: entry.formatFilter || 'ALL'
+                });
+                syncVisibleModalLayers();
+                return;
+            }
+            if (entry.type === 'playerScorecard') {
+                // Keep unsaved DOM edits intact! Just show editor and snap swipe track cleanly.
+                syncVisibleModalLayers();
+                if (typeof refreshOpenEditorVerifiedBadges === 'function') refreshOpenEditorVerifiedBadges();
+                if (typeof setPscInningsTab === 'function') {
+                    requestAnimationFrame(() => setPscInningsTab(entry.inn === 2 ? 2 : 1, false, true));
+                }
+                return;
+            }
+            // playerProfile / addMatch / login / dialog: simply reveal preserved DOM state
+            syncVisibleModalLayers();
+        }
+
+        function applyPopToLength(targetLen) {
+            const safeLen = Math.max(0, targetLen);
+            let poppedLast = null;
+            while (navStack.length > safeLen) {
+                const popped = navStack.pop();
+                poppedLast = popped;
+                if (popped?.type === 'dialog' && activeDialogCancel) {
+                    const fn = activeDialogCancel;
+                    activeDialogCancel = null;
+                    fn({ fromPopstate: true });
+                }
+            }
+            closeOpenDropdowns();
+            // Do NOT re-render the underlying full modal if we only closed a floating dialog/login above it
+            if (poppedLast && (poppedLast.type === 'dialog' || poppedLast.type === 'login')) {
+                syncVisibleModalLayers();
+                return;
+            }
+            restoreEntryAfterPop(navGetTop(), poppedLast);
+        }
+
+        function navCloseTop() {
+            if (navStack.length === 0) {
+                syncVisibleModalLayers();
+                return;
+            }
+            if (history.state?.psRole === 'step') {
+                if (navBackPending) return;
+                navBackPending = true;
+                if (navBackFallbackTimer) clearTimeout(navBackFallbackTimer);
+                navBackFallbackTimer = setTimeout(() => {
+                    if (navBackPending) {
+                        navBackPending = false;
+                        navBackFallbackTimer = null;
+                        if (navStack.length > 0) applyPopToLength(navStack.length - 1);
+                    }
+                }, 180);
+                try {
+                    history.back();
+                } catch (e) {
+                    navBackPending = false;
+                    clearTimeout(navBackFallbackTimer);
+                    navBackFallbackTimer = null;
+                    applyPopToLength(navStack.length - 1);
+                }
+            } else {
+                applyPopToLength(navStack.length - 1);
+            }
+        }
+
+        function navSelectTab(target) {
+            if (target === 'core') {
+                if (navGetTop()?.type === 'tab') {
+                    navCloseTop();
+                } else {
+                    setVisibleTabVisual('core');
+                }
+                return;
+            }
+            setVisibleTabVisual(target);
+            if (navGetTop()?.type === 'tab') {
+                navUpdateTop('tab', { tab: target });
+            } else if (navStack.length === 0) {
+                navPush({ type: 'tab', tab: target });
+            }
+        }
+
+        function pushGuardState() {
+            try {
+                history.pushState({ psRole: 'guard', psDepth: 1 }, '');
             } catch (e) {}
         }
 
         try {
-            history.replaceState({ pitchStats: 'base' }, '');
-            pushAppState('guard');
+            history.replaceState({ psRole: 'base', psDepth: 0 }, '');
+            pushGuardState();
         } catch (e) {}
 
-        window.addEventListener('popstate', () => {
-            if (customDialogModal.style.display === 'flex' && activeDialogCancel) {
-                activeDialogCancel();
-                pushAppState('guard');
-                return;
-            }
-            const ppMod = document.getElementById('playerProfileModal');
-            if (ppMod && ppMod.style.display === 'flex') {
-                ppMod.style.display = 'none';
-                pushAppState('guard');
-                return;
-            }
-            const ppPrevMod = document.getElementById('playerPreviewModal');
-            if (ppPrevMod && ppPrevMod.style.display === 'flex') {
-                ppPrevMod.style.display = 'none';
-                pushAppState('guard');
-                return;
-            }
-            const pscMod = document.getElementById('playerScorecardModal');
-            if (pscMod && pscMod.style.display === 'flex') {
-                pscMod.style.display = 'none';
-                pushAppState('guard');
-                return;
-            }
-            if (previewModal && previewModal.style.display === 'flex') {
-                previewModal.style.display = 'none';
-                pushAppState('guard');
-                return;
-            }
-            if (addModal.style.display === 'flex') {
-                addModal.style.display = 'none';
-                pushAppState('guard');
-                return;
-            }
-            if (loginModal.style.display === 'flex') {
-                loginModal.style.display = 'none';
-                pushAppState('guard');
-                return;
-            }
-            let closedDropdown = false;
-            document.querySelectorAll('.autocomplete-list').forEach(ul => {
-                if (ul.style.display === 'block') {
-                    ul.style.display = 'none';
-                    closedDropdown = true;
+        window.addEventListener('popstate', (e) => {
+            if (navBackPending) {
+                navBackPending = false;
+                if (navBackFallbackTimer) {
+                    clearTimeout(navBackFallbackTimer);
+                    navBackFallbackTimer = null;
                 }
-            });
-            if (closedDropdown) {
-                pushAppState('guard');
+            }
+
+            const st = e.state;
+            if (st && typeof st.psDepth === 'number') {
+                if (st.psDepth >= 1) {
+                    const desiredLen = st.psDepth - 1;
+                    if (navStack.length > desiredLen) {
+                        applyPopToLength(desiredLen);
+                    }
+                    return;
+                }
+                // psDepth === 0: user backed past the guard entry!
+                if (navStack.length > 0) {
+                    applyPopToLength(0);
+                    pushGuardState();
+                    return;
+                }
+            } else if (navStack.length > 0) {
+                // Unexpected state (e.g. external back): step back exactly 1 item
+                applyPopToLength(navStack.length - 1);
+                if (navStack.length === 0) pushGuardState();
+                return;
+            }
+
+            // Home (Core) back behavior: dropdowns -> filters -> double-swipe to exit
+            if (closeOpenDropdowns()) {
+                pushGuardState();
                 return;
             }
             const hasFilter = (
@@ -4380,7 +4812,6 @@
                 document.getElementById('filterVenue').value = '';
                 document.getElementById('filterPitch').value = '';
                 document.getElementById('filterTrack').value = '';
-                    document.getElementById('filterTrack').value = '';
                 document.getElementById('filterFormat').value = 'All';
                 document.getElementById('filterCondition').value = 'All';
                 recentFormLimit = 'all';
@@ -4388,7 +4819,7 @@
                 syncClearButtons();
                 applyFiltersAndRender();
                 showToast("Filters cleared");
-                pushAppState('guard');
+                pushGuardState();
                 return;
             }
             const now = Date.now();
@@ -4397,7 +4828,7 @@
             } else {
                 lastBackTime = now;
                 showToast("Swipe back again to exit");
-                pushAppState('guard');
+                pushGuardState();
             }
         });
 
@@ -4427,23 +4858,25 @@
                     inputEl.value = '';
                 }
 
-                overlay.style.display = 'flex';
-                pushAppState('dialog');
+                navPush({ type: 'dialog' });
                 if (showInput) {
                     setTimeout(() => { inputEl.focus(); inputEl.select(); }, 50);
                 }
 
-                const cleanup = (result) => {
+                const cleanup = (result, opts = {}) => {
                     overlay.style.display = 'none';
                     cancelBtn.onclick = null;
                     confirmBtn.onclick = null;
                     overlay.onclick = null;
                     inputEl.onkeydown = null;
                     activeDialogCancel = null;
+                    if (!opts.fromPopstate && navGetTop()?.type === 'dialog') {
+                        navCloseTop();
+                    }
                     resolve(result);
                 };
 
-                activeDialogCancel = () => cleanup(showInput ? null : false);
+                activeDialogCancel = (opts = {}) => cleanup(showInput ? null : false, opts);
                 cancelBtn.onclick = () => cleanup(showInput ? null : false);
                 confirmBtn.onclick = () => cleanup(showInput ? inputEl.value : true);
                 overlay.onclick = (e) => { if (e.target === overlay) cleanup(showInput ? null : false); };
@@ -4548,13 +4981,15 @@
                 showToast("Logged out");
             } else {
                 document.getElementById('loginError').innerText = "";
-                loginModal.style.display = 'flex';
-                pushAppState('login');
+                navPush({ type: 'login' });
             }
         });
 
         document.getElementById('closeLoginBtn').addEventListener('click', () => {
-            loginModal.style.display = 'none';
+            navCloseTop();
+        });
+        loginModal.addEventListener('click', (e) => {
+            if (e.target === loginModal) navCloseTop();
         });
 
         loginForm.addEventListener('submit', async (e) => {
@@ -4567,7 +5002,8 @@
                     document.getElementById('adminEmail').value.trim(),
                     document.getElementById('adminPassword').value
                 );
-                loginModal.style.display = 'none';
+                if (navGetTop()?.type === 'login') navCloseTop();
+                else loginModal.style.display = 'none';
                 loginForm.reset();
                 errEl.innerText = "";
                 showToast("Admin logged in");
@@ -4598,6 +5034,9 @@
                     localStorage.setItem(CACHE_KEY, JSON.stringify(fresh));
                 } catch (e) {}
                 applyFiltersAndRender();
+                if (navGetTop()?.type === 'preview' && activePreviewMatchId && previewModal?.style.display === 'flex') {
+                    window.openMatchPreview(activePreviewMatchId, activePreviewInn, { fromNav: true, preserveScroll: true });
+                }
             },
             (err) => {
                 const c = document.getElementById('matchList');
@@ -5385,6 +5824,78 @@
         // (ocr-vision + ocr-layout + ocr-session-engine + ocr-fow-engine + ocr-validator + ocr-engine)
         // =========================================================
         const pendingOcrInnMeta = { inn1: null, inn2: null };
+        const pscManualOverride = {
+            inn1: { runs: false, wkts: false, overs: false, phases: false, clearFow: false },
+            inn2: { runs: false, wkts: false, overs: false, phases: false, clearFow: false }
+        };
+        let lastDiagActions = new Map();
+        let lastDiagAutoFixPlan = null;
+
+        function resetPscOverrides(innNo = null) {
+            const keys = innNo === 1 ? ['inn1'] : (innNo === 2 ? ['inn2'] : ['inn1', 'inn2']);
+            keys.forEach(k => {
+                pscManualOverride[k] = { runs: false, wkts: false, overs: false, phases: false, clearFow: false };
+            });
+        }
+
+        function sumOversCricket(bwList) {
+            let totalBalls = 0;
+            (bwList || []).forEach(b => {
+                const raw = String(b?.o ?? '').trim();
+                if (!raw) return;
+                const num = Number(raw);
+                if (!Number.isFinite(num) || num <= 0) return;
+                const whole = Math.floor(num);
+                const balls = Math.round((num - whole) * 10);
+                totalBalls += whole * 6 + Math.min(5, Math.max(0, balls));
+            });
+            return Number(`${Math.floor(totalBalls / 6)}.${totalBalls % 6}`);
+        }
+
+        function getActiveFowList(innNo, baseInn) {
+            const k = innNo === 2 ? 'inn2' : 'inn1';
+            if (pscManualOverride[k].clearFow) return [];
+            const ocrFow = pendingOcrInnMeta[k]?.fow;
+            if (Array.isArray(ocrFow) && ocrFow.length > 0) return ocrFow;
+            return Array.isArray(baseInn?.fallOfWickets) ? baseInn.fallOfWickets : [];
+        }
+
+        function refreshPscFowBadge(innNo, baseInn) {
+            const el = document.getElementById(`pscInn${innNo}FowCount`);
+            if (!el) return;
+            const list = getActiveFowList(innNo, baseInn);
+            el.textContent = `FOW Events: ${list.length}`;
+            const clrBtn = document.getElementById(`pscInn${innNo}ClearFowBtn`);
+            if (clrBtn) clrBtn.style.display = list.length > 0 ? 'inline-flex' : 'none';
+        }
+
+        function hydratePscTotalsAndPhases(innNo, srcInn = {}) {
+            const n = innNo === 2 ? 2 : 1;
+            const setVal = (id, v) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.value = (v !== null && v !== undefined && v !== '') ? v : '';
+            };
+            setVal(`pscInn${n}Runs`, srcInn?.runs);
+            setVal(`pscInn${n}Wkts`, srcInn?.wkts);
+            setVal(`pscInn${n}Overs`, srcInn?.overs > 0 ? srcInn.overs : '');
+            ['Ov6', 'Ov10', 'Ov15', 'Ov20', 'Ov6Wkt', 'Ov10Wkt', 'Ov15Wkt', 'Ov20Wkt'].forEach(fld => {
+                const keyLow = fld.charAt(0).toLowerCase() + fld.slice(1);
+                setVal(`pscInn${n}${fld}`, srcInn?.[keyLow]);
+            });
+            refreshPscFowBadge(n, srcInn);
+        }
+
+        function clearPscTotalsAndPhases(innNo) {
+            const n = innNo === 2 ? 2 : 1;
+            ['Runs', 'Wkts', 'Overs', 'Ov6', 'Ov10', 'Ov15', 'Ov20', 'Ov6Wkt', 'Ov10Wkt', 'Ov15Wkt', 'Ov20Wkt'].forEach(fld => {
+                const el = document.getElementById(`pscInn${n}${fld}`);
+                if (el) el.value = '';
+            });
+            resetPscOverrides(n);
+            pscManualOverride[n === 2 ? 'inn2' : 'inn1'].clearFow = true;
+            refreshPscFowBadge(n, {});
+        }
         let pendingMatchResult = null;
         let lastStructuredMatchJson = null;
 
@@ -5578,6 +6089,8 @@
         function renderOcrDiagnostics(result) {
             const panel = document.getElementById('ocrDiagPanel');
             if (!panel) return;
+            lastDiagActions = new Map();
+            lastDiagAutoFixPlan = null;
             if (!result) {
                 panel.classList.remove('show');
                 panel.innerHTML = '';
@@ -5626,7 +6139,7 @@
             if (result.sectionNotFound) {
                 panel.innerHTML = `
                     <div class="ocr-diag-head">
-                        <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V127 MODE-ISOLATED REPORT</strong>
+                        <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V129 MODE-ISOLATED REPORT</strong>
                         <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">${pills}</div>
                     </div>
                     <div class="ocr-diag-check warn"><span>⚠</span><span>${escHtml(result.sectionNotFoundMessage)} (no data changed)</span></div>
@@ -5635,9 +6148,44 @@
                 return;
             }
 
-            const checksHtml = (result.checks || []).map(c =>
-                `<div class="ocr-diag-check ${c.ok ? 'ok' : 'warn'}"><span>${c.ok ? '✓' : '⚠'}</span><span>${escHtml(c.label)}</span></div>`
-            ).join('');
+            let actionSeq = 0;
+            const registerAction = (actionObj) => {
+                const aid = `fix_${++actionSeq}`;
+                lastDiagActions.set(aid, actionObj);
+                return aid;
+            };
+
+            const fixBarHtml = (() => {
+                const plan = result.autoFixPlan || null;
+                if (!plan && !result.showRecheck) return '';
+                lastDiagAutoFixPlan = plan;
+                const autoBtn = plan && plan.changes?.length
+                    ? `<button type="button" class="ocr-fix-btn is-primary" id="ocrAutoFixAllBtn">✨ ${escHtml(plan.label || 'Auto-Fix All')}</button>`
+                    : '';
+                const rechkBtn = result.showRecheck
+                    ? `<button type="button" class="ocr-fix-btn is-sky" id="ocrRecheckLiveBtn">🔄 Re-Check</button>`
+                    : '';
+                const noteTxt = plan?.summary ? `<span style="font-size:9.5px;color:#fde68a;font-weight:700;">${escHtml(plan.summary)}</span>` : `<span style="font-size:9.5px;color:#cbd5e1;font-weight:700;">Quick Fix Tools</span>`;
+                return `<div class="ocr-fix-bar">${noteTxt}<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">${autoBtn}${rechkBtn}</div></div>`;
+            })();
+
+            const checksHtml = (result.checks || []).map(c => {
+                const actions = Array.isArray(c.actions) ? c.actions : [];
+                if (actions.length === 0 && !c.blocking) {
+                    return `<div class="ocr-diag-check ${c.ok ? 'ok' : 'warn'}"><span>${c.ok ? '✓' : '⚠'}</span><span>${escHtml(c.label)}</span></div>`;
+                }
+                const btnsHtml = actions.map(act => {
+                    const aid = registerAction(act);
+                    const cls = act.style === 'primary' ? 'is-primary' : (act.style === 'danger' ? 'is-danger' : (act.style === 'sky' ? 'is-sky' : ''));
+                    return `<button type="button" class="ocr-fix-btn ${cls}" data-diag-fix="${aid}">${escHtml(act.text)}</button>`;
+                }).join('');
+                return `
+                    <div class="ocr-diag-issue-row ${c.ok ? 'is-ok' : (c.blocking ? 'is-block' : '')}">
+                        <div class="ocr-diag-issue-msg"><span>${c.ok ? '✓' : (c.blocking ? '⛔' : '⚠')}</span><span>${escHtml(c.label)}</span></div>
+                        ${btnsHtml ? `<div class="ocr-diag-fix-actions">${btnsHtml}</div>` : ''}
+                    </div>
+                `;
+            }).join('');
 
             const fallbackHtml = result.apiFallbackReason
                 ? `<div class="ocr-diag-check warn"><span>⚠</span><span>${escHtml(result.apiFallbackReason)}</span></div>`
@@ -5661,22 +6209,49 @@
                 ? '<div class="ocr-diag-check ok"><span>✓</span><span>Extraction completed</span></div>'
                 : '';
 
+            const jsonBtnHtml = lastStructuredMatchJson
+                ? `<button type="button" id="ocrCopyJsonBtn" style="background:rgba(250,204,21,0.16);border:1px solid rgba(250,204,21,0.42);color:#fde047;border-radius:999px;padding:2px 8px;font-size:9px;font-weight:800;cursor:pointer;">📋 JSON</button>`
+                : '';
+
             panel.innerHTML = `
                 <div class="ocr-diag-head">
-                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V127 VISION • API-ONLY REPORT</strong>
+                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V129 VISION • API-ONLY REPORT</strong>
                     <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
                         ${pills}
-                        <button type="button" id="ocrCopyJsonBtn" style="background:rgba(250,204,21,0.16);border:1px solid rgba(250,204,21,0.42);color:#fde047;border-radius:999px;padding:2px 8px;font-size:9px;font-weight:800;cursor:pointer;">📋 JSON</button>
+                        ${jsonBtnHtml}
                     </div>
                 </div>
                 ${fallbackHtml}
                 ${resBannerHtml}
+                ${fixBarHtml}
                 ${checksHtml}
                 ${extraWarnings}
                 ${emptyFallbackHtml}
                 ${repairsHtml}
             `;
             panel.classList.add('show');
+
+            panel.querySelectorAll('[data-diag-fix]').forEach(btnEl => {
+                btnEl.addEventListener('click', () => {
+                    const aid = btnEl.getAttribute('data-diag-fix');
+                    const act = lastDiagActions.get(aid);
+                    if (act && typeof applyScorecardFixAction === 'function') {
+                        applyScorecardFixAction(act);
+                    }
+                });
+            });
+            const autoFixBtn = panel.querySelector('#ocrAutoFixAllBtn');
+            if (autoFixBtn && lastDiagAutoFixPlan) {
+                autoFixBtn.addEventListener('click', () => {
+                    if (typeof applyAutoFixPlan === 'function') applyAutoFixPlan(lastDiagAutoFixPlan);
+                });
+            }
+            const rechkBtn = panel.querySelector('#ocrRecheckLiveBtn');
+            if (rechkBtn) {
+                rechkBtn.addEventListener('click', () => {
+                    if (typeof runLiveScorecardValidation === 'function') runLiveScorecardValidation({ showSuccess: true });
+                });
+            }
 
             const copyBtn = panel.querySelector('#ocrCopyJsonBtn');
             if (copyBtn && lastStructuredMatchJson) {
@@ -5689,16 +6264,12 @@
                             return;
                         }
                     } catch (e) {}
-                    console.log('PitchStats V98 Structured OCR JSON:\n', txt);
+                    console.log('PitchStats V129 Structured OCR JSON:\n', txt);
                     showToast('Structured JSON logged to console');
                 });
             }
         }
 
-        const ocrClearBtn = document.getElementById('ocrClearCurrentInnBtn');
-        const ocrTriggerBtn = document.getElementById('ocrScanTriggerBtn');
-        const ocrMultiInput = document.getElementById('ocrMultiSsInput');
-        const GEMINI_KEY_STORAGE = 'pitchstats_gemini_api_key_v1';
         const geminiKeyToggleBtn = document.getElementById('geminiKeyToggleBtn');
         const geminiKeyPanel = document.getElementById('geminiKeyPanel');
         const geminiApiKeyInput = document.getElementById('geminiApiKeyInput');
@@ -5796,6 +6367,7 @@
                 if (batHost) batHost.innerHTML = '';
                 if (bowlHost) bowlHost.innerHTML = '';
                 pendingOcrInnMeta[isInn2 ? 'inn2' : 'inn1'] = null;
+                clearPscTotalsAndPhases(isInn2 ? 2 : 1);
                 renderOcrDiagnostics(null);
                 if (ocrStatusEl) ocrStatusEl.textContent = `Cleared ${isInn2 ? '2nd' : '1st'} innings rows — ready for fresh scan.`;
                 showToast('Innings rows cleared');
@@ -5812,7 +6384,7 @@
                     try {
                         ocrEngineModule = await import("./ocr-engine.js?v=127");
                     } catch (impErr) {
-                        if (ocrStatusEl) ocrStatusEl.textContent = `OCR module load failed (${impErr?.message || impErr}) — upload all 19 V127 files.`;
+                        if (ocrStatusEl) ocrStatusEl.textContent = `OCR module load failed (${impErr?.message || impErr}) — upload all 19 V129 files.`;
                         showToast('OCR module load failed');
                         ocrMultiInput.value = '';
                         return;
@@ -5921,7 +6493,7 @@
                     }
 
                     if (result.unsupported) {
-                        renderOcrDiagnostics(result);
+                        renderOcrDiagnostics(buildEnrichedScanDiagnostics(result));
                         if (ocrStatusEl) ocrStatusEl.textContent = result.unsupportedMessage || 'Unsupported page — upload Summary or Scorecard SS.';
                         showToast('Unsupported page');
                         return;
@@ -6069,6 +6641,40 @@
                                     if (inp && !inp.value && v != null) inp.value = v;
                                 });
                             }
+
+                            // Mirror freshly scanned values into inline Total & Phases inputs inside Full Match Players
+                            if (allowHeaderWrite && nextTotalMeta) {
+                                if (nextTotalMeta.runs != null) {
+                                    const el = document.getElementById(`pscInn${innNo}Runs`);
+                                    if (el) { el.value = nextTotalMeta.runs; pscManualOverride[k].runs = false; }
+                                }
+                                if (nextTotalMeta.wkts != null) {
+                                    const el = document.getElementById(`pscInn${innNo}Wkts`);
+                                    if (el) { el.value = nextTotalMeta.wkts; pscManualOverride[k].wkts = false; }
+                                }
+                                if (nextTotalMeta.overs != null && Number(nextTotalMeta.overs) > 0) {
+                                    const el = document.getElementById(`pscInn${innNo}Overs`);
+                                    if (el) { el.value = nextTotalMeta.overs; pscManualOverride[k].overs = false; }
+                                }
+                            }
+                            if (hasSess && sessCalc.pitchStatsPhaseRuns) {
+                                const pr = sessCalc.pitchStatsPhaseRuns;
+                                [['Ov6', pr.ov6], ['Ov10', pr.ov10], ['Ov15', pr.ov15], ['Ov20', pr.ov20]].forEach(([fld, v]) => {
+                                    const el = document.getElementById(`pscInn${innNo}${fld}`);
+                                    if (el && v != null) el.value = v;
+                                });
+                                pscManualOverride[k].phases = false;
+                            }
+                            if (hasFow && fowCalc.pitchStatsPhaseWkts) {
+                                const pw = fowCalc.pitchStatsPhaseWkts;
+                                [['Ov6Wkt', pw.ov6Wkt], ['Ov10Wkt', pw.ov10Wkt], ['Ov15Wkt', pw.ov15Wkt], ['Ov20Wkt', pw.ov20Wkt]].forEach(([fld, v]) => {
+                                    const el = document.getElementById(`pscInn${innNo}${fld}`);
+                                    if (el && v != null) el.value = v;
+                                });
+                                pscManualOverride[k].phases = false;
+                                pscManualOverride[k].clearFow = false;
+                            }
+                            refreshPscFowBadge(innNo, { fallOfWickets: pendingOcrInnMeta[k].fow });
                         }
                     });
 
@@ -6128,6 +6734,9 @@
             if (ed1) ed1.value = m.inn1?.extrasDetail || '';
             if (e2) e2.value = (m.inn2?.extras !== null && m.inn2?.extras !== undefined) ? m.inn2.extras : '';
             if (ed2) ed2.value = m.inn2?.extrasDetail || '';
+            resetPscOverrides();
+            hydratePscTotalsAndPhases(1, m.inn1 || {});
+            hydratePscTotalsAndPhases(2, m.inn2 || {});
             const t1 = m.team1 || '';
             const t2 = m.team2 || '';
             const resolvePid = (nm) => playerRegistry.findPlayer(nm)?.playerId || null;
@@ -6506,13 +7115,14 @@
             onSwitch: (nextInn) => setPscInningsTab(nextInn, true)
         });
 
-        function setPscInningsTab(innNum, animate = true) {
+        function setPscInningsTab(innNum, animate = true, fromRestore = false) {
             const target = innNum === 2 ? 2 : 1;
             const is1 = target === 1;
             activePscInn = target;
             document.getElementById('pscTabInn1').classList.toggle('active', is1);
             document.getElementById('pscTabInn2').classList.toggle('active', !is1);
             pscSwipeCtrl.goTo(target, animate);
+            if (!fromRestore) navUpdateTop('playerScorecard', { inn: target });
         }
 
         document.querySelectorAll('[data-psc-inn]').forEach(btn => {
@@ -6522,10 +7132,10 @@
         });
 
         document.getElementById('closePscBtn').addEventListener('click', () => {
-            document.getElementById('playerScorecardModal').style.display = 'none';
+            navCloseTop();
         });
         document.getElementById('playerScorecardModal').addEventListener('click', (e) => {
-            if (e.target.id === 'playerScorecardModal') e.target.style.display = 'none';
+            if (e.target.id === 'playerScorecardModal') navCloseTop();
         });
 
         window.openPlayerScorecard = (id, initialInn = 1) => {
@@ -6551,9 +7161,9 @@
             const forceBtn = document.getElementById('forceSavePlayerScorecardBtn');
             if (forceBtn) forceBtn.style.display = 'none';
             hydrateCrexContainers(m);
-            setPscInningsTab(initialInn === 2 ? 2 : 1, false);
-            document.getElementById('playerScorecardModal').style.display = 'flex';
-            pushAppState('playerScorecardModal');
+            const startInn = initialInn === 2 ? 2 : 1;
+            navPush({ type: 'playerScorecard', matchId: id, inn: startInn });
+            setPscInningsTab(startInn, false, true);
         };
 
         document.querySelectorAll('[data-crex-add]').forEach(btn => {
@@ -6588,6 +7198,555 @@
                 if (newEl) {
                     setTimeout(() => btn.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 40);
                 }
+            });
+        });
+
+        // =========================================================
+        // V129 INLINE TOTAL / PHASES / 1-TAP ISSUE FIX ENGINE
+        // =========================================================
+        function readPscNumInput(id) {
+            const el = document.getElementById(id);
+            const raw = el?.value?.trim() ?? '';
+            if (raw === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+        }
+
+        function readExtrasUi(numId, detId, prevInn, ocrMeta) {
+            const rawVal = document.getElementById(numId)?.value?.trim() ?? '';
+            const detVal = document.getElementById(detId)?.value?.trim() ?? '';
+            const num = rawVal !== '' ? Math.max(0, parseInt(rawVal, 10) || 0)
+                : (ocrMeta?.extras?.total ?? (prevInn?.extras != null ? Number(prevInn.extras) : null));
+            const det = detVal || ocrMeta?.extras?.detail || prevInn?.extrasDetail || '';
+            return { total: num, detail: det };
+        }
+
+        function buildLiveInningsObj(innNo, baseInn, batList, bowlList, ocrMeta, extInfo) {
+            const n = innNo === 2 ? 2 : 1;
+            const k = n === 2 ? 'inn2' : 'inn1';
+            const ovr = pscManualOverride[k];
+            const innObj = { ...(baseInn || {}), batters: batList, bowlers: bowlList };
+
+            const sumBowlerWktsByType = (bwList, targetType) => (bwList || []).reduce((acc, item) => {
+                const role = item?.bowlType === 'spin' ? 'spin' : 'pace';
+                if (role !== targetType) return acc;
+                const wNum = Number(item?.w);
+                return acc + (Number.isFinite(wNum) && wNum > 0 ? wNum : 0);
+            }, 0);
+            if (bowlList.length > 0) {
+                innObj.pacers = sumBowlerWktsByType(bowlList, 'pace');
+                innObj.spinners = sumBowlerWktsByType(bowlList, 'spin');
+            }
+
+            const hasTouch = batList.length > 0 || bowlList.length > 0 || !!ocrMeta || extInfo?.total !== null
+                || ovr.runs || ovr.wkts || ovr.overs || ovr.phases || ovr.clearFow;
+
+            if (hasTouch) {
+                if (extInfo?.total !== null && extInfo?.total !== undefined) innObj.extras = Number(extInfo.total);
+                if (extInfo?.detail) innObj.extrasDetail = extInfo.detail;
+
+                // Inline Total/Wkts/Overs inputs ALWAYS win over stale pendingOcrInnMeta!
+                const uiRuns = readPscNumInput(`pscInn${n}Runs`);
+                if (uiRuns !== null) innObj.runs = Math.max(0, Math.round(uiRuns));
+                else if (ovr.runs) innObj.runs = null;
+                else if (ocrMeta?.totalMeta?.runs != null) innObj.runs = Number(ocrMeta.totalMeta.runs);
+
+                const uiWkts = readPscNumInput(`pscInn${n}Wkts`);
+                if (uiWkts !== null) innObj.wkts = Math.min(10, Math.max(0, Math.round(uiWkts)));
+                else if (ovr.wkts) innObj.wkts = null;
+                else if (ocrMeta?.totalMeta?.wkts != null) innObj.wkts = Math.min(10, Math.max(0, Number(ocrMeta.totalMeta.wkts)));
+
+                const uiOvers = readPscNumInput(`pscInn${n}Overs`);
+                if (uiOvers !== null && uiOvers > 0) innObj.overs = uiOvers;
+                else if (ovr.overs) innObj.overs = 0;
+                else if (ocrMeta?.totalMeta?.overs != null && Number(ocrMeta.totalMeta.overs) > 0) innObj.overs = Number(ocrMeta.totalMeta.overs);
+                else if (bowlList.length > 0 && !(Number(innObj.overs) > 0)) {
+                    const cOv = sumOversCricket(bowlList);
+                    if (cOv > 0 && cOv <= 50) innObj.overs = cOv;
+                }
+
+                // Inline Phase Runs & Wickets inputs
+                ['Ov6', 'Ov10', 'Ov15', 'Ov20', 'Ov6Wkt', 'Ov10Wkt', 'Ov15Wkt', 'Ov20Wkt'].forEach(fld => {
+                    const keyLow = fld.charAt(0).toLowerCase() + fld.slice(1);
+                    const uiV = readPscNumInput(`pscInn${n}${fld}`);
+                    if (uiV !== null) innObj[keyLow] = Math.max(0, Math.round(uiV));
+                    else if (ovr.phases) innObj[keyLow] = null;
+                    else if (ocrMeta?.phaseRuns?.[keyLow] != null) innObj[keyLow] = ocrMeta.phaseRuns[keyLow];
+                    else if (ocrMeta?.phaseWkts?.[keyLow] != null) innObj[keyLow] = ocrMeta.phaseWkts[keyLow];
+                });
+
+                if (ovr.clearFow) {
+                    innObj.fallOfWickets = [];
+                } else if (Array.isArray(ocrMeta?.fow) && ocrMeta.fow.length > 0) {
+                    innObj.fallOfWickets = ocrMeta.fow;
+                }
+                if (Array.isArray(ocrMeta?.partialSessions) && ocrMeta.partialSessions.length > 0) {
+                    innObj.partialSessions = ocrMeta.partialSessions;
+                }
+
+                if (!ovr.phases) {
+                    fillMissingFinalSessionFromTotal(innObj);
+                }
+            }
+            return innObj;
+        }
+
+        function computeInnConsensus(innObj, innNo) {
+            const batters = Array.isArray(innObj?.batters) ? innObj.batters : [];
+            const bowlers = Array.isArray(innObj?.bowlers) ? innObj.bowlers : [];
+            const fow = Array.isArray(innObj?.fallOfWickets) ? innObj.fallOfWickets : [];
+            const batRunsSum = batters.reduce((s, b) => s + (Number(b.r) || 0), 0);
+            const hasExtras = innObj?.extras !== null && innObj?.extras !== undefined && innObj?.extras !== '' && !Number.isNaN(Number(innObj.extras));
+            const extrasRuns = hasExtras ? Number(innObj.extras) : 0;
+            const calcTotalRuns = batRunsSum + extrasRuns;
+            const battersOut = batters.filter(b => b.status !== 'not_out' && b.status !== 'retired_hurt').length;
+            const bowlWkts = bowlers.reduce((s, bw) => s + (Number(bw.w) || 0), 0);
+            const calcOvers = sumOversCricket(bowlers);
+
+            const toN = (v) => (v !== null && v !== undefined && v !== '' && !Number.isNaN(Number(v))) ? Number(v) : null;
+            const pRuns = [toN(innObj?.ov6), toN(innObj?.ov10), toN(innObj?.ov15), toN(innObj?.ov20)];
+            const pRunsComplete = pRuns.every(v => v !== null);
+            const pRunsSum = pRunsComplete ? pRuns.reduce((a, b) => a + b, 0) : null;
+
+            const pWkts = [toN(innObj?.ov6Wkt), toN(innObj?.ov10Wkt), toN(innObj?.ov15Wkt), toN(innObj?.ov20Wkt)];
+            const pWktsComplete = pWkts.every(v => v !== null);
+            const pWktsSum = pWktsComplete ? pWkts.reduce((a, b) => a + b, 0) : null;
+
+            const totalRuns = toN(innObj?.runs);
+            const totalWkts = toN(innObj?.wkts);
+            const totalOvers = toN(innObj?.overs);
+
+            return {
+                innNo,
+                batCount: batters.length,
+                bowlCount: bowlers.length,
+                batRunsSum,
+                hasExtras,
+                extrasRuns,
+                calcTotalRuns,
+                battersOut,
+                bowlWkts,
+                fowCount: fow.length,
+                calcOvers,
+                pRunsComplete,
+                pRunsSum,
+                pWktsComplete,
+                pWktsSum,
+                totalRuns,
+                totalWkts,
+                totalOvers
+            };
+        }
+
+        function buildInteractiveChecks(innNo, vRes, cons) {
+            const out = [];
+            const pushIssue = (label, blocking, actions = []) => {
+                out.push({ ok: false, blocking: !!blocking, label, actions });
+            };
+
+            (vRes.blockingErrors || []).forEach(msg => {
+                const actions = [];
+                if (/duplicate batter/i.test(msg)) {
+                    actions.push({ text: 'Dedupe', kind: 'dedupe_bat', innNo, style: 'primary' });
+                } else if (/duplicate bowler/i.test(msg)) {
+                    actions.push({ text: 'Dedupe', kind: 'dedupe_bowl', innNo, style: 'primary' });
+                } else if (/wrong-squad/i.test(msg)) {
+                    actions.push({ text: 'Review', kind: 'review_squad', innNo, style: 'danger' });
+                } else if (/manual check needed for\s+([^()]+)/i.test(msg)) {
+                    const nm = msg.match(/manual check needed for\s+([^()]+)/i)?.[1]?.trim() || '';
+                    actions.push({ text: 'Jump', kind: 'focus_player', innNo, name: nm, style: 'sky' });
+                }
+                pushIssue(msg, true, actions);
+            });
+
+            (vRes.warnings || []).forEach(msg => {
+                const actions = [];
+                if (/Total runs missing/i.test(msg)) {
+                    if (cons.batCount > 0 && cons.calcTotalRuns > 0) {
+                        actions.push({ text: `Total → ${cons.calcTotalRuns}`, kind: 'set_runs', innNo, value: cons.calcTotalRuns, style: 'primary' });
+                    }
+                    actions.push({ text: 'Edit Total', kind: 'focus_total', innNo, style: 'sky' });
+                } else if (/Batter runs .* \+ Extras .* ≠ Total/i.test(msg)) {
+                    actions.push({ text: `Total → ${cons.calcTotalRuns}`, kind: 'set_runs', innNo, value: cons.calcTotalRuns, style: 'primary' });
+                    if (cons.totalRuns !== null && cons.totalRuns >= cons.batRunsSum) {
+                        actions.push({ text: `Extras → ${cons.totalRuns - cons.batRunsSum}`, kind: 'set_extras', innNo, value: cons.totalRuns - cons.batRunsSum, style: 'sky' });
+                    } else {
+                        actions.push({ text: 'Extras', kind: 'focus_extras', innNo, style: 'sky' });
+                    }
+                } else if (/Extras .* missing/i.test(msg)) {
+                    if (cons.totalRuns !== null && cons.totalRuns > cons.batRunsSum) {
+                        actions.push({ text: `Extras → ${cons.totalRuns - cons.batRunsSum}`, kind: 'set_extras', innNo, value: cons.totalRuns - cons.batRunsSum, style: 'primary' });
+                    }
+                    actions.push({ text: `Total → ${cons.batRunsSum}`, kind: 'set_runs', innNo, value: cons.batRunsSum, style: 'sky' });
+                } else if (/Total wickets missing/i.test(msg)) {
+                    actions.push({ text: `Wkts → ${cons.battersOut}`, kind: 'set_wkts', innNo, value: cons.battersOut, style: 'primary' });
+                } else if (/Batters out .* ≠ Total wickets/i.test(msg)) {
+                    actions.push({ text: `Wkts → ${cons.battersOut}`, kind: 'set_wkts', innNo, value: cons.battersOut, style: 'primary' });
+                } else if (/Bowler wickets .* exceed Total wickets/i.test(msg)) {
+                    actions.push({ text: `Wkts → ${cons.bowlWkts}`, kind: 'set_wkts', innNo, value: cons.bowlWkts, style: 'primary' });
+                    actions.push({ text: 'Bowlers', kind: 'focus_bowlers', innNo, style: 'sky' });
+                } else if (/Fall of Wickets count/i.test(msg)) {
+                    actions.push({ text: `Wkts → ${cons.fowCount}`, kind: 'set_wkts', innNo, value: cons.fowCount, style: 'primary' });
+                    actions.push({ text: 'Clear FOW', kind: 'clear_fow', innNo, style: 'danger' });
+                } else if (/Phase runs/i.test(msg)) {
+                    if (cons.pRunsSum !== null && cons.pRunsSum > 0) {
+                        actions.push({ text: `Total → ${cons.pRunsSum}`, kind: 'set_runs', innNo, value: cons.pRunsSum, style: 'primary' });
+                    }
+                    actions.push({ text: 'Phases', kind: 'focus_phases', innNo, style: 'sky' });
+                } else if (/Phase wickets/i.test(msg)) {
+                    if (cons.pWktsSum !== null) {
+                        actions.push({ text: `Wkts → ${cons.pWktsSum}`, kind: 'set_wkts', innNo, value: cons.pWktsSum, style: 'primary' });
+                    }
+                    actions.push({ text: 'Phases', kind: 'focus_phases', innNo, style: 'sky' });
+                }
+                pushIssue(msg, false, actions);
+            });
+            return out;
+        }
+
+        function buildAutoFixPlan(cons1, cons2) {
+            const changes = [];
+            const labels = [];
+            [cons1, cons2].forEach(c => {
+                if (!c || c.batCount === 0) return;
+                const needRuns = c.calcTotalRuns > 0 && c.totalRuns !== c.calcTotalRuns;
+                const needWkts = c.totalWkts !== c.battersOut;
+                const needOv = c.bowlCount > 0 && c.calcOvers > 0 && (!(c.totalOvers > 0));
+                if (needRuns || needWkts || needOv) {
+                    changes.push({
+                        innNo: c.innNo,
+                        runs: needRuns ? c.calcTotalRuns : null,
+                        wkts: needWkts ? c.battersOut : null,
+                        overs: needOv ? c.calcOvers : null
+                    });
+                    const rStr = needRuns ? c.calcTotalRuns : (c.totalRuns ?? '-');
+                    const wStr = needWkts ? c.battersOut : (c.totalWkts ?? '-');
+                    labels.push(`I${c.innNo}: ${rStr}/${wStr}`);
+                }
+            });
+            if (!changes.length) return null;
+            return {
+                changes,
+                label: `Sync ${labels.join(' • ')}`,
+                summary: 'Cards match higher count — 1-tap sync Total/Wkts'
+            };
+        }
+
+        function buildLiveValidationState() {
+            const m = allMatches.find(x => x.id === activePlayerMatchId);
+            if (!m) return null;
+            const resolvePid = (nm) => playerRegistry.findPlayer(nm)?.playerId || null;
+            const resolveProf = (entry) => (entry?.playerId ? playerRegistry.getById?.(entry.playerId) : null) || playerRegistry.findPlayer?.(entry?.name || '') || null;
+
+            const b1 = collectNonEmptyBatters('inn1BattersRows');
+            const bw1 = collectNonEmptyBowlers('inn1BowlersRows');
+            const b2 = collectNonEmptyBatters('inn2BattersRows');
+            const bw2 = collectNonEmptyBowlers('inn2BowlersRows');
+            const ext1 = readExtrasUi('inn1ExtrasInput', 'inn1ExtrasDetailInput', m.inn1, pendingOcrInnMeta.inn1);
+            const ext2 = readExtrasUi('inn2ExtrasInput', 'inn2ExtrasDetailInput', m.inn2, pendingOcrInnMeta.inn2);
+
+            const nextInn1 = buildLiveInningsObj(1, m.inn1, b1, bw1, pendingOcrInnMeta.inn1, ext1);
+            const nextInn2 = buildLiveInningsObj(2, m.inn2, b2, bw2, pendingOcrInnMeta.inn2, ext2);
+
+            const v1 = validateInningsIntegrity(nextInn1, {
+                inningsLabel: `1st Inn (${m.team1 || 'Team 1'})`,
+                battingTeam: m.team1 || '', opposingTeam: m.team2 || '',
+                opposingBatters: b2, resolvePlayerId: resolvePid, resolvePlayerProfile: resolveProf
+            });
+            const v2 = validateInningsIntegrity(nextInn2, {
+                inningsLabel: `2nd Inn (${m.team2 || 'Team 2'})`,
+                battingTeam: m.team2 || '', opposingTeam: m.team1 || '',
+                opposingBatters: b1, resolvePlayerId: resolvePid, resolvePlayerProfile: resolveProf
+            });
+
+            const c1 = computeInnConsensus(nextInn1, 1);
+            const c2 = computeInnConsensus(nextInn2, 2);
+            const checks = [...buildInteractiveChecks(1, v1, c1), ...buildInteractiveChecks(2, v2, c2)];
+            const hardErrors = [...(v1.blockingErrors || []), ...(v2.blockingErrors || [])];
+            const softWarnings = [...(v1.warnings || []), ...(v2.warnings || [])];
+            const autoFixPlan = buildAutoFixPlan(c1, c2);
+
+            return { m, nextInn1, nextInn2, b1, bw1, b2, bw2, v1, v2, c1, c2, checks, hardErrors, softWarnings, autoFixPlan };
+        }
+
+        function buildEnrichedScanDiagnostics(result) {
+            if (!result || result.unsupported || result.sectionNotFound) return result;
+            const live = buildLiveValidationState();
+            if (!live) return result;
+            const issueCount = live.hardErrors.length + live.softWarnings.length;
+            if (issueCount === 0) return { ...result, showRecheck: false };
+            return {
+                ...result,
+                checks: live.checks,
+                warnings: [...live.hardErrors, ...live.softWarnings],
+                autoFixPlan: live.autoFixPlan,
+                showRecheck: true
+            };
+        }
+
+        function runLiveScorecardValidation({ showSuccess = false } = {}) {
+            const live = buildLiveValidationState();
+            if (!live) return null;
+            const forceBtn = document.getElementById('forceSavePlayerScorecardBtn');
+            const statusEl = document.getElementById('ocrScanStatus');
+            const totalIssues = live.hardErrors.length + live.softWarnings.length;
+
+            if (totalIssues === 0) {
+                if (forceBtn) forceBtn.style.display = 'none';
+                if (showSuccess) {
+                    renderOcrDiagnostics({
+                        scanModeLabel: 'All Checks Passed ✓',
+                        checks: [{ ok: true, label: 'All totals, wickets, phases & squads look consistent — ready to save!' }],
+                        warnings: [],
+                        repairs: [],
+                        showRecheck: false
+                    });
+                    if (statusEl) statusEl.textContent = 'All checks passed — tap "Save Full Match Players".';
+                    showToast('✓ All issues fixed — ready to save!');
+                } else {
+                    renderOcrDiagnostics(null);
+                }
+                return live;
+            }
+
+            if (forceBtn) forceBtn.style.display = live.hardErrors.length > 0 ? 'none' : 'block';
+            renderOcrDiagnostics({
+                scanModeLabel: live.hardErrors.length > 0 ? 'Save Blocked — Fix Critical Errors' : 'Validation Warning — Review or Fix',
+                checks: live.checks,
+                warnings: [...live.hardErrors, ...live.softWarnings],
+                repairs: [],
+                autoFixPlan: live.autoFixPlan,
+                showRecheck: true
+            });
+            const firstMsg = live.hardErrors[0] || live.softWarnings[0] || '';
+            if (statusEl) {
+                statusEl.textContent = live.hardErrors.length > 0
+                    ? `Blocked (${live.hardErrors.length}): ${firstMsg}`
+                    : `Warning (${live.softWarnings.length}): ${firstMsg}`;
+            }
+            return live;
+        }
+
+        function pulseAndScrollCard(el) {
+            if (!el) return;
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.classList.remove('fix-focus-pulse');
+            void el.offsetWidth;
+            el.classList.add('fix-focus-pulse');
+            setTimeout(() => el.classList.remove('fix-focus-pulse'), 1500);
+        }
+
+        function applyScorecardFixAction(act) {
+            const n = act?.innNo === 2 ? 2 : 1;
+            const k = n === 2 ? 'inn2' : 'inn1';
+            const m = allMatches.find(x => x.id === activePlayerMatchId);
+            if (!act || !m) return;
+
+            if (act.kind === 'set_runs') {
+                const el = document.getElementById(`pscInn${n}Runs`);
+                if (el) el.value = String(act.value);
+                pscManualOverride[k].runs = true;
+                showToast(`Inn ${n} Total set to ${act.value}`);
+                runLiveScorecardValidation({ showSuccess: true });
+                return;
+            }
+            if (act.kind === 'set_wkts') {
+                const el = document.getElementById(`pscInn${n}Wkts`);
+                if (el) el.value = String(act.value);
+                pscManualOverride[k].wkts = true;
+                showToast(`Inn ${n} Wickets set to ${act.value}`);
+                runLiveScorecardValidation({ showSuccess: true });
+                return;
+            }
+            if (act.kind === 'set_extras') {
+                const el = document.getElementById(`inn${n}ExtrasInput`);
+                if (el) el.value = String(act.value);
+                showToast(`Inn ${n} Extras set to ${act.value}`);
+                runLiveScorecardValidation({ showSuccess: true });
+                return;
+            }
+            if (act.kind === 'clear_fow') {
+                pscManualOverride[k].clearFow = true;
+                refreshPscFowBadge(n, m[k]);
+                showToast(`Inn ${n} stale FOW cleared`);
+                runLiveScorecardValidation({ showSuccess: true });
+                return;
+            }
+            if (act.kind === 'focus_total') {
+                setPscInningsTab(n, true);
+                setTimeout(() => {
+                    const el = document.getElementById(`pscInn${n}Runs`);
+                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    el?.focus();
+                    el?.select?.();
+                }, 120);
+                return;
+            }
+            if (act.kind === 'focus_extras') {
+                setPscInningsTab(n, true);
+                setTimeout(() => {
+                    const el = document.getElementById(`inn${n}ExtrasInput`);
+                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    el?.focus();
+                    el?.select?.();
+                }, 120);
+                return;
+            }
+            if (act.kind === 'focus_phases') {
+                setPscInningsTab(n, true);
+                const dr = document.getElementById(`pscInn${n}PhasesDrawer`);
+                const tg = document.getElementById(`pscInn${n}PhasesToggle`);
+                if (dr) dr.classList.add('open');
+                if (tg) tg.textContent = 'Phases ▴';
+                setTimeout(() => dr?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120);
+                return;
+            }
+            if (act.kind === 'focus_bowlers') {
+                setPscInningsTab(n, true);
+                setTimeout(() => {
+                    document.getElementById(`inn${n}BowlersRows`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 120);
+                return;
+            }
+            if (act.kind === 'focus_player') {
+                setPscInningsTab(n, true);
+                const targetKey = normalizePlayerKeyForHost(act.name || '');
+                const cards = [
+                    ...Array.from(document.querySelectorAll(`#inn${n}BattersRows .crex-bat-row`)),
+                    ...Array.from(document.querySelectorAll(`#inn${n}BowlersRows .crex-bowl-row`))
+                ];
+                const matchCard = cards.find(c => {
+                    const inp = c.querySelector('.c-bat-name, .c-bowl-name');
+                    const ck = normalizePlayerKeyForHost(inp?.value || '');
+                    return targetKey && ck && (ck === targetKey || ck.includes(targetKey) || targetKey.includes(ck));
+                }) || cards.find(c => c.dataset.needsReview === '1');
+                if (matchCard) {
+                    setTimeout(() => pulseAndScrollCard(matchCard), 120);
+                }
+                return;
+            }
+            if (act.kind === 'dedupe_bat' || act.kind === 'dedupe_bowl') {
+                const isBat = act.kind === 'dedupe_bat';
+                const hostId = isBat ? `inn${n}BattersRows` : `inn${n}BowlersRows`;
+                const host = document.getElementById(hostId);
+                if (!host) return;
+                const resolvePid = (nm) => playerRegistry.findPlayer(nm)?.playerId || null;
+                const rawList = isBat ? collectNonEmptyBatters(hostId) : collectNonEmptyBowlers(hostId);
+                const ded = dedupeInningsPlayers(rawList, isBat ? 'bat' : 'bowl', resolvePid, n);
+                host.innerHTML = '';
+                const teamFn = isBat ? () => (n === 2 ? (m.team2 || '') : (m.team1 || '')) : () => (n === 2 ? (m.team1 || '') : (m.team2 || ''));
+                ded.list.forEach(item => {
+                    const rowEl = isBat
+                        ? createBatterRowEl(item, teamFn)
+                        : createBowlerRowEl(item, teamFn, `inn${n}BattersRows`);
+                    host.appendChild(rowEl);
+                    attachReorderControls(rowEl, hostId);
+                });
+                renumberCrexOrder(hostId);
+                showToast(`Removed ${ded.removedCount} duplicate row(s)`);
+                runLiveScorecardValidation({ showSuccess: true });
+                return;
+            }
+            if (act.kind === 'review_squad') {
+                setPscInningsTab(n, true);
+                const resolvePid = (nm) => playerRegistry.findPlayer(nm)?.playerId || null;
+                const resolveProf = (entry) => (entry?.playerId ? playerRegistry.getById?.(entry.playerId) : null) || playerRegistry.findPlayer?.(entry?.name || '') || null;
+                const batList = collectNonEmptyBatters(`inn${n}BattersRows`);
+                const oppBat = collectNonEmptyBatters(`inn${n === 1 ? 2 : 1}BattersRows`);
+                const sameBowl = collectNonEmptyBowlers(`inn${n}BowlersRows`);
+                const sq = validateSquadMembership(batList, {
+                    battingTeam: n === 1 ? (m.team1 || '') : (m.team2 || ''),
+                    opposingTeam: n === 1 ? (m.team2 || '') : (m.team1 || ''),
+                    opposingBatters: oppBat,
+                    sameInningsBowlers: sameBowl,
+                    resolvePlayerProfile: resolveProf,
+                    resolvePlayerId: resolvePid
+                });
+                const badKeys = new Set((sq.rejectedPlayers || []).map(p => normalizePlayerKeyForHost(p.name)));
+                let firstCard = null;
+                document.querySelectorAll(`#inn${n}BattersRows .crex-bat-row`).forEach(c => {
+                    const nm = c.querySelector('.c-bat-name')?.value || '';
+                    if (badKeys.has(normalizePlayerKeyForHost(nm))) {
+                        c.style.borderColor = 'rgba(248, 113, 113, 0.9)';
+                        if (!firstCard) firstCard = c;
+                    }
+                });
+                if (firstCard) setTimeout(() => pulseAndScrollCard(firstCard), 120);
+                return;
+            }
+        }
+
+        function applyAutoFixPlan(plan) {
+            if (!plan || !Array.isArray(plan.changes)) return;
+            plan.changes.forEach(ch => {
+                const n = ch.innNo === 2 ? 2 : 1;
+                const k = n === 2 ? 'inn2' : 'inn1';
+                if (ch.runs !== null && ch.runs !== undefined) {
+                    const el = document.getElementById(`pscInn${n}Runs`);
+                    if (el) el.value = String(ch.runs);
+                    pscManualOverride[k].runs = true;
+                }
+                if (ch.wkts !== null && ch.wkts !== undefined) {
+                    const el = document.getElementById(`pscInn${n}Wkts`);
+                    if (el) el.value = String(ch.wkts);
+                    pscManualOverride[k].wkts = true;
+                }
+                if (ch.overs !== null && ch.overs !== undefined && ch.overs > 0) {
+                    const el = document.getElementById(`pscInn${n}Overs`);
+                    if (el) el.value = String(ch.overs);
+                    pscManualOverride[k].overs = true;
+                }
+            });
+            runLiveScorecardValidation({ showSuccess: true });
+        }
+
+        // Bind inline Total bar, Phases drawer, Clear FOW & Sync buttons for BOTH innings
+        [1, 2].forEach(n => {
+            const k = n === 2 ? 'inn2' : 'inn1';
+            document.getElementById(`pscInn${n}Runs`)?.addEventListener('input', () => { pscManualOverride[k].runs = true; });
+            document.getElementById(`pscInn${n}Wkts`)?.addEventListener('input', () => { pscManualOverride[k].wkts = true; });
+            document.getElementById(`pscInn${n}Overs`)?.addEventListener('input', () => { pscManualOverride[k].overs = true; });
+            ['Ov6', 'Ov10', 'Ov15', 'Ov20', 'Ov6Wkt', 'Ov10Wkt', 'Ov15Wkt', 'Ov20Wkt'].forEach(fld => {
+                document.getElementById(`pscInn${n}${fld}`)?.addEventListener('input', () => { pscManualOverride[k].phases = true; });
+            });
+            document.getElementById(`pscInn${n}PhasesToggle`)?.addEventListener('click', () => {
+                const dr = document.getElementById(`pscInn${n}PhasesDrawer`);
+                const tg = document.getElementById(`pscInn${n}PhasesToggle`);
+                if (!dr) return;
+                const opening = dr.classList.toggle('open');
+                if (tg) tg.textContent = opening ? 'Phases ▴' : 'Phases ▾';
+            });
+            document.getElementById(`pscInn${n}ClearFowBtn`)?.addEventListener('click', () => {
+                const m = allMatches.find(x => x.id === activePlayerMatchId);
+                pscManualOverride[k].clearFow = true;
+                refreshPscFowBadge(n, m?.[k] || {});
+                showToast(`Inn ${n} FOW cleared`);
+                runLiveScorecardValidation({ showSuccess: true });
+            });
+            document.getElementById(`pscInn${n}SyncBtn`)?.addEventListener('click', () => {
+                const m = allMatches.find(x => x.id === activePlayerMatchId);
+                if (!m) return;
+                const bList = collectNonEmptyBatters(`inn${n}BattersRows`);
+                const bwList = collectNonEmptyBowlers(`inn${n}BowlersRows`);
+                const ext = readExtrasUi(`inn${n}ExtrasInput`, `inn${n}ExtrasDetailInput`, m[k], pendingOcrInnMeta[k]);
+                if (bList.length === 0 && bwList.length === 0) {
+                    showToast('Add or scan players first');
+                    return;
+                }
+                const tmpInn = buildLiveInningsObj(n, m[k], bList, bwList, pendingOcrInnMeta[k], ext);
+                const cons = computeInnConsensus(tmpInn, n);
+                if (bList.length > 0) {
+                    const rEl = document.getElementById(`pscInn${n}Runs`);
+                    const wEl = document.getElementById(`pscInn${n}Wkts`);
+                    if (rEl) { rEl.value = String(cons.calcTotalRuns); pscManualOverride[k].runs = true; }
+                    if (wEl) { wEl.value = String(cons.battersOut); pscManualOverride[k].wkts = true; }
+                }
+                if (bwList.length > 0 && cons.calcOvers > 0) {
+                    const oEl = document.getElementById(`pscInn${n}Overs`);
+                    if (oEl) { oEl.value = String(cons.calcOvers); pscManualOverride[k].overs = true; }
+                }
+                showToast(`Inn ${n} synced from cards: ${cons.calcTotalRuns}/${cons.battersOut}${cons.calcOvers > 0 ? ` (${cons.calcOvers} ov)` : ''}`);
+                runLiveScorecardValidation({ showSuccess: true });
             });
         });
 
@@ -6641,109 +7800,11 @@
             const b2 = dedupeInningsPlayers(b2Bound, 'bat', resolvePidSave, 2).list;
             const bw2 = dedupeInningsPlayers(bw2Bound, 'bowl', resolvePidSave, 2).list;
 
-            const readExtrasUi = (numId, detId, prevInn, ocrMeta) => {
-                const rawVal = document.getElementById(numId)?.value?.trim() ?? '';
-                const detVal = document.getElementById(detId)?.value?.trim() ?? '';
-                const num = rawVal !== '' ? Math.max(0, parseInt(rawVal, 10) || 0)
-                    : (ocrMeta?.extras?.total ?? (prevInn?.extras != null ? Number(prevInn.extras) : null));
-                const det = detVal || ocrMeta?.extras?.detail || prevInn?.extrasDetail || '';
-                return { total: num, detail: det };
-            };
             const ext1 = readExtrasUi('inn1ExtrasInput', 'inn1ExtrasDetailInput', m.inn1, pendingOcrInnMeta.inn1);
             const ext2 = readExtrasUi('inn2ExtrasInput', 'inn2ExtrasDetailInput', m.inn2, pendingOcrInnMeta.inn2);
 
-            const sumBowlerWktsByType = (bwList, targetType) => bwList.reduce((acc, item) => {
-                const role = item?.bowlType === 'spin' ? 'spin' : 'pace';
-                if (role !== targetType) return acc;
-                const wNum = Number(item?.w);
-                return acc + (Number.isFinite(wNum) && wNum > 0 ? wNum : 0);
-            }, 0);
-
-            const hasBowl1 = bw1.length > 0;
-            const hasBowl2 = bw2.length > 0;
-            const p1Auto = hasBowl1 ? sumBowlerWktsByType(bw1, 'pace') : (m.inn1?.pacers || 0);
-            const s1Auto = hasBowl1 ? sumBowlerWktsByType(bw1, 'spin') : (m.inn1?.spinners || 0);
-            const p2Auto = hasBowl2 ? sumBowlerWktsByType(bw2, 'pace') : (m.inn2?.pacers || 0);
-            const s2Auto = hasBowl2 ? sumBowlerWktsByType(bw2, 'spin') : (m.inn2?.spinners || 0);
-
-            const nextInn1 = {
-                ...(m.inn1 || {}),
-                pacers: p1Auto,
-                spinners: s1Auto,
-                batters: b1,
-                bowlers: bw1
-            };
-            const nextInn2 = {
-                ...(m.inn2 || {}),
-                pacers: p2Auto,
-                spinners: s2Auto,
-                batters: b2,
-                bowlers: bw2
-            };
-
-            const sumOversCricket = (bwList) => {
-                let totalBalls = 0;
-                bwList.forEach(b => {
-                    const o = Number(b.o) || 0;
-                    const whole = Math.floor(o);
-                    const balls = Math.round((o - whole) * 10);
-                    totalBalls += whole * 6 + Math.min(5, Math.max(0, balls));
-                });
-                return Number(`${Math.floor(totalBalls / 6)}.${totalBalls % 6}`);
-            };
-
-            // V105 Strict Reconciliation & Save-Blocking Integrity Gate:
-            // - Total & Wickets come strictly from scanned "Total" row or Innings Header (never summed from batter runs!).
-            // - Blocks saving with a visible warning if ANY validation check fails.
-            const reconcileAndApplyInn = (innObj, batList, bowlList, ocrMeta, extInfo) => {
-                if (extInfo?.total !== null && extInfo?.total !== undefined) {
-                    innObj.extras = Number(extInfo.total);
-                }
-                if (extInfo?.detail) {
-                    innObj.extrasDetail = extInfo.detail;
-                }
-
-                if (ocrMeta?.totalMeta?.runs != null) {
-                    innObj.runs = Number(ocrMeta.totalMeta.runs);
-                }
-                if (ocrMeta?.totalMeta?.wkts != null) {
-                    innObj.wkts = Math.min(10, Math.max(0, Number(ocrMeta.totalMeta.wkts)));
-                }
-
-                if (ocrMeta?.totalMeta?.overs != null && Number(ocrMeta.totalMeta.overs) > 0) {
-                    innObj.overs = Number(ocrMeta.totalMeta.overs);
-                } else if (bowlList.length > 0 && !(Number(innObj.overs) > 0)) {
-                    const cOv = sumOversCricket(bowlList);
-                    if (cOv > 0 && cOv <= 50) innObj.overs = cOv;
-                }
-
-                if (ocrMeta?.phaseWkts) {
-                    ['ov6Wkt', 'ov10Wkt', 'ov15Wkt', 'ov20Wkt'].forEach(k => {
-                        if (ocrMeta.phaseWkts[k] != null) innObj[k] = ocrMeta.phaseWkts[k];
-                    });
-                }
-                if (ocrMeta?.phaseRuns) {
-                    ['ov6', 'ov10', 'ov15', 'ov20'].forEach(k => {
-                        if (ocrMeta.phaseRuns[k] != null) innObj[k] = ocrMeta.phaseRuns[k];
-                    });
-                }
-                if (Array.isArray(ocrMeta?.fow) && ocrMeta.fow.length > 0) {
-                    innObj.fallOfWickets = ocrMeta.fow;
-                }
-                if (Array.isArray(ocrMeta?.partialSessions) && ocrMeta.partialSessions.length > 0) {
-                    innObj.partialSessions = ocrMeta.partialSessions;
-                }
-
-                // Auto-derive missing final session (e.g. 2nd Inn 16-20 ov = totalRuns - (ov6+ov10+ov15))!
-                fillMissingFinalSessionFromTotal(innObj);
-            };
-
-            if (b1.length > 0 || bw1.length > 0 || pendingOcrInnMeta.inn1 || ext1.total !== null) {
-                reconcileAndApplyInn(nextInn1, b1, bw1, pendingOcrInnMeta.inn1, ext1, '1st Inn');
-            }
-            if (b2.length > 0 || bw2.length > 0 || pendingOcrInnMeta.inn2 || ext2.total !== null) {
-                reconcileAndApplyInn(nextInn2, b2, bw2, pendingOcrInnMeta.inn2, ext2, '2nd Inn');
-            }
+            const nextInn1 = buildLiveInningsObj(1, m.inn1, b1, bw1, pendingOcrInnMeta.inn1, ext1);
+            const nextInn2 = buildLiveInningsObj(2, m.inn2, b2, bw2, pendingOcrInnMeta.inn2, ext2);
 
             // Persist parsed Match Result banner so UI never stays "Result Pending" when a banner matched!
             const autoInnUpdate = {};
@@ -6776,33 +7837,31 @@
 
             const v1 = validateInningsIntegrity(nextInn1, {
                 inningsLabel: `1st Inn (${m.team1 || 'Team 1'})`,
-                battingTeam: m.team1 || '',
-                opposingTeam: m.team2 || '',
-                opposingBatters: b2,
-                resolvePlayerId: resolvePidSave,
-                resolvePlayerProfile: resolveProfSave
+                battingTeam: m.team1 || '', opposingTeam: m.team2 || '',
+                opposingBatters: b2, resolvePlayerId: resolvePidSave, resolvePlayerProfile: resolveProfSave
             });
             const v2 = validateInningsIntegrity(nextInn2, {
                 inningsLabel: `2nd Inn (${m.team2 || 'Team 2'})`,
-                battingTeam: m.team2 || '',
-                opposingTeam: m.team1 || '',
-                opposingBatters: b1,
-                resolvePlayerId: resolvePidSave,
-                resolvePlayerProfile: resolveProfSave
+                battingTeam: m.team2 || '', opposingTeam: m.team1 || '',
+                opposingBatters: b1, resolvePlayerId: resolvePidSave, resolvePlayerProfile: resolveProfSave
             });
+            const c1 = computeInnConsensus(nextInn1, 1);
+            const c2 = computeInnConsensus(nextInn2, 2);
+            const checks = [...buildInteractiveChecks(1, v1, c1), ...buildInteractiveChecks(2, v2, c2)];
             const hardErrors = [...(v1.blockingErrors || []), ...(v2.blockingErrors || [])];
             const softWarnings = [...(v1.warnings || []), ...(v2.warnings || [])];
-            const allIssues = [...hardErrors, ...softWarnings];
+            const autoFixPlan = buildAutoFixPlan(c1, c2);
             const forceBtn = document.getElementById('forceSavePlayerScorecardBtn');
 
             if (hardErrors.length > 0) {
                 if (forceBtn) forceBtn.style.display = 'none';
                 renderOcrDiagnostics({
                     scanModeLabel: 'Save Blocked — Fix Critical Errors',
-                    checks: allIssues.map(e => ({ ok: false, label: e })),
-                    warnings: allIssues,
+                    checks,
+                    warnings: [...hardErrors, ...softWarnings],
                     repairs: [],
-                    dedupeLog: []
+                    autoFixPlan,
+                    showRecheck: true
                 });
                 const statusEl = document.getElementById('ocrScanStatus');
                 if (statusEl) statusEl.textContent = `Save blocked: ${hardErrors[0]}`;
@@ -6815,14 +7874,15 @@
             if (softWarnings.length > 0 && !allowWarningOverride) {
                 if (forceBtn) forceBtn.style.display = 'block';
                 renderOcrDiagnostics({
-                    scanModeLabel: 'Validation Warning — Review or Save Anyway',
-                    checks: softWarnings.map(w => ({ ok: false, label: w })),
+                    scanModeLabel: 'Validation Warning — Fix or Save Anyway',
+                    checks,
                     warnings: softWarnings,
                     repairs: [],
-                    dedupeLog: []
+                    autoFixPlan,
+                    showRecheck: true
                 });
                 const statusEl = document.getElementById('ocrScanStatus');
-                if (statusEl) statusEl.textContent = `Warning (${softWarnings.length}): ${softWarnings[0]} — fix or tap "Save Anyway".`;
+                if (statusEl) statusEl.textContent = `Warning (${softWarnings.length}): ${softWarnings[0]} — tap Fix or "Save Anyway".`;
                 showToast(`Warning: ${softWarnings[0]}`);
                 btn.disabled = false;
                 btn.textContent = "Save Full Match Players";
@@ -6846,7 +7906,7 @@
                 if (forceBtn) forceBtn.style.display = 'none';
                 const learnedSuffix = lrnRes.rulesLearned > 0 ? ` • 🧠 ${lrnRes.rulesLearned} typo rule(s) learned` : '';
                 showToast((allowWarningOverride ? "Saved (warnings overridden)" : "Full match player scorecard saved") + learnedSuffix);
-                document.getElementById('playerScorecardModal').style.display = 'none';
+                navCloseTop();
             } catch (err) {
                 showToast("Save failed: " + err.message);
             } finally {
@@ -6907,16 +7967,15 @@
             resetCrexContainers();
             document.getElementById('modalTitle').innerText = "Add Match Scorecard";
             document.getElementById('saveMatchBtn').innerText = "Save Scorecard";
-            addModal.style.display = 'flex';
-            pushAppState('addModal');
+            navPush({ type: 'addMatch', matchId: null });
         });
 
         document.getElementById('closeModalBtn').addEventListener('click', () => {
-            addModal.style.display = 'none';
+            navCloseTop();
         });
 
         addModal.addEventListener('click', (e) => {
-            if (e.target === addModal) addModal.style.display = 'none';
+            if (e.target === addModal) navCloseTop();
         });
 
         matchForm.addEventListener('submit', async (e) => {
@@ -7073,7 +8132,8 @@
                     await addDoc(collection(db, "matches"), payload);
                     showToast("Scorecard saved");
                 }
-                addModal.style.display = 'none';
+                if (navGetTop()?.type === 'addMatch') navCloseTop();
+                else addModal.style.display = 'none';
                 matchForm.reset();
             } catch (err) {
                 showToast("Action failed: " + err.message);
@@ -7116,8 +8176,7 @@
                 document.getElementById('inn2' + k).value = (v2 !== null && v2 !== undefined && v2 !== '' && (v2 !== 0 || isWktField)) ? v2 : '';
             });
             hydrateCrexContainers(m);
-            addModal.style.display = 'flex';
-            pushAppState('editModal');
+            navPush({ type: 'addMatch', matchId: id });
         };
 
         window.deleteMatch = async (id) => {
@@ -7162,17 +8221,7 @@
         // Core vs Deep Stats Tabs
         document.querySelectorAll('.stats-tab-btn').forEach(btn => {
             btn.addEventListener('click', () => {
-                document.querySelectorAll('.stats-tab-btn').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                const target = btn.getAttribute('data-stat-tab');
-                document.getElementById('tabPaneCore').classList.toggle('active', target === 'core');
-                document.getElementById('tabPaneDeep').classList.toggle('active', target === 'deep');
-                document.getElementById('tabPaneAI').classList.toggle('active', target === 'ai');
-                document.getElementById('tabPanePitch').classList.toggle('active', target === 'pitch');
-                document.getElementById('tabPanePlayers').classList.toggle('active', target === 'players');
-                if (target === 'ai' || target === 'pitch' || target === 'players') {
-                    applyFiltersAndRender();
-                }
+                navSelectTab(btn.getAttribute('data-stat-tab') || 'core');
             });
         });
 
@@ -7786,23 +8835,27 @@ function fmtSessVal(val) {
 
         if (document.getElementById('closePreviewBtn')) {
             document.getElementById('closePreviewBtn').addEventListener('click', () => {
-                previewModal.style.display = 'none';
+                navCloseTop();
             });
         }
         if (previewModal) {
             previewModal.addEventListener('click', (e) => {
-                if (e.target === previewModal) previewModal.style.display = 'none';
+                if (e.target === previewModal) navCloseTop();
             });
         }
 
         let activePreviewMatchId = null;
         let activePreviewInn = 1;
-        window.openMatchPreview = (id, preserveInn = null) => {
+        window.openMatchPreview = (id, preserveInn = null, opts = {}) => {
             const m = allMatches.find(x => x.id === id);
             if (!m || !previewModal) return;
-            const isRefresh = preserveInn === 1 || preserveInn === 2;
+            const isRefresh = Boolean(opts?.fromNav) || preserveInn === 1 || preserveInn === 2;
+            const prevCardEl = previewModal.querySelector('.modal-card');
+            const savedScroll = opts?.preserveScroll && prevCardEl
+                ? prevCardEl.scrollTop
+                : (typeof opts?.restoreScrollTop === 'number' ? opts.restoreScrollTop : 0);
             activePreviewMatchId = id;
-            activePreviewInn = isRefresh ? preserveInn : 1;
+            activePreviewInn = (preserveInn === 1 || preserveInn === 2) ? preserveInn : 1;
 
             document.getElementById('previewTitle').textContent = `${m.team1 || 'Team 1'} vs ${m.team2 || 'Team 2'}`;
 
@@ -7879,7 +8932,7 @@ function fmtSessVal(val) {
 
                 ${m.superOver?.enabled ? `<div class="preview-inn-box" style="margin-top:10px;margin-bottom:0;border-color:rgba(250,204,21,0.35);"><div class="preview-inn-top"><span class="preview-inn-title">⚡ Super Over</span><span class="preview-inn-score" style="font-size:12px;text-align:right;">${m.team2 || 'Chase Team'}: ${m.superOver.so1Runs ?? 0}/${m.superOver.so1Wkts ?? 0} (${m.superOver.so1Overs ?? 0} ov) • ${m.team1 || '1st-Inn Team'}: ${m.superOver.so2Runs ?? 0}/${m.superOver.so2Wkts ?? 0} (${m.superOver.so2Overs ?? 0} ov)</span></div></div>` : ''}
                 <div class="match-footer" style="margin-top: 12px; padding-top: 10px;">🏆 ${m.winner || 'Result Decided'}</div>
-                ${isAdmin ? `<button type="button" class="btn-primary" style="margin-top:10px;padding:10px;font-size:12.5px;" onclick="previewModal.style.display='none'; openPlayerScorecard('${m.id}', window.__activePreviewInn || 1);">🏏 Open Full Match Player Scorecard</button>` : ''}
+                ${isAdmin ? `<button type="button" class="btn-primary" style="margin-top:10px;padding:10px;font-size:12.5px;" onclick="openPlayerScorecard('${m.id}', window.__activePreviewInn || 1);">🏏 Open Full Match Player Scorecard</button>` : ''}
             `;
 
             const prevSwipeCtrl = createSmoothInningsSwipe({
@@ -7895,6 +8948,7 @@ function fmtSessVal(val) {
                 window.__activePreviewInn = activePreviewInn;
                 document.querySelectorAll('[data-prev-inn]').forEach(b => b.classList.toggle('active', Number(b.getAttribute('data-prev-inn')) === activePreviewInn));
                 prevSwipeCtrl.goTo(activePreviewInn, animate);
+                navUpdateTop('preview', { inn: activePreviewInn });
             };
             document.querySelectorAll('[data-prev-inn]').forEach(btn => {
                 btn.addEventListener('click', () => {
@@ -7902,9 +8956,15 @@ function fmtSessVal(val) {
                     if (nextInn !== activePreviewInn) applyPreviewInn(nextInn, true);
                 });
             });
+            if (!isRefresh) {
+                navPush({ type: 'preview', matchId: id, inn: activePreviewInn, scrollTop: 0 });
+            } else {
+                syncVisibleModalLayers();
+            }
             applyPreviewInn(activePreviewInn, false);
-            previewModal.style.display = 'flex';
-            if (!isRefresh) pushAppState('previewModal');
+            if (prevCardEl) {
+                requestAnimationFrame(() => { prevCardEl.scrollTop = savedScroll; });
+            }
         };
 
         function renderList(matches) {

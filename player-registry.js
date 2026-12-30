@@ -342,6 +342,10 @@ export function createPlayerRegistry({
     getAllMatches,
     showToast,
     pushAppState,
+    navPush,
+    navPopTop,
+    navUpdateTop,
+    navGetTop,
     onPlayersChanged,
     onOpenMatchPreview
 }) {
@@ -1266,8 +1270,12 @@ export function createPlayerRegistry({
         `;
         document.body.appendChild(modal);
 
-        modal.querySelector('#closePpModalBtn').addEventListener('click', () => { modal.style.display = 'none'; });
-        modal.addEventListener('click', (e) => { if (e.target === modal) modal.style.display = 'none'; });
+        const closeProfileEditor = () => {
+            if (typeof navPopTop === 'function') navPopTop();
+            else modal.style.display = 'none';
+        };
+        modal.querySelector('#closePpModalBtn').addEventListener('click', closeProfileEditor);
+        modal.addEventListener('click', (e) => { if (e.target === modal) closeProfileEditor(); });
 
         const syncModalVerifiedBadge = () => {
             const roleVal = modal.querySelector('#ppRole')?.value || 'Batsman';
@@ -1371,7 +1379,8 @@ export function createPlayerRegistry({
                 });
 
                 const syncedMatches = await propagateProfileToAllMatches(saved, prevNames);
-                modal.style.display = 'none';
+                if (typeof navPopTop === 'function' && navGetTop?.()?.type === 'playerProfile') navPopTop();
+                else modal.style.display = 'none';
                 render();
                 onPlayersChanged?.(players);
                 showToast?.(`ID ${saved.playerId} (${getShortRoleLabel(saved.role)}) saved • Synced ${syncedMatches} match(es)`);
@@ -1410,17 +1419,20 @@ export function createPlayerRegistry({
         `;
         document.body.appendChild(modal);
 
-        modal.querySelector('#closePpPrevBtn').addEventListener('click', () => { modal.style.display = 'none'; });
-        modal.addEventListener('click', (e) => { if (e.target === modal) modal.style.display = 'none'; });
+        const closePreviewMod = () => {
+            if (typeof navPopTop === 'function') navPopTop();
+            else modal.style.display = 'none';
+        };
+        modal.querySelector('#closePpPrevBtn').addEventListener('click', closePreviewMod);
+        modal.addEventListener('click', (e) => { if (e.target === modal) closePreviewMod(); });
         modal.querySelector('#ppPrevEditBtn').addEventListener('click', () => {
-            modal.style.display = 'none';
             openEditProfileModal(activePreviewPid);
         });
 
         return modal;
     }
 
-    function openPlayerPreviewModal(playerOrId) {
+    function openPlayerPreviewModal(playerOrId, navOpts = {}) {
         const existingRaw = playerOrId ? findPlayer(playerOrId) : null;
         if (!existingRaw) {
             openEditProfileModal(playerOrId);
@@ -1457,8 +1469,8 @@ export function createPlayerRegistry({
         const uniqueTournaments = [...new Set(allPlayerMatches.map(m => m.leagueName).filter(Boolean))].sort();
         const uniqueFormats = [...new Set(allPlayerMatches.map(m => m.format).filter(Boolean))].sort();
 
-        let selTournament = 'ALL';
-        let selFormat = 'ALL';
+        let selTournament = (navOpts?.leagueFilter && uniqueTournaments.includes(navOpts.leagueFilter)) ? navOpts.leagueFilter : 'ALL';
+        let selFormat = (navOpts?.formatFilter && uniqueFormats.includes(navOpts.formatFilter)) ? navOpts.formatFilter : 'ALL';
 
         const body = modal.querySelector('#ppPrevBody');
         body.innerHTML = `
@@ -1568,21 +1580,29 @@ export function createPlayerRegistry({
         const leagueSel = body.querySelector('#ppPrevLeagueFilter');
         const fmtSel = body.querySelector('#ppPrevFormatFilter');
         if (leagueSel) {
+            leagueSel.value = selTournament;
             leagueSel.addEventListener('change', (e) => {
                 selTournament = e.target.value || 'ALL';
+                navUpdateTop?.('playerPreview', { leagueFilter: selTournament });
                 renderFilteredView();
             });
         }
         if (fmtSel) {
+            fmtSel.value = selFormat;
             fmtSel.addEventListener('change', (e) => {
                 selFormat = e.target.value || 'ALL';
+                navUpdateTop?.('playerPreview', { formatFilter: selFormat });
                 renderFilteredView();
             });
         }
 
         renderFilteredView();
-        modal.style.display = 'flex';
-        pushAppState?.('playerPreviewModal');
+        if (!navOpts?.fromNav && typeof navPush === 'function') {
+            navPush({ type: 'playerPreview', pid: prof.playerId, leagueFilter: selTournament, formatFilter: selFormat });
+        } else {
+            modal.style.display = 'flex';
+            if (!navOpts?.fromNav) pushAppState?.('playerPreviewModal');
+        }
     }
 
     function openEditProfileModal(playerOrId = null) {
@@ -1621,8 +1641,12 @@ export function createPlayerRegistry({
 
         modal.querySelectorAll('input:not(#ppPlayerId), select, textarea').forEach(el => { el.disabled = !isAdminUser; });
         modal.querySelector('#ppSaveBtn').style.display = isAdminUser ? 'block' : 'none';
-        modal.style.display = 'flex';
-        pushAppState?.('playerProfileModal');
+        if (typeof navPush === 'function') {
+            navPush({ type: 'playerProfile', pid });
+        } else {
+            modal.style.display = 'flex';
+            pushAppState?.('playerProfileModal');
+        }
     }
 
     function openProfileModal(playerOrId = null, options = {}) {
