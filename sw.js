@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pitchstats-v129-inline-fix-tools';
-const OCR_ASSET_CACHE = 'pitchstats-v129-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v130-loading-swipe-fix';
+const OCR_ASSET_CACHE = 'pitchstats-v130-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

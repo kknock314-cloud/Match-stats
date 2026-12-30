@@ -2611,41 +2611,67 @@
         }
 
         .inn-swipe-viewport {
+            position: relative;
             overflow: hidden;
             width: 100%;
             touch-action: pan-y;
         }
 
+        .inn-swipe-viewport.is-animating {
+            transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
         .inn-swipe-track {
-            display: flex;
+            position: relative;
             width: 100%;
-            align-items: flex-start;
+        }
+
+        .inn-swipe-track.is-swiping {
             will-change: transform;
-            transform: translate3d(0%, 0, 0);
         }
 
         .inn-swipe-track.is-animating {
-            transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
         }
 
         .inn-swipe-pane {
-            flex: 0 0 100%;
             width: 100%;
-            min-width: 100%;
             box-sizing: border-box;
         }
 
-        .inn-swipe-pane.is-collapsed {
-            max-height: 0 !important;
-            overflow: hidden !important;
-            padding-top: 0 !important;
-            padding-bottom: 0 !important;
-            margin-top: 0 !important;
-            margin-bottom: 0 !important;
-            border-top-width: 0 !important;
-            border-bottom-width: 0 !important;
+        .inn-swipe-pane.is-active {
+            position: relative;
+            top: 0;
+            left: 0;
+            visibility: visible;
+            pointer-events: auto;
+        }
+
+        .inn-swipe-pane.is-inactive {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            visibility: hidden;
             pointer-events: none;
-            opacity: 0;
+        }
+
+        .inn-swipe-pane.is-sliding-1 {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            visibility: visible;
+            pointer-events: none;
+        }
+
+        .inn-swipe-pane.is-sliding-2 {
+            position: absolute;
+            top: 0;
+            left: 100%;
+            width: 100%;
+            visibility: visible;
+            pointer-events: none;
         }
 
         .pl-recent-tag-bowl {
@@ -3899,14 +3925,14 @@
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
                 <button type="button" class="pr-btn-secondary" id="ocrCancelScanBtn" style="display:none;padding:4px 8px;font-size:10px;border-color:rgba(248,113,113,0.55);color:#fca5a5;">✕ Cancel</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V129 Turbo API-Only Scanner (Gemini AI + Inline Issue Fix)</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V130 Turbo API-Only Scanner (Gemini AI + Loading & Swipe Fix)</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
             <div class="inn-swipe-viewport" id="pscSwipeViewport">
             <div class="inn-swipe-track" id="pscSwipeTrack">
             <!-- 1st Innings Full Scorecard -->
-            <div id="pscPane1" class="inn-swipe-pane">
+            <div id="pscPane1" class="inn-swipe-pane is-active">
                 <div class="crex-team-hint">
                     <span>Batting Team: <strong id="pscBat1Team">-</strong></span>
                     <span>Bowling Team: <strong id="pscBowl1Team">-</strong></span>
@@ -3971,7 +3997,7 @@
             </div>
 
             <!-- 2nd Innings Full Scorecard -->
-            <div id="pscPane2" class="inn-swipe-pane is-collapsed">
+            <div id="pscPane2" class="inn-swipe-pane is-inactive">
                 <div class="crex-team-hint">
                     <span>Batting Team: <strong id="pscBat2Team">-</strong></span>
                     <span>Bowling Team: <strong id="pscBowl2Team">-</strong></span>
@@ -4525,7 +4551,6 @@
                     document.getElementById('filterTeam').value = '';
                     document.getElementById('filterVenue').value = '';
                     document.getElementById('filterPitch').value = '';
-                document.getElementById('filterTrack').value = '';
                     document.getElementById('filterTrack').value = '';
                 }
                 document.querySelectorAll('.autocomplete-list').forEach(ul => { ul.style.display = 'none'; });
@@ -6139,7 +6164,7 @@
             if (result.sectionNotFound) {
                 panel.innerHTML = `
                     <div class="ocr-diag-head">
-                        <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V129 MODE-ISOLATED REPORT</strong>
+                        <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V130 MODE-ISOLATED REPORT</strong>
                         <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">${pills}</div>
                     </div>
                     <div class="ocr-diag-check warn"><span>⚠</span><span>${escHtml(result.sectionNotFoundMessage)} (no data changed)</span></div>
@@ -6215,7 +6240,7 @@
 
             panel.innerHTML = `
                 <div class="ocr-diag-head">
-                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V129 VISION • API-ONLY REPORT</strong>
+                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V130 VISION • API-ONLY REPORT</strong>
                     <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
                         ${pills}
                         ${jsonBtnHtml}
@@ -6270,6 +6295,10 @@
             }
         }
 
+        const ocrClearBtn = document.getElementById('ocrClearCurrentInnBtn');
+        const ocrTriggerBtn = document.getElementById('ocrScanTriggerBtn');
+        const ocrMultiInput = document.getElementById('ocrMultiSsInput');
+        const GEMINI_KEY_STORAGE = 'pitchstats_gemini_api_key_v1';
         const geminiKeyToggleBtn = document.getElementById('geminiKeyToggleBtn');
         const geminiKeyPanel = document.getElementById('geminiKeyPanel');
         const geminiApiKeyInput = document.getElementById('geminiApiKeyInput');
@@ -6384,7 +6413,7 @@
                     try {
                         ocrEngineModule = await import("./ocr-engine.js?v=127");
                     } catch (impErr) {
-                        if (ocrStatusEl) ocrStatusEl.textContent = `OCR module load failed (${impErr?.message || impErr}) — upload all 19 V129 files.`;
+                        if (ocrStatusEl) ocrStatusEl.textContent = `OCR module load failed (${impErr?.message || impErr}) — upload all 19 V130 files.`;
                         showToast('OCR module load failed');
                         ocrMultiInput.value = '';
                         return;
@@ -7000,35 +7029,94 @@
             if (!viewportEl || !trackEl || !pane1El || !pane2El) {
                 return { goTo: () => {} };
             }
-            let collapseTimer = null;
 
-            const finalizeCollapse = (targetInn) => {
-                pane1El.classList.toggle('is-collapsed', targetInn !== 1);
-                pane2El.classList.toggle('is-collapsed', targetInn !== 2);
+            let settleTimer = null;
+            let inSlideMode = false;
+            let cachedW = 1;
+            let cachedH1 = 0;
+            let cachedH2 = 0;
+
+            const clearTimer = () => {
+                if (settleTimer) {
+                    clearTimeout(settleTimer);
+                    settleTimer = null;
+                }
+            };
+
+            const applyResting = (targetInn) => {
+                clearTimer();
+                inSlideMode = false;
+                const inn = targetInn === 2 ? 2 : 1;
+                viewportEl.classList.remove('is-animating');
+                viewportEl.style.height = '';
+                trackEl.classList.remove('is-animating', 'is-swiping');
+                trackEl.style.transform = '';
+                pane1El.classList.remove('is-sliding-1', 'is-sliding-2', 'is-active', 'is-inactive');
+                pane2El.classList.remove('is-sliding-1', 'is-sliding-2', 'is-active', 'is-inactive');
+                pane1El.classList.add(inn === 1 ? 'is-active' : 'is-inactive');
+                pane2El.classList.add(inn === 2 ? 'is-active' : 'is-inactive');
+            };
+
+            const measureAndEnterSlide = (baseInn) => {
+                cachedW = Math.max(1, viewportEl.clientWidth || window.innerWidth || 360);
+                // Measure while both panes have real layout height (inactive is position:absolute; visibility:hidden)
+                cachedH1 = Math.max(1, pane1El.offsetHeight || pane1El.scrollHeight || 0);
+                cachedH2 = Math.max(1, pane2El.offsetHeight || pane2El.scrollHeight || 0);
+                const startH = baseInn === 2 ? cachedH2 : cachedH1;
+
+                viewportEl.classList.remove('is-animating');
+                viewportEl.style.height = `${startH}px`;
+
+                pane1El.classList.remove('is-active', 'is-inactive', 'is-sliding-1', 'is-sliding-2');
+                pane2El.classList.remove('is-active', 'is-inactive', 'is-sliding-1', 'is-sliding-2');
+                pane1El.classList.add('is-sliding-1');
+                pane2El.classList.add('is-sliding-2');
+
+                trackEl.classList.remove('is-animating');
+                trackEl.classList.add('is-swiping');
+                trackEl.style.transform = `translate3d(${baseInn === 2 ? -cachedW : 0}px, 0, 0)`;
+                inSlideMode = true;
             };
 
             const goTo = (targetInn, animate = true) => {
                 const inn = targetInn === 2 ? 2 : 1;
-                if (collapseTimer) { clearTimeout(collapseTimer); collapseTimer = null; }
-                pane1El.classList.remove('is-collapsed');
-                pane2El.classList.remove('is-collapsed');
-                if (animate) {
-                    trackEl.classList.add('is-animating');
-                } else {
-                    trackEl.classList.remove('is-animating');
+                clearTimer();
+
+                if (!animate) {
+                    applyResting(inn);
+                    return;
                 }
-                trackEl.style.transform = inn === 2 ? 'translate3d(-100%, 0, 0)' : 'translate3d(0%, 0, 0)';
-                if (animate) {
-                    collapseTimer = setTimeout(() => {
-                        trackEl.classList.remove('is-animating');
-                        finalizeCollapse(inn);
-                    }, 340);
+
+                // If called from tab-click (not mid-drag), lock starting height & enter slide mode cleanly
+                if (!inSlideMode) {
+                    const cur = pane2El.classList.contains('is-active') ? 2 : 1;
+                    if (cur === inn || viewportEl.clientWidth === 0) {
+                        applyResting(inn);
+                        return;
+                    }
+                    measureAndEnterSlide(cur);
+                    // Commit starting frame before enabling transition
+                    void viewportEl.offsetHeight;
                 } else {
-                    finalizeCollapse(inn);
+                    cachedW = Math.max(1, cachedW || viewportEl.clientWidth || window.innerWidth || 360);
+                    cachedH1 = Math.max(1, cachedH1 || pane1El.offsetHeight || 0);
+                    cachedH2 = Math.max(1, cachedH2 || pane2El.offsetHeight || 0);
                 }
+
+                const targetH = inn === 2 ? cachedH2 : cachedH1;
+                const targetPx = inn === 2 ? -cachedW : 0;
+
+                viewportEl.classList.add('is-animating');
+                trackEl.classList.add('is-animating');
+                viewportEl.style.height = `${targetH}px`;
+                trackEl.style.transform = `translate3d(${targetPx}px, 0, 0)`;
+
+                settleTimer = setTimeout(() => {
+                    applyResting(inn);
+                }, 310);
             };
 
-            let startX = 0, startY = 0, startTime = 0, width = 1, locked = null, lastDx = 0;
+            let startX = 0, startY = 0, startTime = 0, locked = null, lastDx = 0, startInn = 1;
 
             viewportEl.addEventListener('touchstart', (e) => {
                 if (!e.touches || e.touches.length !== 1) { locked = null; return; }
@@ -7037,10 +7125,14 @@
                     locked = 'ignore';
                     return;
                 }
+                // Finish any running settle animation cleanly so measurements match resting state
+                if (inSlideMode) {
+                    applyResting(getActiveInn() === 2 ? 2 : 1);
+                }
                 startX = e.touches[0].clientX;
                 startY = e.touches[0].clientY;
                 startTime = Date.now();
-                width = Math.max(1, viewportEl.clientWidth || window.innerWidth || 360);
+                startInn = getActiveInn() === 2 ? 2 : 1;
                 locked = null;
                 lastDx = 0;
             }, { passive: true });
@@ -7057,45 +7149,47 @@
                     }
                     if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
                         locked = 'h';
-                        if (collapseTimer) { clearTimeout(collapseTimer); collapseTimer = null; }
-                        pane1El.classList.remove('is-collapsed');
-                        pane2El.classList.remove('is-collapsed');
-                        trackEl.classList.remove('is-animating');
+                        clearTimer();
+                        measureAndEnterSlide(startInn);
                     } else {
                         return;
                     }
                 }
 
                 if (locked === 'h') {
-                    const cur = getActiveInn() === 2 ? 2 : 1;
                     let adjDx = dx;
-                    // Gentle rubber-band resistance at edges
-                    if ((cur === 1 && dx > 0) || (cur === 2 && dx < 0)) {
+                    // Gentle rubber-band resistance at outer edges
+                    if ((startInn === 1 && dx > 0) || (startInn === 2 && dx < 0)) {
                         adjDx = dx * 0.25;
                     }
                     lastDx = dx;
-                    const basePx = cur === 2 ? -width : 0;
-                    trackEl.style.transform = `translate3d(${basePx + adjDx}px, 0, 0)`;
+                    const basePx = startInn === 2 ? -cachedW : 0;
+                    const posPx = basePx + adjDx;
+                    trackEl.style.transform = `translate3d(${posPx}px, 0, 0)`;
+
+                    // Smoothly interpolate viewport height proportionally to swipe progress (prevents bottom jump/clip!)
+                    const progress = Math.max(0, Math.min(1, -posPx / cachedW));
+                    const curH = Math.round(cachedH1 + (cachedH2 - cachedH1) * progress);
+                    viewportEl.style.height = `${curH}px`;
                 }
             }, { passive: true });
 
             const endSwipe = () => {
                 if (locked !== 'h') { locked = null; return; }
                 locked = null;
-                const cur = getActiveInn() === 2 ? 2 : 1;
                 const dt = Date.now() - startTime;
                 const fastFlick = dt < 280 && Math.abs(lastDx) >= 34;
-                const farEnough = Math.abs(lastDx) >= width * 0.22;
+                const farEnough = Math.abs(lastDx) >= cachedW * 0.22;
 
-                let next = cur;
+                let next = startInn;
                 if (fastFlick || farEnough) {
-                    if (lastDx < 0 && cur === 1) next = 2;
-                    else if (lastDx > 0 && cur === 2) next = 1;
+                    if (lastDx < 0 && startInn === 1) next = 2;
+                    else if (lastDx > 0 && startInn === 2) next = 1;
                 }
-                if (next !== cur) {
+                if (next !== startInn) {
                     onSwitch(next, true);
                 } else {
-                    goTo(cur, true);
+                    goTo(startInn, true);
                 }
             };
 
@@ -8902,7 +8996,7 @@ function fmtSessVal(val) {
 
                 <div id="previewInnSwipeWrap" class="inn-swipe-viewport">
                 <div id="previewInnSwipeTrack" class="inn-swipe-track">
-                <div id="previewInnPane1" class="preview-inn-box inn-swipe-pane" style="margin-bottom:0;">
+                <div id="previewInnPane1" class="preview-inn-box inn-swipe-pane is-active" style="margin-bottom:0;">
                     <div class="preview-inn-top">
                         <span class="preview-inn-title">1st Innings</span>
                         <span class="preview-inn-score">${m.inn1?.runs ?? 0}/${m.inn1?.wkts ?? 0} (${m.inn1?.overs ?? 0} ov)</span>
@@ -8915,7 +9009,7 @@ function fmtSessVal(val) {
                     ${buildCrexPreviewTables(m.inn1)}
                 </div>
 
-                <div id="previewInnPane2" class="preview-inn-box inn-swipe-pane is-collapsed" style="margin-bottom:0;">
+                <div id="previewInnPane2" class="preview-inn-box inn-swipe-pane is-inactive" style="margin-bottom:0;">
                     <div class="preview-inn-top">
                         <span class="preview-inn-title">2nd Innings</span>
                         <span class="preview-inn-score">${m.inn2?.runs ?? 0}/${m.inn2?.wkts ?? 0} (${m.inn2?.overs ?? 0} ov)</span>
