@@ -2283,19 +2283,25 @@
             white-space: nowrap;
         }
 
-        .crex-name-row.is-stacked {
-            flex-wrap: wrap;
-            row-gap: 2px;
-            align-items: center;
+        .crex-name-row.is-compact {
+            gap: 2px;
         }
 
-        .crex-name-row.is-stacked .crex-name-text {
-            flex: 1 1 100%;
-            max-width: 100%;
+        .crex-name-row.is-compact .crex-name-text {
+            font-size: 10px;
         }
 
-        .crex-name-row.is-stacked .crex-name-meta {
-            flex: 0 0 auto;
+        .crex-name-row.is-compact .crex-name-meta {
+            gap: 2px;
+        }
+
+        .crex-name-row.is-compact .crex-pid-inline {
+            font-size: 7.8px;
+        }
+
+        .crex-table.is-preview-table .crex-name-row.is-compact .crex-role-tag {
+            padding: 1px 3.5px;
+            font-size: 7.6px;
         }
 
         .crex-dism-sub {
@@ -3670,6 +3676,28 @@
             border-color: rgba(250, 204, 21, 0.92) !important;
         }
 
+
+        .filter-seq-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 22px;
+            padding: 1px 6px;
+            margin-right: 5px;
+            border-radius: 6px;
+            font-size: 9.5px;
+            font-weight: 900;
+            color: #fde047;
+            background: rgba(250, 204, 21, 0.14);
+            border: 1px solid rgba(250, 204, 21, 0.36);
+            flex-shrink: 0;
+            font-variant-numeric: tabular-nums;
+        }
+        .autocomplete-list li.is-numbered-opt {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
     </style>
 </head>
 <body>
@@ -3711,9 +3739,9 @@
                     <label>⚙️ Format</label>
                     <select id="filterFormat">
                         <option value="All">All Formats</option>
-                        <option value="T20">T20</option>
-                        <option value="ODI">ODI</option>
-                        <option value="Test">Test</option>
+                        <option value="T20">#1 T20</option>
+                        <option value="ODI">#2 ODI</option>
+                        <option value="Test">#3 Test</option>
                     </select>
                 </div>
             </div>
@@ -3765,19 +3793,19 @@
                         <label>🌱 Pitch Condition</label>
                         <select id="filterCondition">
                             <option value="All">All Conditions</option>
-                            <option value="Batting / Flat">Batting / Flat</option>
-                            <option value="Balanced">Balanced</option>
-                            <option value="Pace / Seam">Pace / Seam</option>
-                            <option value="Slow / Spin / Grip">Slow / Spin / Grip</option>
-                            <option value="Dew / Chase Friendly">Dew / Chase Friendly</option>
+                            <option value="Batting / Flat">#1 Batting / Flat</option>
+                            <option value="Balanced">#2 Balanced</option>
+                            <option value="Pace / Seam">#3 Pace / Seam</option>
+                            <option value="Slow / Spin / Grip">#4 Slow / Spin / Grip</option>
+                            <option value="Dew / Chase Friendly">#5 Dew / Chase Friendly</option>
                         </select>
                     </div>
                     <div class="form-group">
                         <label>🌓 Day / Night</label>
                         <select id="filterTimeOfDay">
                             <option value="All">All (Day & Night)</option>
-                            <option value="Night">Night</option>
-                            <option value="Day">Day</option>
+                            <option value="Night">#1 Night</option>
+                            <option value="Day">#2 Day</option>
                         </select>
                     </div>
                 </div>
@@ -4023,7 +4051,7 @@
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
                 <button type="button" class="pr-btn-secondary" id="ocrCancelScanBtn" style="display:none;padding:4px 8px;font-size:10px;border-color:rgba(248,113,113,0.55);color:#fca5a5;">✕ Cancel</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V131 Turbo API-Only Scanner (Gemini AI + Auto Short Name & Badge Fit)</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V133 Turbo API-Only Scanner (Gemini AI + Global Filter # Numbering)</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -4421,7 +4449,7 @@
             };
         };
         try {
-            const mod = await import("./ai-dashboard.js?v=127");
+            const mod = await import("./ai-dashboard.js?v=133");
             if (typeof mod.createAIDashboard === "function") {
                 createAIDashboard = mod.createAIDashboard;
             }
@@ -4437,7 +4465,7 @@
         }
         let createPitchReportTool = () => ({ refresh: () => {} });
         try {
-            const prMod = await import("./pitch-report-ui.js");
+            const prMod = await import("./pitch-report-ui.js?v=133");
             if (typeof prMod.createPitchReportTool === "function") {
                 createPitchReportTool = prMod.createPitchReportTool;
             }
@@ -4489,7 +4517,7 @@
         });
         const VERIFIED_TICK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z"/><path fill="#ffffff" d="M10.54 16.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/></svg>';
         try {
-            const plMod = await import("./player-registry.js?v=128");
+            const plMod = await import("./player-registry.js?v=133");
             if (typeof plMod.createPlayerRegistry === "function") {
                 createPlayerRegistry = plMod.createPlayerRegistry;
             }
@@ -6262,7 +6290,7 @@
             if (result.sectionNotFound) {
                 panel.innerHTML = `
                     <div class="ocr-diag-head">
-                        <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V131 MODE-ISOLATED REPORT</strong>
+                        <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V132 MODE-ISOLATED REPORT</strong>
                         <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">${pills}</div>
                     </div>
                     <div class="ocr-diag-check warn"><span>⚠</span><span>${escHtml(result.sectionNotFoundMessage)} (no data changed)</span></div>
@@ -6338,7 +6366,7 @@
 
             panel.innerHTML = `
                 <div class="ocr-diag-head">
-                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V131 VISION • API-ONLY REPORT</strong>
+                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V132 VISION • API-ONLY REPORT</strong>
                     <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
                         ${pills}
                         ${jsonBtnHtml}
@@ -6511,7 +6539,7 @@
                     try {
                         ocrEngineModule = await import("./ocr-engine.js?v=127");
                     } catch (impErr) {
-                        if (ocrStatusEl) ocrStatusEl.textContent = `OCR module load failed (${impErr?.message || impErr}) — upload all 19 V131 files.`;
+                        if (ocrStatusEl) ocrStatusEl.textContent = `OCR module load failed (${impErr?.message || impErr}) — upload all 19 V132 files.`;
                         showToast('OCR module load failed');
                         ocrMultiInput.value = '';
                         return;
@@ -7016,24 +7044,21 @@
                 if (!nameEl) return;
                 const fullName = nameEl.getAttribute('data-full-name') || nameEl.textContent || '';
                 const shortName = nameEl.getAttribute('data-short-name') || fullName;
-                const isBowlerRow = row.classList.contains('is-bowler-row');
 
-                // Start clean in resting single-line state with full name
-                row.classList.remove('is-stacked');
+                // Strictly single-line: reset and measure full name first
+                row.classList.remove('is-compact');
                 nameEl.textContent = fullName;
 
                 if (row.clientWidth <= 0) return;
 
-                // Stage 1: If full name overflows (or gets truncated by even 1px), auto-switch to cricket short name (e.g. "N. McSweeney")
+                // Stage 1: If full name overflows, auto-switch to cricket short name (e.g. "N. McSweeney")
                 if (nameEl.scrollWidth > nameEl.clientWidth + 1 && shortName && shortName !== fullName) {
                     nameEl.textContent = shortName;
                 }
 
-                // Stage 2: If even the short name is squeezed too tightly (e.g. narrow phone + Spinner badge + #ID),
-                // keep full name cleanly on line 1 and Verified/#ID/Faster-Spinner on line 2 so NOTHING is ever hidden or mangled!
-                if (isBowlerRow && (nameEl.scrollWidth > nameEl.clientWidth + 1 || nameEl.clientWidth < 46)) {
-                    nameEl.textContent = fullName;
-                    row.classList.add('is-stacked');
+                // Stage 2: If still tight on narrow screens, tighten spacing/font slightly while keeping ALL elements on 1 line
+                if (nameEl.scrollWidth > nameEl.clientWidth + 1) {
+                    row.classList.add('is-compact');
                 }
             });
         }
@@ -8686,7 +8711,6 @@
                             document.getElementById('filterTeam').value = '';
                             document.getElementById('filterVenue').value = '';
                             document.getElementById('filterPitch').value = '';
-                document.getElementById('filterTrack').value = '';
                     document.getElementById('filterTrack').value = '';
                         }
                         syncClearButtons();
@@ -8716,9 +8740,20 @@
                     return;
                 }
 
-                suggestions.forEach(item => {
+                suggestions.forEach((item, idx) => {
                     const li = document.createElement('li');
-                    li.textContent = item;
+                    if (isFilter) {
+                        li.classList.add('is-numbered-opt');
+                        const numSp = document.createElement('span');
+                        numSp.className = 'filter-seq-badge';
+                        numSp.textContent = `#${idx + 1}`;
+                        const txtSp = document.createElement('span');
+                        txtSp.textContent = item;
+                        li.appendChild(numSp);
+                        li.appendChild(txtSp);
+                    } else {
+                        li.textContent = item;
+                    }
                     li.addEventListener('mousedown', (e) => {
                         e.preventDefault();
                         input.value = item;
@@ -8726,7 +8761,6 @@
                             document.getElementById('filterTeam').value = '';
                             document.getElementById('filterVenue').value = '';
                             document.getElementById('filterPitch').value = '';
-                document.getElementById('filterTrack').value = '';
                     document.getElementById('filterTrack').value = '';
                         }
                         syncClearButtons();
@@ -9270,7 +9304,7 @@ function fmtSessVal(val) {
             }
 
             const visibleSlice = matches.slice(0, visibleMatchLimit);
-            c.innerHTML = visibleSlice.map(m => {
+            c.innerHTML = visibleSlice.map((m, idx) => {
                 const fmtCardSess = (inn, rk, wk) => {
                     const rStr = fmtSessVal(inn?.[rk]);
                     const wRaw = inn?.[wk];
@@ -9287,8 +9321,8 @@ function fmtSessVal(val) {
                 return `
                 <div class="match-card" onclick="openMatchPreview('${m.id}')">
                     <div class="match-card-header">
-                        <span><strong>${m.team1 || 'Team 1'} vs ${m.team2 || 'Team 2'}</strong></span>
-                        <span class="match-badge">#${m.matchNo || '-'}</span>
+                        <span style="display:inline-flex;align-items:center;min-width:0;"><span class="filter-seq-badge" title="Filter #${idx + 1}">#${idx + 1}</span><strong>${m.team1 || 'Team 1'} vs ${m.team2 || 'Team 2'}</strong></span>
+                        <span class="match-badge">M#${m.matchNo || '-'}</span>
                     </div>
                     <div class="match-card-sub">
                         <span>${m.leagueName} • ${m.timeOfDay === 'Day' ? '☀️ Day' : '🌙 Night'}</span>

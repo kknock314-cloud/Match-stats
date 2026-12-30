@@ -318,7 +318,7 @@ export function createAIDashboard(containerEl) {
 
     function renderSetupBar(teamsList, data) {
         const opts = (selected) => `<option value="">-- Select Team --</option>` +
-            teamsList.map(t => `<option value="${esc(t)}" ${t === selected ? 'selected' : ''}>${esc(t)}</option>`).join('');
+            teamsList.map((t, idx) => `<option value="${esc(t)}" ${t === selected ? 'selected' : ''}>#${idx + 1} ${esc(t)}</option>`).join('');
 
         const filterScopeLabel = [
             state.activeFilters.league || 'All Leagues',
@@ -755,12 +755,12 @@ export function createAIDashboard(containerEl) {
             content = `
                 <div class="ai-trend-banner">🔎 ${esc(sim.summary.patternNote)}</div>
                 <div class="ai-sim-list">
-                    ${sim.matches.map(item => {
+                    ${sim.matches.map((item, idx) => {
                         const m = item.match;
                         return `
                         <div class="ai-sim-item">
                             <div class="ai-sim-top">
-                                <span><strong>${esc(m.team1)} vs ${esc(m.team2)}</strong> <em class="ai-muted">#${esc(m.matchNo || '-')}</em></span>
+                                <span style="display:inline-flex;align-items:center;"><span class="filter-seq-badge">#${idx + 1}</span><strong>${esc(m.team1)} vs ${esc(m.team2)}</strong> <em class="ai-muted">M#${esc(m.matchNo || '-')}</em></span>
                                 <span class="ai-sim-badge">${item.similarityPct}% Match</span>
                             </div>
                             <div class="ai-sim-meta">${esc(m.venue || '-')} • 1st: <b>${m.inn1?.runs ?? 0}/${m.inn1?.wkts ?? 0}</b> (${m.inn1?.overs ?? 0} ov) • 2nd: <b>${m.inn2?.runs ?? 0}/${m.inn2?.wkts ?? 0}</b> (${m.inn2?.overs ?? 0} ov)</div>
@@ -827,12 +827,12 @@ export function createAIDashboard(containerEl) {
             simSlot.innerHTML = `
                 <div class="ai-trend-banner">🔎 ${esc(analysis.similarity.summary.patternNote)}</div>
                 <div class="ai-sim-list">
-                    ${analysis.similarity.matches.map(item => {
+                    ${analysis.similarity.matches.map((item, idx) => {
                         const m = item.match;
                         return `
                         <div class="ai-sim-item">
                             <div class="ai-sim-top">
-                                <span><strong>${esc(m.team1)} vs ${esc(m.team2)}</strong> <em class="ai-muted">#${esc(m.matchNo || '-')}</em></span>
+                                <span style="display:inline-flex;align-items:center;"><span class="filter-seq-badge">#${idx + 1}</span><strong>${esc(m.team1)} vs ${esc(m.team2)}</strong> <em class="ai-muted">M#${esc(m.matchNo || '-')}</em></span>
                                 <span class="ai-sim-badge">${item.similarityPct}% Match</span>
                             </div>
                             <div class="ai-sim-meta">${esc(m.venue || '-')} • 1st: <b>${m.inn1?.runs ?? 0}/${m.inn1?.wkts ?? 0}</b> (${m.inn1?.overs ?? 0} ov) • 2nd: <b>${m.inn2?.runs ?? 0}/${m.inn2?.wkts ?? 0}</b> (${m.inn2?.overs ?? 0} ov)</div>

@@ -257,10 +257,10 @@ export function createPitchReportTool({
     function renderGroundLibrary(kb) {
         const grounds = kb?.grounds || [];
         const groundsHtml = grounds.length > 0
-            ? `<div class="pr-ground-list">${grounds.map(g => `
+            ? `<div class="pr-ground-list">${grounds.map((g, idx) => `
                 <div class="pr-ground-card">
                     <div class="pr-ground-head">
-                        <strong>🏟️ ${esc(g.groundName)}</strong>
+                        <strong style="display:inline-flex;align-items:center;"><span class="filter-seq-badge">#${idx + 1}</span>🏟️ ${esc(g.groundName)}</strong>
                         <span class="pr-badge">${g.reportCount} Report${g.reportCount === 1 ? '' : 's'}${g.linkedMatchCount ? ` • ${g.linkedMatchCount}M` : ''}</span>
                     </div>
                     <div class="pr-ground-summary">${esc(g.characterSummary)}</div>
@@ -270,12 +270,12 @@ export function createPitchReportTool({
             : `<div class="pr-empty">No ground characteristics learned yet. Save pitch reports with a Ground / Venue name to build profiles automatically.</div>`;
 
         const reportsHtml = savedReports.length > 0
-            ? `<div class="pr-saved-list">${savedReports.slice(0, 12).map(r => {
+            ? `<div class="pr-saved-list">${savedReports.slice(0, 12).map((r, idx) => {
                 const p = r.parsed || PitchIntelligenceEngine.parsePitchReport(r.rawText, r);
                 return `
                 <div class="pr-saved-item">
                     <div class="pr-saved-top">
-                        <span><strong>${esc(p.venue)}</strong> ${p.pitchNo ? `<em class="pr-tag-mini">${esc(p.pitchNo)}</em>` : ''} <em class="pr-tag-mini">${esc(p.format)}</em></span>
+                        <span style="display:inline-flex;align-items:center;"><span class="filter-seq-badge">#${idx + 1}</span><strong>${esc(p.venue)}</strong> ${p.pitchNo ? `<em class="pr-tag-mini">${esc(p.pitchNo)}</em>` : ''} <em class="pr-tag-mini">${esc(p.format)}</em></span>
                         ${getIsAdmin?.() ? `<button type="button" class="pr-del-btn" data-pr-del="${esc(r.id)}" title="Delete report">&times;</button>` : ''}
                     </div>
                     <div class="pr-saved-sum">${esc(p.summary)}</div>

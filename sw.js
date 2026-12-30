@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pitchstats-v131-bowler-badge-fix';
-const OCR_ASSET_CACHE = 'pitchstats-v131-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v133-filter-numbering';
+const OCR_ASSET_CACHE = 'pitchstats-v133-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

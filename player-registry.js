@@ -1476,7 +1476,6 @@ export function createPlayerRegistry({
         body.innerHTML = `
             <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;">
                 ${badgesHtml}
-                ${(prof.aliases || []).length ? `<span class="pl-badge" style="background:rgba(148,163,184,0.14);color:#cbd5e1;border:1px solid rgba(148,163,184,0.3);">AKA: ${esc(prof.aliases.join(', '))}</span>` : ''}
             </div>
             ${missingHtml}
             ${traits.length ? `<div style="font-size:11.5px;color:#cbd5e1;line-height:1.5;margin-bottom:9px;">${traits.join(' • ')}</div>` : ''}
@@ -1486,11 +1485,11 @@ export function createPlayerRegistry({
             <div class="pl-prev-filter-row">
                 <select id="ppPrevLeagueFilter" class="pl-prev-filter-sel" title="Filter by Tournament">
                     <option value="ALL">All Tournaments</option>
-                    ${uniqueTournaments.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}
+                    ${uniqueTournaments.map((t, idx) => `<option value="${esc(t)}">#${idx + 1} ${esc(t)}</option>`).join('')}
                 </select>
                 <select id="ppPrevFormatFilter" class="pl-prev-filter-sel" title="Filter by Format" style="flex:0 0 112px;">
                     <option value="ALL">All Formats</option>
-                    ${uniqueFormats.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('')}
+                    ${uniqueFormats.map((f, idx) => `<option value="${esc(f)}">#${idx + 1} ${esc(f)}</option>`).join('')}
                 </select>
             </div>` : ''}
 
@@ -1507,7 +1506,7 @@ export function createPlayerRegistry({
             const agg = aggregateRecordsStats(filtered);
 
             const recentCardsHtml = filtered.length > 0
-                ? filtered.slice(0, 20).map(rm => {
+                ? filtered.slice(0, 20).map((rm, idx) => {
                     const batSrDisp = rm.batting
                         ? (rm.batting.b > 0 ? ((Number(rm.batting.r) / Number(rm.batting.b)) * 100).toFixed(1) : '-')
                         : '-';
@@ -1536,8 +1535,8 @@ export function createPlayerRegistry({
                     return `
                         <div class="pl-recent-card" data-open-match="${esc(rm.matchId)}" style="cursor:${rm.matchId ? 'pointer' : 'default'};">
                             <div class="pl-recent-head">
-                                <span style="color:#fde047;font-weight:900;">${esc(rm.team1)} vs ${esc(rm.team2)}</span>
-                                <span style="color:#94a3b8;font-size:9.5px;font-weight:800;">#${esc(rm.matchNo)} • ${esc(rm.format)}</span>
+                                <span style="color:#fde047;font-weight:900;display:inline-flex;align-items:center;"><span class="filter-seq-badge">#${idx + 1}</span>${esc(rm.team1)} vs ${esc(rm.team2)}</span>
+                                <span style="color:#94a3b8;font-size:9.5px;font-weight:800;">M#${esc(rm.matchNo)} • ${esc(rm.format)}</span>
                             </div>
                             <div style="font-size:9.5px;color:#64748b;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc([rm.leagueName, rm.venue].filter(Boolean).join(' • '))}</div>
                             ${batLine}
@@ -1713,7 +1712,7 @@ export function createPlayerRegistry({
         const selPos = document.activeElement?.selectionStart ?? null;
 
         const listHtml = filtered.length > 0
-            ? filtered.slice(0, 250).map(p => {
+            ? filtered.slice(0, 250).map((p, idx) => {
                 const st = statsMap.get(p.playerId);
                 const cStat = completionMap.get(p.playerId) || getProfileCompletionStatus(p);
                 const mCnt = st ? st.matches.size : 0;
@@ -1745,7 +1744,7 @@ export function createPlayerRegistry({
                     <div class="pr-saved-item ${cStat.isComplete ? 'is-complete' : 'is-incomplete'}" data-open-pid="${p.playerId}" style="cursor:pointer;">
                         <div class="pr-saved-top" style="align-items:flex-start;flex-wrap:wrap;gap:4px;">
                             <span style="display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;">
-                                <span style="display:inline-block;background:rgba(250,204,21,0.16);color:#fde047;border:1px solid rgba(250,204,21,0.4);border-radius:6px;padding:1px 6px;font-size:10px;font-weight:900;">ID ${p.playerId}</span>
+                                <span class="filter-seq-badge">#${idx + 1}</span><span style="display:inline-block;background:rgba(250,204,21,0.16);color:#fde047;border:1px solid rgba(250,204,21,0.4);border-radius:6px;padding:1px 6px;font-size:10px;font-weight:900;">ID ${p.playerId}</span>
                                 <strong>${esc(p.name)}</strong>${setSignHtml}
                                 ${badgesHtml}
                             </span>
@@ -1770,7 +1769,7 @@ export function createPlayerRegistry({
                         <div class="pr-kicker">PERMANENT NUMERIC PLAYER DATABASE</div>
                         <div class="pr-title">👥 Master Player ID & Bio Profiles</div>
                     </div>
-                    <span class="pr-badge">${players.length} PLAYERS</span>
+                    <span class="pr-badge">${filtered.length !== players.length ? `${filtered.length}/${players.length}` : players.length} PLAYERS</span>
                 </div>
 
                 <div class="pr-form-grid-2">
@@ -1782,14 +1781,14 @@ export function createPlayerRegistry({
                         <label>Filter Role</label>
                         <select id="plRegRole">
                             <option value="All" ${roleFilter === 'All' ? 'selected' : ''}>All Roles</option>
-                            <option value="Batsman" ${roleFilter === 'Batsman' ? 'selected' : ''}>Batsman</option>
-                            <option value="Wicketkeeper Batter" ${roleFilter === 'Wicketkeeper Batter' ? 'selected' : ''}>Wicketkeeper Batter</option>
-                            <option value="All-Rounder" ${roleFilter === 'All-Rounder' ? 'selected' : ''}>All-Rounder (All)</option>
-                            <option value="All-Rounder (Faster)" ${roleFilter === 'All-Rounder (Faster)' ? 'selected' : ''}>All-Rounder (Faster)</option>
-                            <option value="All-Rounder (Spinner)" ${roleFilter === 'All-Rounder (Spinner)' ? 'selected' : ''}>All-Rounder (Spinner)</option>
-                            <option value="Bowler" ${roleFilter === 'Bowler' ? 'selected' : ''}>Bowler (All)</option>
-                            <option value="Bowler (Faster)" ${roleFilter === 'Bowler (Faster)' ? 'selected' : ''}>Bowler (Faster)</option>
-                            <option value="Bowler (Spinner)" ${roleFilter === 'Bowler (Spinner)' ? 'selected' : ''}>Bowler (Spinner)</option>
+                            <option value="Batsman" ${roleFilter === 'Batsman' ? 'selected' : ''}>#1 Batsman</option>
+                            <option value="Wicketkeeper Batter" ${roleFilter === 'Wicketkeeper Batter' ? 'selected' : ''}>#2 Wicketkeeper Batter</option>
+                            <option value="All-Rounder" ${roleFilter === 'All-Rounder' ? 'selected' : ''}>#3 All-Rounder (All)</option>
+                            <option value="All-Rounder (Faster)" ${roleFilter === 'All-Rounder (Faster)' ? 'selected' : ''}>#4 All-Rounder (Faster)</option>
+                            <option value="All-Rounder (Spinner)" ${roleFilter === 'All-Rounder (Spinner)' ? 'selected' : ''}>#5 All-Rounder (Spinner)</option>
+                            <option value="Bowler" ${roleFilter === 'Bowler' ? 'selected' : ''}>#6 Bowler (All)</option>
+                            <option value="Bowler (Faster)" ${roleFilter === 'Bowler (Faster)' ? 'selected' : ''}>#7 Bowler (Faster)</option>
+                            <option value="Bowler (Spinner)" ${roleFilter === 'Bowler (Spinner)' ? 'selected' : ''}>#8 Bowler (Spinner)</option>
                         </select>
                     </div>
                 </div>
