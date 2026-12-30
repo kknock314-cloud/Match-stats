@@ -2207,6 +2207,104 @@
             text-overflow: ellipsis;
         }
 
+        .crex-table.is-preview-table {
+            width: 100%;
+            min-width: 0;
+            table-layout: fixed;
+        }
+
+        .crex-table.is-preview-table th.crex-num-col,
+        .crex-table.is-preview-table td.crex-num-col {
+            padding-left: 2px;
+            padding-right: 2px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .crex-table.is-preview-table th.crex-num-col:last-child,
+        .crex-table.is-preview-table td.crex-num-col:last-child {
+            padding-right: 3px;
+        }
+
+        .crex-table.is-preview-table td.crex-name-cell {
+            max-width: none;
+            overflow: visible;
+            text-overflow: clip;
+            padding-left: 0;
+            padding-right: 4px;
+            vertical-align: middle;
+        }
+
+        .crex-name-row {
+            display: flex;
+            align-items: center;
+            gap: 3px;
+            min-width: 0;
+            width: 100%;
+            flex-wrap: nowrap;
+        }
+
+        .crex-name-text {
+            flex: 0 1 auto;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .crex-name-row .pl-set-sign {
+            margin-left: 0 !important;
+            flex-shrink: 0;
+        }
+
+        .crex-pid-inline {
+            font-size: 8.5px;
+            color: #facc15;
+            opacity: 0.88;
+            font-weight: 800;
+            flex-shrink: 0;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+
+        .crex-table.is-preview-table .crex-role-tag {
+            margin-left: 1px;
+            padding: 1px 4.5px;
+            font-size: 8.2px;
+            line-height: 1.25;
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+
+        .crex-name-meta {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+
+        .crex-name-row.is-stacked {
+            flex-wrap: wrap;
+            row-gap: 2px;
+            align-items: center;
+        }
+
+        .crex-name-row.is-stacked .crex-name-text {
+            flex: 1 1 100%;
+            max-width: 100%;
+        }
+
+        .crex-name-row.is-stacked .crex-name-meta {
+            flex: 0 0 auto;
+        }
+
+        .crex-dism-sub {
+            white-space: normal;
+            overflow-wrap: break-word;
+            line-height: 1.25;
+            margin-top: 1px;
+        }
+
         .crex-hi { color: #facc15 !important; font-weight: 800 !important; }
         .crex-wkt { color: #fbbf24 !important; font-weight: 800 !important; }
 
@@ -3925,7 +4023,7 @@
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
                 <button type="button" class="pr-btn-secondary" id="ocrCancelScanBtn" style="display:none;padding:4px 8px;font-size:10px;border-color:rgba(248,113,113,0.55);color:#fca5a5;">✕ Cancel</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V130 Turbo API-Only Scanner (Gemini AI + Loading & Swipe Fix)</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V131 Turbo API-Only Scanner (Gemini AI + Auto Short Name & Badge Fit)</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -6164,7 +6262,7 @@
             if (result.sectionNotFound) {
                 panel.innerHTML = `
                     <div class="ocr-diag-head">
-                        <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V130 MODE-ISOLATED REPORT</strong>
+                        <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V131 MODE-ISOLATED REPORT</strong>
                         <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">${pills}</div>
                     </div>
                     <div class="ocr-diag-check warn"><span>⚠</span><span>${escHtml(result.sectionNotFoundMessage)} (no data changed)</span></div>
@@ -6240,7 +6338,7 @@
 
             panel.innerHTML = `
                 <div class="ocr-diag-head">
-                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V130 VISION • API-ONLY REPORT</strong>
+                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V131 VISION • API-ONLY REPORT</strong>
                     <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
                         ${pills}
                         ${jsonBtnHtml}
@@ -6413,7 +6511,7 @@
                     try {
                         ocrEngineModule = await import("./ocr-engine.js?v=127");
                     } catch (impErr) {
-                        if (ocrStatusEl) ocrStatusEl.textContent = `OCR module load failed (${impErr?.message || impErr}) — upload all 19 V130 files.`;
+                        if (ocrStatusEl) ocrStatusEl.textContent = `OCR module load failed (${impErr?.message || impErr}) — upload all 19 V131 files.`;
                         showToast('OCR module load failed');
                         ocrMultiInput.value = '';
                         return;
@@ -6879,6 +6977,67 @@
             return out;
         }
 
+        function formatShortCricketName(fullName) {
+            const clean = String(fullName || '').trim().replace(/\s+/g, ' ');
+            if (!clean) return '';
+            const parts = clean.split(' ');
+            if (parts.length === 1) return clean;
+            const first = parts[0];
+            // Already abbreviated (e.g. "M Bracewell", "J. Fraser-McGurk", "A. Zampa")
+            if (first.replace(/\./g, '').length <= 2) return clean;
+            const last = parts[parts.length - 1];
+            if (parts.length === 2) {
+                return `${first.charAt(0).toUpperCase()}. ${last}`;
+            }
+            const midAndLast = `${first.charAt(0).toUpperCase()}. ${parts.slice(1).join(' ')}`;
+            if (midAndLast.length <= 15) return midAndLast;
+            const initials = parts.slice(0, -1).map(p => `${p.charAt(0).toUpperCase()}.`).join(' ');
+            return `${initials} ${last}`;
+        }
+
+        function escHtmlPreview(s) {
+            return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function escJsSingleAttr(s) {
+            return String(s ?? '')
+                .replace(/\\/g, '\\\\')
+                .replace(/'/g, "\\'")
+                .replace(/&/g, '&amp;')
+                .replace(/"/g, '&quot;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+        }
+
+        function fitPreviewPlayerNames(rootEl) {
+            if (!rootEl) return;
+            rootEl.querySelectorAll('.crex-name-row').forEach(row => {
+                const nameEl = row.querySelector('.crex-name-text');
+                if (!nameEl) return;
+                const fullName = nameEl.getAttribute('data-full-name') || nameEl.textContent || '';
+                const shortName = nameEl.getAttribute('data-short-name') || fullName;
+                const isBowlerRow = row.classList.contains('is-bowler-row');
+
+                // Start clean in resting single-line state with full name
+                row.classList.remove('is-stacked');
+                nameEl.textContent = fullName;
+
+                if (row.clientWidth <= 0) return;
+
+                // Stage 1: If full name overflows (or gets truncated by even 1px), auto-switch to cricket short name (e.g. "N. McSweeney")
+                if (nameEl.scrollWidth > nameEl.clientWidth + 1 && shortName && shortName !== fullName) {
+                    nameEl.textContent = shortName;
+                }
+
+                // Stage 2: If even the short name is squeezed too tightly (e.g. narrow phone + Spinner badge + #ID),
+                // keep full name cleanly on line 1 and Verified/#ID/Faster-Spinner on line 2 so NOTHING is ever hidden or mangled!
+                if (isBowlerRow && (nameEl.scrollWidth > nameEl.clientWidth + 1 || nameEl.clientWidth < 46)) {
+                    nameEl.textContent = fullName;
+                    row.classList.add('is-stacked');
+                }
+            });
+        }
+
         function buildCrexPreviewTables(inn) {
             const batters = Array.isArray(inn?.batters) ? inn.batters.map(b => playerRegistry.resolvePlayerEntry(b)) : [];
             const bowlers = Array.isArray(inn?.bowlers) ? inn.bowlers.map(bw => playerRegistry.resolvePlayerEntry(bw)) : [];
@@ -6923,13 +7082,23 @@
                 <div class="crex-preview-section">
                     <div class="crex-preview-label">Batting Card</div>
                     <div class="crex-table-scroll">
-                        <table class="crex-table">
+                        <table class="crex-table is-preview-table is-bat-table">
+                            <colgroup>
+                                <col>
+                                <col style="width:24px;">
+                                <col style="width:22px;">
+                                <col style="width:20px;">
+                                <col style="width:20px;">
+                                <col style="width:38px;">
+                            </colgroup>
                             <thead>
-                                <tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr>
+                                <tr><th>Batter</th><th class="crex-num-col">R</th><th class="crex-num-col">B</th><th class="crex-num-col">4s</th><th class="crex-num-col">6s</th><th class="crex-num-col">SR</th></tr>
                             </thead>
                             <tbody>
                                 ${batters.map(b => {
                                     const rawBatName = String(b.name || 'Batter').trim();
+                                    const shortBatName = formatShortCricketName(rawBatName);
+                                    const batLookupArg = b.playerId ? b.playerId : `'${escJsSingleAttr(rawBatName)}'`;
                                     const rDisp = (b.r !== undefined && b.r !== null) ? b.r : '-';
                                     const bDisp = (b.b !== undefined && b.b !== null) ? b.b : '-';
                                     const f4Disp = (b.fours !== undefined && b.fours !== null) ? b.fours : '-';
@@ -6944,30 +7113,36 @@
                                     const bMode = normalizeBatterDismissalMode(b);
                                     const isNotOut = bMode === 'not_out';
                                     if (isNotOut) {
-                                        statusSub = '<div class="crex-notout-tag" style="margin-left:0;font-size:9px;" title="Not Out">⭐ NOT OUT</div>';
+                                        statusSub = '<div class="crex-notout-tag crex-dism-sub" style="margin-left:0;font-size:9px;" title="Not Out">⭐ NOT OUT</div>';
                                     } else if (bMode === 'run_out') {
-                                        const roNote = b.dismissalText ? ` (${String(b.dismissalText).replace(/</g, '&lt;')})` : '';
-                                        statusSub = `<div style="font-size:9px;color:#fdba74;font-weight:700;">RUN OUT${roNote}</div>`;
+                                        const roNote = b.dismissalText ? ` (${escHtmlPreview(b.dismissalText)})` : '';
+                                        statusSub = `<div class="crex-dism-sub" style="font-size:9px;color:#fdba74;font-weight:700;">RUN OUT${roNote}</div>`;
                                     } else if (bMode === 'retired_hurt') {
-                                        statusSub = `<div style="font-size:9px;color:#c4b5fd;font-weight:700;">RETIRED HURT</div>`;
+                                        statusSub = `<div class="crex-dism-sub" style="font-size:9px;color:#c4b5fd;font-weight:700;">RETIRED HURT</div>`;
                                     } else if (bMode === 'retired_out') {
-                                        statusSub = `<div style="font-size:9px;color:#fca5a5;font-weight:700;">RETIRED OUT</div>`;
+                                        statusSub = `<div class="crex-dism-sub" style="font-size:9px;color:#fca5a5;font-weight:700;">RETIRED OUT</div>`;
                                     } else if (b.dismissalText && !/^out$/i.test(String(b.dismissalText).trim())) {
-                                        statusSub = `<div style="font-size:9px;color:#fde68a;font-weight:700;">${String(b.dismissalText).replace(/</g, '&lt;')}</div>`;
+                                        statusSub = `<div class="crex-dism-sub" style="font-size:9px;color:#fde68a;font-weight:700;">${escHtmlPreview(b.dismissalText)}</div>`;
                                     } else if (matchedBowlers.length > 0) {
-                                        statusSub = `<div style="font-size:9px;color:#fde68a;font-weight:700;">b ${matchedBowlers.map(bn => bn.replace(/</g, '&lt;')).join(', ')}</div>`;
+                                        statusSub = `<div class="crex-dism-sub" style="font-size:9px;color:#fde68a;font-weight:700;">b ${matchedBowlers.map(escHtmlPreview).join(', ')}</div>`;
                                     } else {
-                                        statusSub = `<div style="font-size:9px;color:#94a3b8;font-weight:700;">OUT</div>`;
+                                        statusSub = `<div class="crex-dism-sub" style="font-size:9px;color:#94a3b8;font-weight:700;">OUT</div>`;
                                     }
-                                    const pidTag = b.playerId ? `<span onclick="event.stopPropagation(); openPlayerProfileById(${b.playerId});" style="font-size:8.5px;color:#facc15;margin-left:4px;cursor:pointer;opacity:0.85;" title="View/Edit Player Profile">#${b.playerId}</span>` : '';
-                                    const setSign = b.profileComplete ? `<span class="pl-set-sign" onclick="event.stopPropagation(); openPlayerProfileById(${b.playerId || `'${rawBatName.replace(/'/g, "\\'")}'`});" style="cursor:pointer;" title="Verified Profile">${VERIFIED_TICK_SVG}</span>` : '';
+                                    const pidTag = b.playerId ? `<span class="crex-pid-inline" onclick="event.stopPropagation(); openPlayerProfileById(${b.playerId});" title="View/Edit Player Profile">#${b.playerId}</span>` : '';
+                                    const setSign = b.profileComplete ? `<span class="pl-set-sign is-sm" onclick="event.stopPropagation(); openPlayerProfileById(${batLookupArg});" style="cursor:pointer;" title="Verified Profile">${VERIFIED_TICK_SVG}</span>` : '';
                                     return `<tr>
-                                        <td onclick="event.stopPropagation(); openPlayerProfileById(${b.playerId ? b.playerId : `'${rawBatName.replace(/'/g, "\\'")}'`});" style="cursor:pointer;"><span>${rawBatName.replace(/</g, '&lt;')}</span>${setSign}${pidTag}${statusSub}</td>
-                                        <td class="crex-hi">${rDisp}</td>
-                                        <td>${bDisp}</td>
-                                        <td>${f4Disp}</td>
-                                        <td>${s6Disp}</td>
-                                        <td>${srDisp}</td>
+                                        <td class="crex-name-cell" onclick="event.stopPropagation(); openPlayerProfileById(${batLookupArg});" style="cursor:pointer;">
+                                            <div class="crex-name-row">
+                                                <span class="crex-name-text" data-full-name="${escHtmlPreview(rawBatName)}" data-short-name="${escHtmlPreview(shortBatName)}" title="${escHtmlPreview(rawBatName)}">${escHtmlPreview(rawBatName)}</span>
+                                                <span class="crex-name-meta">${setSign}${pidTag}</span>
+                                            </div>
+                                            ${statusSub}
+                                        </td>
+                                        <td class="crex-num-col crex-hi">${rDisp}</td>
+                                        <td class="crex-num-col">${bDisp}</td>
+                                        <td class="crex-num-col">${f4Disp}</td>
+                                        <td class="crex-num-col">${s6Disp}</td>
+                                        <td class="crex-num-col">${srDisp}</td>
                                     </tr>`;
                                 }).join('')}
                                 ${(() => {
@@ -6976,10 +7151,10 @@
                                     const derivedExt = (explicitExt === null && Number(inn?.runs) > batSum) ? (Number(inn.runs) - batSum) : null;
                                     const extVal = explicitExt !== null ? explicitExt : derivedExt;
                                     if (extVal === null) return '';
-                                    const det = inn?.extrasDetail ? ` (${String(inn.extrasDetail).replace(/</g, '&lt;')})` : (derivedExt !== null ? ' (auto)' : '');
+                                    const det = inn?.extrasDetail ? ` (${escHtmlPreview(inn.extrasDetail)})` : (derivedExt !== null ? ' (auto)' : '');
                                     return `<tr style="background:rgba(250,204,21,0.06);">
-                                        <td colspan="5" style="color:#fde68a;font-size:10.5px;font-weight:700;">Extras${det}</td>
-                                        <td class="crex-hi">${extVal}</td>
+                                        <td colspan="5" style="color:#fde68a;font-size:10.5px;font-weight:700;max-width:none;">Extras${det}</td>
+                                        <td class="crex-num-col crex-hi">${extVal}</td>
                                     </tr>`;
                                 })()}
                             </tbody>
@@ -6993,27 +7168,45 @@
                 <div class="crex-preview-section">
                     <div class="crex-preview-label">Bowling Card</div>
                     <div class="crex-table-scroll">
-                        <table class="crex-table">
+                        <table class="crex-table is-preview-table is-bowl-table">
+                            <colgroup>
+                                <col>
+                                <col style="width:27px;">
+                                <col style="width:17px;">
+                                <col style="width:24px;">
+                                <col style="width:17px;">
+                                <col style="width:36px;">
+                            </colgroup>
                             <thead>
-                                <tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>Econ</th></tr>
+                                <tr><th>Bowler</th><th class="crex-num-col">O</th><th class="crex-num-col">M</th><th class="crex-num-col">R</th><th class="crex-num-col">W</th><th class="crex-num-col">Econ</th></tr>
                             </thead>
                             <tbody>
                                 ${bowlers.map(bw => {
+                                    const rawBowlName = String(bw.name || 'Bowler').trim();
+                                    const shortBowlName = formatShortCricketName(rawBowlName);
+                                    const bowlLookupArg = bw.playerId ? bw.playerId : `'${escJsSingleAttr(rawBowlName)}'`;
                                     const oDisp = (bw.o !== undefined && bw.o !== null) ? bw.o : '-';
                                     const mDisp = (bw.m !== undefined && bw.m !== null) ? bw.m : '-';
                                     const rDisp = (bw.r !== undefined && bw.r !== null) ? bw.r : '-';
                                     const wDisp = (bw.w !== undefined && bw.w !== null) ? bw.w : '-';
                                     const econDisp = calcEconomy(bw.r, bw.o);
-                                    const roleBadge = bw.bowlType === 'spin' ? '<span class="crex-role-tag is-spin">Spinner</span>' : '<span class="crex-role-tag is-fast">Faster</span>';
-                                    const bPidTag = bw.playerId ? `<span onclick="event.stopPropagation(); openPlayerProfileById(${bw.playerId});" style="font-size:8.5px;color:#facc15;margin-left:3px;cursor:pointer;opacity:0.85;">#${bw.playerId}</span>` : '';
-                                    const bSetSign = bw.profileComplete ? `<span class="pl-set-sign" onclick="event.stopPropagation(); openPlayerProfileById(${bw.playerId || `'${String(bw.name || '').replace(/'/g, "\\'")}'`});" style="cursor:pointer;" title="Verified Profile">${VERIFIED_TICK_SVG}</span>` : '';
+                                    const roleBadge = bw.bowlType === 'spin'
+                                        ? '<span class="crex-role-tag is-spin">Spinner</span>'
+                                        : '<span class="crex-role-tag is-fast">Faster</span>';
+                                    const bPidTag = bw.playerId ? `<span class="crex-pid-inline" onclick="event.stopPropagation(); openPlayerProfileById(${bw.playerId});" title="View/Edit Player Profile">#${bw.playerId}</span>` : '';
+                                    const bSetSign = bw.profileComplete ? `<span class="pl-set-sign is-sm" onclick="event.stopPropagation(); openPlayerProfileById(${bowlLookupArg});" style="cursor:pointer;" title="Verified Profile">${VERIFIED_TICK_SVG}</span>` : '';
                                     return `<tr>
-                                        <td onclick="event.stopPropagation(); openPlayerProfileById(${bw.playerId ? bw.playerId : `'${String(bw.name || '').replace(/'/g, "\\'")}'`});" style="cursor:pointer;"><span>${String(bw.name || 'Bowler').replace(/</g, '&lt;')}</span>${bSetSign}${bPidTag}${roleBadge}</td>
-                                        <td>${oDisp}</td>
-                                        <td>${mDisp}</td>
-                                        <td>${rDisp}</td>
-                                        <td class="crex-wkt">${wDisp}</td>
-                                        <td>${econDisp}</td>
+                                        <td class="crex-name-cell" onclick="event.stopPropagation(); openPlayerProfileById(${bowlLookupArg});" style="cursor:pointer;">
+                                            <div class="crex-name-row is-bowler-row">
+                                                <span class="crex-name-text" data-full-name="${escHtmlPreview(rawBowlName)}" data-short-name="${escHtmlPreview(shortBowlName)}" title="${escHtmlPreview(rawBowlName)}">${escHtmlPreview(rawBowlName)}</span>
+                                                <span class="crex-name-meta">${bSetSign}${bPidTag}${roleBadge}</span>
+                                            </div>
+                                        </td>
+                                        <td class="crex-num-col">${oDisp}</td>
+                                        <td class="crex-num-col">${mDisp}</td>
+                                        <td class="crex-num-col">${rDisp}</td>
+                                        <td class="crex-num-col crex-wkt">${wDisp}</td>
+                                        <td class="crex-num-col">${econDisp}</td>
                                     </tr>`;
                                 }).join('')}
                             </tbody>
@@ -8937,6 +9130,11 @@ function fmtSessVal(val) {
                 if (e.target === previewModal) navCloseTop();
             });
         }
+        window.addEventListener('resize', () => {
+            if (previewModal && previewModal.style.display === 'flex') {
+                fitPreviewPlayerNames(document.getElementById('previewBody'));
+            }
+        });
 
         let activePreviewMatchId = null;
         let activePreviewInn = 1;
@@ -9056,9 +9254,12 @@ function fmtSessVal(val) {
                 syncVisibleModalLayers();
             }
             applyPreviewInn(activePreviewInn, false);
-            if (prevCardEl) {
-                requestAnimationFrame(() => { prevCardEl.scrollTop = savedScroll; });
-            }
+            const previewBodyEl = document.getElementById('previewBody');
+            fitPreviewPlayerNames(previewBodyEl);
+            requestAnimationFrame(() => {
+                fitPreviewPlayerNames(previewBodyEl);
+                if (prevCardEl) prevCardEl.scrollTop = savedScroll;
+            });
         };
 
         function renderList(matches) {
