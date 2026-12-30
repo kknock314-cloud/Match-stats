@@ -13,9 +13,9 @@
  * - Extras breakdown validation (total == w + nb + b + lb + p).
  */
 
-import { parseCrexSessionRow, parseCrexSessionInningsHeading, SESSION_BANDS } from './ocr-session-engine.js?v=120';
-import { parseFallOfWicketRow, parseCricketOverBall } from './ocr-fow-engine.js?v=120';
-import { getLearnedTeamAliases, getLearnedLayoutPriors } from './ocr-learner.js?v=120';
+import { parseCrexSessionRow, parseCrexSessionInningsHeading, SESSION_BANDS } from './ocr-session-engine.js?v=125';
+import { parseFallOfWicketRow, parseCricketOverBall } from './ocr-fow-engine.js?v=125';
+import { getLearnedTeamAliases, getLearnedLayoutPriors } from './ocr-learner.js?v=125';
 
 export const PAGE_TYPES = Object.freeze({
     SUMMARY_SESSION: 'summary_session',
@@ -248,7 +248,7 @@ export function isValidPlayerName(name) {
     const s = cleanPlayerName(name);
     if (s.length < 2 || s.length > 36) return false;
     if (isNonPlayerLine(s)) return false;
-    if (/^(batter|batters|batting|bowler|bowlers|bowling|scorecard|summary|commentary|info|live|squads|overs|highlights|mandatory|cricbuzz fan poll|who will win|move to top|not out|retired hurt|run out|runout|view all|session|graphs|points|points table|batter 1|batter 2|sr)$/i.test(s)) {
+    if (/^(batter|batters|batting|bowler|bowlers|bowling|scorecard|summary|commentary|info|live|squads|overs|highlights|mandatory|cricbuzz fan poll|who will win|move to top|not out|retired hurt|retired out|run out|runout|view all|session|graphs|points|points table|batter 1|batter 2|sr)$/i.test(s)) {
         return false;
     }
     if (/^[A-Z]{2,5}$/.test(s)) return false;
@@ -612,6 +612,9 @@ export function parseDismissalLineText(rawText) {
     }
     if (/\bretired\s*hurt\b/i.test(low)) {
         return { dismissalMode: 'retired_hurt', status: 'retired_hurt', bowler: '', dismissalText: 'retired hurt' };
+    }
+    if (/\bretired\s*out\b/i.test(low)) {
+        return { dismissalMode: 'retired_out', status: 'retired_out', retiredOut: true, bowler: '', dismissalText: 'retired out' };
     }
     if (/\brun\s*out\b/i.test(low) || /\brunout\b/i.test(low)) {
         return { dismissalMode: 'run_out', status: 'out', runOut: true, bowler: '', dismissalText: raw };
@@ -1026,6 +1029,7 @@ export function extractStructuredScorecardFromLayout(words, visualProfile, optio
                     pendingBatter.hasDismissalText = true;
                     if (info.runOut) pendingBatter.runOut = true;
                     if (info.dismissalMode === 'retired_hurt') pendingBatter.retiredHurt = true;
+                    if (info.dismissalMode === 'retired_out') pendingBatter.retiredOut = true;
                     pendingBatter.dismissalText = info.dismissalText;
                     if (info.bowler) pendingBatter.dismissedBy = info.bowler;
                     pendingBatter._awaitingTail = (

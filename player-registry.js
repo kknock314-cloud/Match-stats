@@ -988,7 +988,7 @@ export function createPlayerRegistry({
                             sixes: Math.max(0, Number(b.sixes) || 0),
                             sr: balls > 0 ? ((r / balls) * 100).toFixed(1) : '-',
                             status: b.status || 'out',
-                            dismissalText: String(b.dismissalText || (b.status === 'not_out' ? 'Not out' : (b.dismissedBy ? `b ${b.dismissedBy}` : 'Out'))).trim()
+                            dismissalText: String(b.dismissalText || (b.status === 'not_out' ? 'Not out' : (b.status === 'retired_hurt' ? 'Retired hurt' : (b.status === 'retired_out' ? 'Retired out' : (b.dismissedBy ? `b ${b.dismissedBy}` : 'Out'))))).trim()
                         };
                         if (!playerTeam) { playerTeam = batTeam; opponent = bowlTeam; }
                     }

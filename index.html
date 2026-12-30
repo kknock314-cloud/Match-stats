@@ -2068,6 +2068,7 @@
         }
 
         .crex-player-rows {
+            position: relative;
             display: flex;
             flex-direction: column;
             gap: 7px;
@@ -2837,6 +2838,12 @@
             background: rgba(234, 88, 12, 0.24);
             color: #fdba74;
         }
+        .crex-flag-btn.is-ret-out {
+            background: rgba(248, 113, 113, 0.16);
+            border-color: rgba(248, 113, 113, 0.5);
+            color: #fca5a5;
+        }
+
         .crex-flag-btn.is-ret-hurt {
             border-color: rgba(167, 139, 250, 0.65);
             background: rgba(139, 92, 246, 0.22);
@@ -3212,47 +3219,82 @@
             line-height: 1.4;
         }
 
+        .modal-card.crex-drag-lock {
+            touch-action: none;
+            overscroll-behavior: contain;
+            scroll-behavior: auto !important;
+        }
         .crex-drag-handle {
-            width: 28px;
-            height: 26px;
+            width: 30px;
+            height: 28px;
             border-radius: 7px;
-            border: 1px solid rgba(250, 204, 21, 0.34);
-            background: rgba(250, 204, 21, 0.12);
+            border: 1px solid rgba(250, 204, 21, 0.38);
+            background: rgba(250, 204, 21, 0.14);
             color: #fde047;
-            font-size: 13px;
+            font-size: 13.5px;
             font-weight: 900;
             line-height: 1;
             cursor: grab;
             touch-action: none;
             user-select: none;
             -webkit-user-select: none;
+            -webkit-touch-callout: none;
             display: inline-flex;
             align-items: center;
             justify-content: center;
             flex-shrink: 0;
-            transition: transform 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+            transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
         }
-        .crex-drag-handle:active {
+        .crex-drag-handle:active,
+        .crex-player-card.dragging .crex-drag-handle {
             cursor: grabbing;
-            background: rgba(250, 204, 21, 0.28);
+            background: rgba(250, 204, 21, 0.32);
+            border-color: rgba(250, 204, 21, 0.92);
+            transform: scale(1.06);
         }
         .crex-player-card.dragging {
-            position: relative;
-            z-index: 500;
-            border-color: rgba(250, 204, 21, 0.85);
-            background: rgba(26, 34, 52, 0.98);
-            box-shadow: 0 14px 30px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(250, 204, 21, 0.4);
-            transition: none;
+            position: absolute;
+            left: 0;
+            top: 0;
+            margin: 0;
+            z-index: 600;
+            box-sizing: border-box;
+            border-color: rgba(250, 204, 21, 0.9);
+            background: rgba(24, 32, 50, 0.98);
+            box-shadow: 0 18px 36px rgba(0, 0, 0, 0.72), 0 0 0 1.5px rgba(250, 204, 21, 0.45);
+            transition: box-shadow 0.14s ease, border-color 0.14s ease;
             will-change: transform;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .crex-player-card.dragging.is-settling {
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.42);
+            transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
+        }
+        .crex-player-card.dragging input,
+        .crex-player-card.dragging select,
+        .crex-player-card.dragging textarea,
+        .crex-player-card.dragging .crex-flag-btn,
+        .crex-player-card.dragging .crex-remove-btn,
+        .crex-player-card.dragging .c-name-verified {
+            pointer-events: none;
+        }
+        .crex-player-card.dragging .crex-pos-badge {
+            color: #0b1120;
+            background: #facc15;
+            border-color: #fde047;
         }
         .crex-player-card.drag-shift {
-            transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+            transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+            will-change: transform;
         }
         .crex-drag-placeholder {
-            border: 1.5px dashed rgba(250, 204, 21, 0.55);
-            background: rgba(250, 204, 21, 0.07);
+            box-sizing: border-box;
+            border: 1.5px dashed rgba(250, 204, 21, 0.62);
+            background: rgba(250, 204, 21, 0.08);
             border-radius: 10px;
             margin: 0;
+            flex-shrink: 0;
             pointer-events: none;
         }
         .crex-pos-badge {
@@ -3693,7 +3735,7 @@
                     </div>
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V124 Fast API-Only Scanner (Gemini AI + Exact Player Preview Math & Filters)</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V126 Fast API-Only Scanner (Gemini AI + Smooth Drag Reorder)</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -4021,7 +4063,7 @@
             };
         };
         try {
-            const mod = await import("./ai-dashboard.js?v=120");
+            const mod = await import("./ai-dashboard.js?v=125");
             if (typeof mod.createAIDashboard === "function") {
                 createAIDashboard = mod.createAIDashboard;
             }
@@ -4030,7 +4072,7 @@
         }
         let ocrEngineModule = null;
         try {
-            ocrEngineModule = await import("./ocr-engine.js?v=120");
+            ocrEngineModule = await import("./ocr-engine.js?v=125");
             // V120 API-Only Mode: Offline Tesseract warmup disabled to save phone RAM & battery.
         } catch (ocrModErr) {
             console.warn("V97 OCR Engine module load error:", ocrModErr);
@@ -4046,7 +4088,7 @@
         }
         let fillMissingFinalSessionFromTotal = (inn) => inn;
         try {
-            const sessMod = await import("./ocr-session-engine.js?v=120");
+            const sessMod = await import("./ocr-session-engine.js?v=125");
             if (typeof sessMod.fillMissingFinalSessionFromTotal === "function") {
                 fillMissingFinalSessionFromTotal = sessMod.fillMissingFinalSessionFromTotal;
             }
@@ -4055,7 +4097,7 @@
         let validateSquadMembership = (batters) => ({ validBatters: Array.isArray(batters) ? batters : [], rejectedPlayers: [] });
         let validateInningsIntegrity = () => ({ ok: true, errors: [], warnings: [] });
         try {
-            const valMod = await import("./ocr-validator.js?v=120");
+            const valMod = await import("./ocr-validator.js?v=125");
             if (typeof valMod.dedupeInningsPlayers === "function") dedupeInningsPlayers = valMod.dedupeInningsPlayers;
             if (typeof valMod.validateSquadMembership === "function") validateSquadMembership = valMod.validateSquadMembership;
             if (typeof valMod.validateInningsIntegrity === "function") validateInningsIntegrity = valMod.validateInningsIntegrity;
@@ -4068,7 +4110,7 @@
         let initOcrBrainCloudSync = () => {};
         let notifyOcrBrainAuth = () => {};
         try {
-            const lrnMod = await import("./ocr-learner.js?v=120");
+            const lrnMod = await import("./ocr-learner.js?v=125");
             if (typeof lrnMod.learnFromUserSave === "function") learnFromUserSave = lrnMod.learnFromUserSave;
             if (typeof lrnMod.getOcrBrainSummary === "function") getOcrBrainSummary = lrnMod.getOcrBrainSummary;
             if (typeof lrnMod.resetOcrBrain === "function") resetOcrBrain = lrnMod.resetOcrBrain;
@@ -4089,7 +4131,7 @@
         });
         const VERIFIED_TICK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z"/><path fill="#ffffff" d="M10.54 16.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/></svg>';
         try {
-            const plMod = await import("./player-registry.js?v=124");
+            const plMod = await import("./player-registry.js?v=125");
             if (typeof plMod.createPlayerRegistry === "function") {
                 createPlayerRegistry = plMod.createPlayerRegistry;
             }
@@ -4722,8 +4764,11 @@
         }
 
         function normalizeBatterDismissalMode(data = {}) {
-            if (data.dismissalMode === 'retired_hurt' || data.status === 'retired_hurt' || data.retiredHurt) {
+            if (data.dismissalMode === 'retired_hurt' || data.status === 'retired_hurt' || data.retiredHurt || /\bretired\s*hurt\b/i.test(String(data.dismissalText || ''))) {
                 return 'retired_hurt';
+            }
+            if (data.dismissalMode === 'retired_out' || data.status === 'retired_out' || data.retiredOut || /\bretired\s*out\b/i.test(String(data.dismissalText || ''))) {
+                return 'retired_out';
             }
             if (data.dismissalMode === 'run_out' || data.runOut) {
                 return 'run_out';
@@ -4742,9 +4787,12 @@
                 return { label: 'Run Out', cls: 'is-runout', sub: '⚡ RUN OUT', subColor: '#fdba74', status: 'out', runOut: true, retiredHurt: false };
             }
             if (mode === 'retired_hurt') {
-                return { label: 'Ret. Hurt', cls: 'is-ret-hurt', sub: '🏥 RETIRED HURT', subColor: '#c4b5fd', status: 'retired_hurt', runOut: false, retiredHurt: true };
+                return { label: 'Ret. Hurt', cls: 'is-ret-hurt', sub: '🏥 RETIRED HURT', subColor: '#c4b5fd', status: 'retired_hurt', runOut: false, retiredHurt: true, retiredOut: false };
             }
-            return { label: 'Out', cls: 'is-out', sub: 'Live calculated', subColor: '#64748b', status: 'out', runOut: false, retiredHurt: false };
+            if (mode === 'retired_out') {
+                return { label: 'Ret. Out', cls: 'is-ret-out', sub: '🚪 RETIRED OUT', subColor: '#fca5a5', status: 'retired_out', runOut: false, retiredHurt: false, retiredOut: true };
+            }
+            return { label: 'Out', cls: 'is-out', sub: 'Live calculated', subColor: '#64748b', status: 'out', runOut: false, retiredHurt: false, retiredOut: false };
         }
 
         function createBatterRowEl(rawData = {}, getTeamNameFn = () => '') {
@@ -4760,6 +4808,7 @@
             card.dataset.status = initMeta.status;
             card.dataset.runOut = initMeta.runOut ? '1' : '0';
             card.dataset.retiredHurt = initMeta.retiredHurt ? '1' : '0';
+            card.dataset.retiredOut = initMeta.retiredOut ? '1' : '0';
             card.dataset.dismissedBy = initDismissedBy;
             card.dataset.dismissalText = initDismissalText;
 
@@ -4769,7 +4818,9 @@
                     ? (initDismissalText || 'Run Out')
                     : (initMode === 'retired_hurt'
                         ? 'Retired Hurt'
-                        : (initDismissalText || (initDismissedBy ? `b ${initDismissedBy}` : 'Out'))));
+                        : (initMode === 'retired_out'
+                            ? 'Retired Out'
+                            : (initDismissalText || (initDismissedBy ? `b ${initDismissedBy}` : 'Out')))));
 
             card.innerHTML = `
                 <div class="crex-player-top">
@@ -4779,7 +4830,7 @@
                         <ul class="yt-suggest-list"></ul>
                     </div>
                     <div style="display:flex;gap:5px;align-items:center;">
-                        <button type="button" class="crex-flag-btn c-bat-cycle-btn ${initMeta.cls}" title="Click to cycle: Out / Not Out / Run Out / Ret. Hurt">${initMeta.label}</button>
+                        <button type="button" class="crex-flag-btn c-bat-cycle-btn ${initMeta.cls}" title="Click to cycle: Out / Not Out / Run Out / Ret. Hurt / Ret. Out">${initMeta.label}</button>
                         <button type="button" class="crex-remove-btn" title="Remove row" aria-label="Remove batter row">&times;</button>
                     </div>
                 </div>
@@ -4802,7 +4853,7 @@
             };
             const cycleBtn = card.querySelector('.c-bat-cycle-btn');
             const modeLbl = card.querySelector('.c-bat-mode-lbl');
-            const modesOrder = ['out', 'not_out', 'run_out', 'retired_hurt'];
+            const modesOrder = ['out', 'not_out', 'run_out', 'retired_hurt', 'retired_out'];
 
             const applyBatterMode = (nextMode) => {
                 const meta = getBatterModeMeta(nextMode);
@@ -4810,6 +4861,7 @@
                 card.dataset.status = meta.status;
                 card.dataset.runOut = meta.runOut ? '1' : '0';
                 card.dataset.retiredHurt = meta.retiredHurt ? '1' : '0';
+                card.dataset.retiredOut = meta.retiredOut ? '1' : '0';
                 cycleBtn.textContent = meta.label;
                 cycleBtn.className = `crex-flag-btn c-bat-cycle-btn ${meta.cls}`;
                 modeLbl.textContent = meta.sub;
@@ -5022,8 +5074,8 @@
             const handle = document.createElement('button');
             handle.type = 'button';
             handle.className = 'crex-drag-handle';
-            handle.title = 'Hold & drag to move position';
-            handle.setAttribute('aria-label', 'Hold and drag to reorder');
+            handle.title = 'Drag to move position';
+            handle.setAttribute('aria-label', 'Drag to reorder');
             handle.textContent = '⋮⋮';
 
             const actionsWrap = removeBtn?.parentElement;
@@ -5036,140 +5088,294 @@
             }
 
             let dragState = null;
-            let holdTimer = null;
 
-            const cleanupDrag = (commit) => {
-                if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
-                if (!dragState) return;
-                const { host, placeholder, rafId } = dragState;
-                if (rafId) cancelAnimationFrame(rafId);
+            const clearSiblingMotion = (host) => {
+                host.querySelectorAll('.crex-player-card').forEach(c => {
+                    c.classList.remove('drag-shift');
+                    c.style.transition = '';
+                    c.style.transform = '';
+                });
+            };
 
-                window.removeEventListener('pointermove', onPointerMove);
-                window.removeEventListener('pointerup', onPointerUp);
-                window.removeEventListener('pointercancel', onPointerCancel);
+            const clearCardInline = (el) => {
+                el.classList.remove('dragging', 'is-settling');
+                el.style.position = '';
+                el.style.left = '';
+                el.style.top = '';
+                el.style.width = '';
+                el.style.height = '';
+                el.style.transform = '';
+                el.style.transition = '';
+                el.style.zIndex = '';
+            };
 
-                card.classList.remove('dragging');
-                card.style.transform = '';
-                card.style.width = '';
-                card.style.height = '';
+            const updateLiveNumbers = (host, targetIdx) => {
+                const sibs = Array.from(host.querySelectorAll('.crex-player-card:not(.dragging)'));
+                sibs.forEach((s, i) => {
+                    const sb = s.querySelector('.crex-pos-badge');
+                    if (sb) sb.textContent = `#${i < targetIdx ? i + 1 : i + 2}`;
+                });
+                badge.textContent = `#${targetIdx + 1}`;
+            };
+
+            const finalizeDrop = (state, commit) => {
+                const { host, placeholder, modalCard, pointerId, origBefore } = state;
+                if (state.settleTimer) {
+                    clearTimeout(state.settleTimer);
+                    state.settleTimer = null;
+                }
+                if (host.__finishPendingDrag === state.finishNow) {
+                    host.__finishPendingDrag = null;
+                }
 
                 if (placeholder && placeholder.parentNode) {
                     if (commit) {
                         host.insertBefore(card, placeholder);
+                    } else if (origBefore && origBefore.parentNode === host) {
+                        host.insertBefore(card, origBefore);
+                    } else if (!card.parentNode || card.parentNode !== host) {
+                        host.appendChild(card);
                     }
                     placeholder.remove();
                 }
 
-                host.querySelectorAll('.crex-player-card').forEach(c => {
-                    c.classList.remove('drag-shift');
-                    c.style.transform = '';
-                });
+                clearCardInline(card);
+                clearSiblingMotion(host);
+                if (modalCard) modalCard.classList.remove('crex-drag-lock');
+                delete document.body.dataset.crexDragging;
 
-                dragState = null;
+                try {
+                    if (handle.hasPointerCapture?.(pointerId)) handle.releasePointerCapture(pointerId);
+                } catch (e) {}
+
                 renumberCrexOrder(containerId);
             };
 
-            const updatePositions = () => {
+            const cleanupDrag = (commit) => {
                 if (!dragState) return;
-                dragState.rafId = null;
-                const { host, placeholder, currentY, startY, cardRect } = dragState;
-                const dy = currentY - startY;
-                card.style.transform = `translate3d(0, ${dy}px, 0)`;
+                const state = dragState;
+                dragState = null;
 
-                const siblings = Array.from(host.querySelectorAll('.crex-player-card:not(.dragging)'));
-                let targetBefore = null;
-                for (const sib of siblings) {
-                    const r = sib.getBoundingClientRect();
-                    const mid = r.top + r.height * 0.5;
-                    if (currentY < mid) {
-                        targetBefore = sib;
-                        break;
-                    }
+                if (state.rafId) {
+                    cancelAnimationFrame(state.rafId);
+                    state.rafId = null;
                 }
 
-                if (targetBefore !== dragState.lastTarget) {
-                    dragState.lastTarget = targetBefore;
-                    if (targetBefore) {
-                        host.insertBefore(placeholder, targetBefore);
-                    } else {
-                        host.appendChild(placeholder);
-                    }
-                    siblings.forEach(s => s.classList.add('drag-shift'));
+                window.removeEventListener('pointermove', onPointerMove);
+                window.removeEventListener('pointerup', onPointerUp);
+                window.removeEventListener('pointercancel', onPointerCancel);
+                window.removeEventListener('blur', onPointerCancel);
+                handle.removeEventListener('pointermove', onPointerMove);
+                handle.removeEventListener('pointerup', onPointerUp);
+                handle.removeEventListener('pointercancel', onPointerCancel);
+
+                const { host, placeholder } = state;
+                if (!card.isConnected || !host.isConnected || !placeholder.isConnected || !commit) {
+                    finalizeDrop(state, false);
+                    return;
                 }
 
-                // Auto-scroll modal card near top/bottom edge during drag
-                const modalCard = host.closest('.modal-card');
+                // Smooth 160ms settle animation right into the placeholder slot
+                const dropTop = placeholder.offsetTop;
+                const finishNow = () => finalizeDrop(state, true);
+                state.finishNow = finishNow;
+                host.__finishPendingDrag = finishNow;
+
+                card.classList.add('is-settling');
+                card.style.transform = `translate3d(0, ${dropTop}px, 0) scale(1)`;
+                state.settleTimer = setTimeout(finishNow, 170);
+            };
+
+            const tickFrame = () => {
+                if (!dragState) return;
+                const state = dragState;
+                const { host, placeholder, modalCard, cardHeight, grabOffsetY } = state;
+
+                if (!card.isConnected || !host.isConnected || !placeholder.isConnected) {
+                    cleanupDrag(false);
+                    return;
+                }
+
+                // 1. Gentle continuous proportional auto-scroll when near top/bottom edge of modal
                 if (modalCard) {
                     const mr = modalCard.getBoundingClientRect();
-                    if (currentY < mr.top + 56) modalCard.scrollTop -= 9;
-                    else if (currentY > mr.bottom - 56) modalCard.scrollTop += 9;
+                    const edge = 60;
+                    let scrollStep = 0;
+                    if (state.currentY < mr.top + edge) {
+                        const dist = Math.max(0, mr.top + edge - state.currentY);
+                        scrollStep = -Math.ceil(Math.pow(Math.min(1, dist / edge), 1.45) * 10);
+                    } else if (state.currentY > mr.bottom - edge) {
+                        const dist = Math.max(0, state.currentY - (mr.bottom - edge));
+                        scrollStep = Math.ceil(Math.pow(Math.min(1, dist / edge), 1.45) * 10);
+                    }
+                    if (scrollStep !== 0) {
+                        const prevScroll = modalCard.scrollTop;
+                        modalCard.scrollTop = Math.max(0, Math.min(modalCard.scrollHeight - modalCard.clientHeight, prevScroll + scrollStep));
+                    }
                 }
+
+                // 2. Exact finger-locked position in host coordinates (immune to scrollTop & swipe transform!)
+                const hostRect = host.getBoundingClientRect();
+                const maxTop = Math.max(0, host.offsetHeight - cardHeight);
+                const rawTop = (state.currentY - grabOffsetY) - hostRect.top;
+                const clampedTop = Math.max(0, Math.min(maxTop, rawTop));
+                card.style.transform = `translate3d(0, ${clampedTop}px, 0) scale(1.018)`;
+
+                // 3. Zero-flicker hit-testing using resting sibling offsetTop (immune to FLIP transforms!)
+                //    Edge snaps ensure unequal-height or clamped cards can always reach #1 and the last slot.
+                const dragCenter = clampedTop + cardHeight * 0.5;
+                const siblings = Array.from(host.querySelectorAll('.crex-player-card:not(.dragging)'));
+                let targetIdx = siblings.length;
+                if (siblings.length === 0 || rawTop <= 4) {
+                    targetIdx = 0;
+                } else if (rawTop >= maxTop - 4) {
+                    targetIdx = siblings.length;
+                } else {
+                    for (let i = 0; i < siblings.length; i++) {
+                        const sib = siblings[i];
+                        const mid = sib.offsetTop + sib.offsetHeight * 0.5;
+                        if (dragCenter <= mid) {
+                            targetIdx = i;
+                            break;
+                        }
+                    }
+                }
+
+                if (targetIdx !== state.lastIndex) {
+                    const beforeTops = new Map();
+                    siblings.forEach(s => beforeTops.set(s, s.getBoundingClientRect().top));
+
+                    siblings.forEach(s => {
+                        s.classList.remove('drag-shift');
+                        s.style.transition = 'none';
+                        s.style.transform = '';
+                    });
+
+                    const targetBefore = targetIdx < siblings.length ? siblings[targetIdx] : null;
+                    if (targetBefore) host.insertBefore(placeholder, targetBefore);
+                    else host.appendChild(placeholder);
+
+                    const moved = [];
+                    siblings.forEach(s => {
+                        const dy = beforeTops.get(s) - s.getBoundingClientRect().top;
+                        if (Math.abs(dy) > 0.5) {
+                            s.style.transform = `translate3d(0, ${dy}px, 0)`;
+                            moved.push(s);
+                        } else {
+                            s.style.transition = '';
+                        }
+                    });
+
+                    if (moved.length > 0) {
+                        void host.offsetHeight;
+                        moved.forEach(s => {
+                            s.style.transition = '';
+                            s.classList.add('drag-shift');
+                            s.style.transform = 'translate3d(0, 0, 0)';
+                        });
+                    }
+
+                    state.lastIndex = targetIdx;
+                    updateLiveNumbers(host, targetIdx);
+                    try { navigator.vibrate?.(8); } catch (e) {}
+                }
+
+                state.rafId = requestAnimationFrame(tickFrame);
             };
 
             const onPointerMove = (e) => {
                 if (!dragState || e.pointerId !== dragState.pointerId) return;
-                e.preventDefault();
+                if (e.cancelable) e.preventDefault();
+                e.stopPropagation();
                 dragState.currentY = e.clientY;
-                if (!dragState.rafId) {
-                    dragState.rafId = requestAnimationFrame(updatePositions);
-                }
             };
 
             const onPointerUp = (e) => {
                 if (!dragState || e.pointerId !== dragState.pointerId) return;
+                e.stopPropagation();
                 cleanupDrag(true);
             };
 
             const onPointerCancel = (e) => {
-                if (!dragState || e.pointerId !== dragState.pointerId) return;
+                if (!dragState) return;
+                if (e && e.pointerId !== undefined && e.pointerId !== dragState.pointerId) return;
                 cleanupDrag(false);
             };
+
+            // Isolate touch events directly on the grip button so mobile scroll & innings swipe never hijack it
+            handle.addEventListener('touchstart', (e) => {
+                e.stopPropagation();
+            }, { passive: true });
+            handle.addEventListener('touchmove', (e) => {
+                if (e.cancelable) e.preventDefault();
+                e.stopPropagation();
+            }, { passive: false });
 
             handle.addEventListener('pointerdown', (e) => {
                 if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
                 const host = document.getElementById(containerId);
-                if (!host) return;
+                if (!host || dragState) return;
+
+                // If a previous card is still in its 160ms settle animation, finalize it cleanly first
+                if (typeof host.__finishPendingDrag === 'function') {
+                    host.__finishPendingDrag();
+                }
+
                 e.preventDefault();
+                e.stopPropagation();
 
-                const startPointer = { pointerId: e.pointerId, clientY: e.clientY };
-                const startDragNow = () => {
-                    const rect = card.getBoundingClientRect();
-                    const placeholder = document.createElement('div');
-                    placeholder.className = 'crex-drag-placeholder';
-                    placeholder.style.height = `${Math.max(54, rect.height)}px`;
+                const modalCard = host.closest('.modal-card');
+                const cardRect = card.getBoundingClientRect();
+                const hostRect = host.getBoundingClientRect();
+                const siblingsBefore = Array.from(host.querySelectorAll('.crex-player-card'));
+                const initIdx = Math.max(0, siblingsBefore.indexOf(card));
+                const origBefore = initIdx + 1 < siblingsBefore.length ? siblingsBefore[initIdx + 1] : null;
+                const initialTop = Math.max(0, cardRect.top - hostRect.top);
+                const grabOffsetY = e.clientY - cardRect.top;
 
-                    host.insertBefore(placeholder, card.nextSibling);
-                    card.style.width = `${rect.width}px`;
-                    card.classList.add('dragging');
+                const placeholder = document.createElement('div');
+                placeholder.className = 'crex-drag-placeholder';
+                placeholder.style.height = `${cardRect.height}px`;
 
-                    dragState = {
-                        pointerId: startPointer.pointerId,
-                        host,
-                        placeholder,
-                        startY: startPointer.clientY,
-                        currentY: startPointer.clientY,
-                        cardRect: rect,
-                        lastTarget: placeholder.nextElementSibling,
-                        rafId: null
-                    };
+                // Remove active card from flex flow (position: absolute) & keep exact slot with placeholder
+                host.insertBefore(placeholder, card);
+                card.style.width = `${cardRect.width}px`;
+                card.style.height = `${cardRect.height}px`;
+                card.style.transform = `translate3d(0, ${initialTop}px, 0) scale(1.018)`;
+                card.classList.add('dragging');
 
-                    window.addEventListener('pointermove', onPointerMove, { passive: false });
-                    window.addEventListener('pointerup', onPointerUp);
-                    window.addEventListener('pointercancel', onPointerCancel);
+                if (modalCard) modalCard.classList.add('crex-drag-lock');
+                document.body.dataset.crexDragging = '1';
+
+                try { handle.setPointerCapture?.(e.pointerId); } catch (err) {}
+                try { navigator.vibrate?.(10); } catch (err) {}
+
+                dragState = {
+                    pointerId: e.pointerId,
+                    host,
+                    modalCard,
+                    placeholder,
+                    origBefore,
+                    cardHeight: cardRect.height,
+                    grabOffsetY,
+                    currentY: e.clientY,
+                    lastIndex: initIdx,
+                    rafId: null,
+                    settleTimer: null,
+                    finishNow: null
                 };
 
-                // Short 110ms hold so accidental scrolls don't trigger drag, yet feels instant & smooth
-                holdTimer = setTimeout(startDragNow, 110);
-                const cancelHold = () => {
-                    if (holdTimer && !dragState) {
-                        clearTimeout(holdTimer);
-                        holdTimer = null;
-                    }
-                    handle.removeEventListener('pointerup', cancelHold);
-                    handle.removeEventListener('pointercancel', cancelHold);
-                };
-                handle.addEventListener('pointerup', cancelHold);
-                handle.addEventListener('pointercancel', cancelHold);
+                updateLiveNumbers(host, initIdx);
+
+                handle.addEventListener('pointermove', onPointerMove, { passive: false });
+                handle.addEventListener('pointerup', onPointerUp);
+                handle.addEventListener('pointercancel', onPointerCancel);
+                window.addEventListener('pointermove', onPointerMove, { passive: false });
+                window.addEventListener('pointerup', onPointerUp);
+                window.addEventListener('pointercancel', onPointerCancel);
+                window.addEventListener('blur', onPointerCancel);
+
+                dragState.rafId = requestAnimationFrame(tickFrame);
             });
         }
 
@@ -5547,7 +5753,7 @@
             }
             if (stEl) { stEl.textContent = 'Testing Gemini API key...'; stEl.style.color = '#7dd3fc'; }
             try {
-                const mod = await import('./ocr-gemini.js?v=120');
+                const mod = await import('./ocr-gemini.js?v=125');
                 const res = await mod.testGeminiApiKey(rawKey);
                 if (stEl) {
                     stEl.textContent = res.ok ? `✅ ${res.message}` : `❌ ${res.message}`;
@@ -5593,7 +5799,7 @@
 
                 if (!ocrEngineModule || typeof ocrEngineModule.scanScorecardScreenshots !== 'function') {
                     try {
-                        ocrEngineModule = await import("./ocr-engine.js?v=120");
+                        ocrEngineModule = await import("./ocr-engine.js?v=125");
                     } catch (impErr) {
                         if (ocrStatusEl) ocrStatusEl.textContent = `OCR module load failed (${impErr?.message || impErr}) — upload all 19 V113 files.`;
                         showToast('OCR module load failed');
@@ -5954,7 +6160,8 @@
                     ...(dBy ? { dismissedBy: dBy } : {}),
                     ...(dTxt ? { dismissalText: dTxt } : {}),
                     ...(meta.runOut ? { runOut: true } : {}),
-                    ...(meta.retiredHurt ? { retiredHurt: true } : {})
+                    ...(meta.retiredHurt ? { retiredHurt: true } : {}),
+                    ...(meta.retiredOut ? { retiredOut: true } : {})
                 };
                 if (rRaw !== '') entry.r = Math.max(0, parseInt(rRaw, 10) || 0);
                 if (bRaw !== '') entry.b = Math.max(0, parseInt(bRaw, 10) || 0);
@@ -6061,6 +6268,8 @@
                                         statusSub = `<div style="font-size:9px;color:#fdba74;font-weight:700;">RUN OUT${roNote}</div>`;
                                     } else if (bMode === 'retired_hurt') {
                                         statusSub = `<div style="font-size:9px;color:#c4b5fd;font-weight:700;">RETIRED HURT</div>`;
+                                    } else if (bMode === 'retired_out') {
+                                        statusSub = `<div style="font-size:9px;color:#fca5a5;font-weight:700;">RETIRED OUT</div>`;
                                     } else if (b.dismissalText && !/^out$/i.test(String(b.dismissalText).trim())) {
                                         statusSub = `<div style="font-size:9px;color:#fde68a;font-weight:700;">${String(b.dismissalText).replace(/</g, '&lt;')}</div>`;
                                     } else if (matchedBowlers.length > 0) {
@@ -6171,7 +6380,7 @@
             viewportEl.addEventListener('touchstart', (e) => {
                 if (!e.touches || e.touches.length !== 1) { locked = null; return; }
                 const t = e.target;
-                if (t && t.closest && t.closest('.crex-drag-handle, select, textarea')) {
+                if (document.body.dataset.crexDragging === '1' || (t && t.closest && t.closest('.crex-drag-handle, select, textarea'))) {
                     locked = 'ignore';
                     return;
                 }

@@ -14,10 +14,10 @@ import {
     parseDismissalLineText,
     parseInningsTotalString,
     matchTeamToInnings
-} from './ocr-layout.js?v=120';
-import { parseCricketOverBall, getPhaseKeyForOverBall } from './ocr-fow-engine.js?v=120';
+} from './ocr-layout.js?v=125';
+import { parseCricketOverBall, getPhaseKeyForOverBall } from './ocr-fow-engine.js?v=125';
 
-export const GEMINI_MODULE_VERSION = 'v120';
+export const GEMINI_MODULE_VERSION = 'v125';
 export const GEMINI_API_KEY_STORAGE = 'pitchstats_gemini_api_key_v1';
 export const GEMINI_MODEL_CACHE_KEY = 'pitchstats_gemini_active_model_v2';
 
@@ -224,7 +224,7 @@ STRICT ANTI-CONFUSION RULES:
 4. BATTERS (EXACT ORDER, FULL DISMISSAL TEXT):
    - Extract EVERY visible batter row in exact top-to-bottom order with integer r, b, fours, sixes, numeric sr.
    - Keep full dismissal text verbatim: e.g. "c Lachlan Shaw b Joel Davies", "lbw b Jack Edwards", "b Daniel Sams", "c and b Spencer Johnson", "run out (Sutherland/Bairstow)", "Not out".
-   - status: "not_out" if not out/batting, "retired_hurt" if retired hurt, "run_out" if run out, else "out".
+   - status: "not_out" if not out/batting, "retired_hurt" if retired hurt (not out), "retired_out" if retired out (out), "run_out" if run out, else "out".
    - NEVER create batters from "Did not bat", "Fall of Wickets", "Powerplay", or "Partnerships".
 5. BOWLERS & FOW & SESSIONS:
    - Extract EVERY visible bowler row in exact order (o, m, r, w, er).
@@ -455,12 +455,17 @@ export function convertGeminiPayloadToFrame(rawJson, options = {}) {
             let status = parsedDism?.status || 'out';
             if (rawStatus === 'not_out' || rawStatus === 'not out') { dismissalMode = 'not_out'; status = 'not_out'; }
             else if (rawStatus === 'retired_hurt' || rawStatus === 'retired hurt') { dismissalMode = 'retired_hurt'; status = 'retired_hurt'; }
+            else if (rawStatus === 'retired_out' || rawStatus === 'retired out' || /\bretired\s*out\b/i.test(rawDism)) { dismissalMode = 'retired_out'; status = 'retired_out'; }
             else if (rawStatus === 'run_out' || rawStatus === 'run out') { dismissalMode = 'run_out'; status = 'out'; }
 
             const dismissedBy = cleanPlayerName(rb.dismissedBy || parsedDism?.bowler || '');
             const dismissalText = dismissalMode === 'not_out'
                 ? 'Not out'
-                : (rawDism || parsedDism?.dismissalText || (dismissedBy ? `b ${dismissedBy}` : ''));
+                : (dismissalMode === 'retired_out'
+                    ? (rawDism || 'Retired out')
+                    : (dismissalMode === 'retired_hurt'
+                        ? (rawDism || 'Retired hurt')
+                        : (rawDism || parsedDism?.dismissalText || (dismissedBy ? `b ${dismissedBy}` : ''))));
 
             batters.push({
                 type: 'BATTING_ROW',
@@ -477,6 +482,7 @@ export function convertGeminiPayloadToFrame(rawJson, options = {}) {
                 dismissedBy,
                 ...(dismissalMode === 'run_out' ? { runOut: true } : {}),
                 ...(dismissalMode === 'retired_hurt' ? { retiredHurt: true } : {}),
+                ...(dismissalMode === 'retired_out' ? { retiredOut: true } : {}),
                 inningsNumber: finalInningsNo,
                 battingTeamCode: expandedTeamRaw || null,
                 confidence: 98

@@ -20,20 +20,20 @@ import {
     buildCroppedRegionCanvas,
     classifyWordBoxColor,
     probeRowChevronDirection
-} from './ocr-vision.js?v=120';
+} from './ocr-vision.js?v=125';
 
 import {
     extractStructuredScorecardFromLayout,
     clusterWordsIntoRows,
     PAGE_TYPES,
     parseExtrasRow
-} from './ocr-layout.js?v=120';
+} from './ocr-layout.js?v=125';
 
-import { parseFallOfWicketRow } from './ocr-fow-engine.js?v=120';
-import { mergeAndValidateExtractions } from './ocr-validator.js?v=120';
-import { scanScreenshotWithGeminiApi, testGeminiApiKey, hasGeminiApiKey, getSavedGeminiApiKey, setSavedGeminiApiKey, clearSavedGeminiApiKey } from './ocr-gemini.js?v=120';
+import { parseFallOfWicketRow } from './ocr-fow-engine.js?v=125';
+import { mergeAndValidateExtractions } from './ocr-validator.js?v=125';
+import { scanScreenshotWithGeminiApi, testGeminiApiKey, hasGeminiApiKey, getSavedGeminiApiKey, setSavedGeminiApiKey, clearSavedGeminiApiKey } from './ocr-gemini.js?v=125';
 export { testGeminiApiKey, hasGeminiApiKey, getSavedGeminiApiKey, setSavedGeminiApiKey, clearSavedGeminiApiKey };
-import { learnFromGeminiFrame, learnLayoutPriors, applyLearnedCorrectionsToFrame, learnFromUserSave, getOcrBrainSummary, resetOcrBrain } from './ocr-learner.js?v=120';
+import { learnFromGeminiFrame, learnLayoutPriors, applyLearnedCorrectionsToFrame, learnFromUserSave, getOcrBrainSummary, resetOcrBrain } from './ocr-learner.js?v=125';
 export { learnFromUserSave, getOcrBrainSummary, resetOcrBrain };
 
 let scriptLoadPromise = null;

@@ -2,9 +2,9 @@
  * PitchStats Pro V98 — Strict Mode-Isolated Cricket Validator, Alias Resolver & Per-Type Dedupe Engine
  */
 
-import { normalizePlayerKey, cleanPlayerName, isNonPlayerLine, SCAN_MODE_LABELS, teamsReferToSameSquad } from './ocr-layout.js?v=120';
-import { calculateInningsSessionPhases } from './ocr-session-engine.js?v=120';
-import { classifyWicketsByPhase, crossCheckFowWithBatters, parseCricketOverBall } from './ocr-fow-engine.js?v=120';
+import { normalizePlayerKey, cleanPlayerName, isNonPlayerLine, SCAN_MODE_LABELS, teamsReferToSameSquad } from './ocr-layout.js?v=125';
+import { calculateInningsSessionPhases } from './ocr-session-engine.js?v=125';
+import { classifyWicketsByPhase, crossCheckFowWithBatters, parseCricketOverBall } from './ocr-fow-engine.js?v=125';
 
 export function oversToBalls(oVal) {
     const parsed = parseCricketOverBall(oVal, { allowBallSix: false });
@@ -344,6 +344,7 @@ function dismissalRichnessScore(bat) {
     const mode = bat?.dismissalMode || '';
     if (mode === 'not_out' || /\bnot\s*out\b/i.test(txt)) return 3;
     if (mode === 'retired_hurt' || /\bretired\s*hurt\b/i.test(txt)) return 3;
+    if (mode === 'retired_out' || /\bretired\s*out\b/i.test(txt)) return 3;
     if (/\b(?:c\s+.+\s+b\s+|c\s*&\s*b|lbw\s+b\s+|st\s+.+\s+b\s+|run\s*out)/i.test(txt)) return 5;
     if (/\bb\s+[A-Za-z]{2,}/i.test(txt)) return 4;
     if (!isGenericDismissalText(txt)) return 2;
@@ -387,6 +388,7 @@ export function dedupeInningsPlayers(list = [], kind = 'bat', resolvePlayerId = 
                     existing.status = item.status || existing.status;
                     if (item.runOut) existing.runOut = true;
                     if (item.retiredHurt) existing.retiredHurt = true;
+                    if (item.retiredOut) existing.retiredOut = true;
                     if (item.dismissedBy) existing.dismissedBy = item.dismissedBy;
                 }
                 if (item.isCaptain) existing.isCaptain = true;
