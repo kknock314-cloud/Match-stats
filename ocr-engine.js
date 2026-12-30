@@ -20,20 +20,20 @@ import {
     buildCroppedRegionCanvas,
     classifyWordBoxColor,
     probeRowChevronDirection
-} from './ocr-vision.js?v=125';
+} from './ocr-vision.js?v=127';
 
 import {
     extractStructuredScorecardFromLayout,
     clusterWordsIntoRows,
     PAGE_TYPES,
     parseExtrasRow
-} from './ocr-layout.js?v=125';
+} from './ocr-layout.js?v=127';
 
-import { parseFallOfWicketRow } from './ocr-fow-engine.js?v=125';
-import { mergeAndValidateExtractions } from './ocr-validator.js?v=125';
-import { scanScreenshotWithGeminiApi, testGeminiApiKey, hasGeminiApiKey, getSavedGeminiApiKey, setSavedGeminiApiKey, clearSavedGeminiApiKey } from './ocr-gemini.js?v=125';
-export { testGeminiApiKey, hasGeminiApiKey, getSavedGeminiApiKey, setSavedGeminiApiKey, clearSavedGeminiApiKey };
-import { learnFromGeminiFrame, learnLayoutPriors, applyLearnedCorrectionsToFrame, learnFromUserSave, getOcrBrainSummary, resetOcrBrain } from './ocr-learner.js?v=125';
+import { parseFallOfWicketRow } from './ocr-fow-engine.js?v=127';
+import { mergeAndValidateExtractions } from './ocr-validator.js?v=127';
+import { scanScreenshotWithGeminiApi, testGeminiApiKey, hasGeminiApiKey, getSavedGeminiApiKey, setSavedGeminiApiKey, clearSavedGeminiApiKey, clearGeminiCaches } from './ocr-gemini.js?v=127';
+export { testGeminiApiKey, hasGeminiApiKey, getSavedGeminiApiKey, setSavedGeminiApiKey, clearSavedGeminiApiKey, clearGeminiCaches };
+import { learnFromGeminiFrame, learnLayoutPriors, applyLearnedCorrectionsToFrame, learnFromUserSave, getOcrBrainSummary, resetOcrBrain } from './ocr-learner.js?v=127';
 export { learnFromUserSave, getOcrBrainSummary, resetOcrBrain };
 
 let scriptLoadPromise = null;
@@ -495,7 +495,8 @@ export function scanScorecardScreenshots(files, options = {}) {
             resolvePlayerId = null,
             resolvePlayerProfile = null,
             knownPlayerNames = [],
-            onStatus = null
+            onStatus = null,
+            signal = null
         } = options;
 
         const list = Array.from(files || []);
@@ -556,21 +557,36 @@ export function scanScorecardScreenshots(files, options = {}) {
                 : 'Gemini AI Vision scanning...');
         }
 
+        const tScanStart = nowMs();
+        let wasCancelled = false;
+        let lastModelUsed = '';
+        let maxPayloadKB = 0;
+        let anyHedged = false;
+        let totalRetries = 0;
+
         // Parallel batch scanning (up to 3 concurrent API calls) for 3-4x faster multi-SS extraction!
         const BATCH_SIZE = 3;
         const indexedFrames = new Array(list.length);
         for (let start = 0; start < list.length; start += BATCH_SIZE) {
+            if (signal?.aborted) { wasCancelled = true; break; }
             const batch = list.slice(start, start + BATCH_SIZE);
             await Promise.all(batch.map(async (file, offset) => {
                 const idx = start + offset;
                 const apiRes = await scanScreenshotWithGeminiApi(file, {
                     scanMode, targetInnings, targetTeam, matchTeams,
+                    signal,
                     onStatus: list.length === 1 ? onStatus : null,
                     fileIndex: idx, totalFiles: list.length
                 });
-                if (apiRes.ok && apiRes.frame) {
+                if (apiRes.cancelled) {
+                    wasCancelled = true;
+                } else if (apiRes.ok && apiRes.frame) {
                     indexedFrames[idx] = apiRes.frame;
                     geminiFrames++;
+                    if (apiRes.modelUsed) lastModelUsed = apiRes.modelUsed;
+                    if ((apiRes.payloadKB || 0) > maxPayloadKB) maxPayloadKB = apiRes.payloadKB;
+                    if (apiRes.hedged) anyHedged = true;
+                    totalRetries += (apiRes.retries || 0);
                     // TEACHER: Self-Learning Brain + Automatic Firebase Cloud Sync stays ACTIVE!
                     const teachRes = learnFromGeminiFrame(apiRes.frame, matchTeams);
                     learnedNewPlayers += (teachRes.newPlayers || 0);
@@ -578,6 +594,21 @@ export function scanScorecardScreenshots(files, options = {}) {
                     apiErrors.push(apiRes.fallbackReason || `SS ${idx + 1}: Gemini API failed`);
                 }
             }));
+        }
+
+        if (wasCancelled && geminiFrames === 0) {
+            return {
+                cancelled: true,
+                scanMode,
+                scanModeLabel: 'Cancelled',
+                engineUsed: 'cancelled',
+                unsupported: false,
+                sectionNotFound: false,
+                batters: [], updatedBatters: [], bowlers: [], updatedBowlers: [],
+                allBatters: [], allBowlers: [], fow: [],
+                warnings: [], checks: [], repairs: [], dedupeLog: [],
+                qualityReport: null, stageLogs: []
+            };
         }
 
         for (let i = 0; i < indexedFrames.length; i++) {
@@ -621,6 +652,11 @@ export function scanScorecardScreenshots(files, options = {}) {
             ...merged,
             engineUsed: 'gemini_api',
             apiFallbackReason: apiErrors[0] || null,
+            modelUsed: lastModelUsed || primaryProfile.provider || '',
+            totalScanMs: Math.round(nowMs() - tScanStart),
+            payloadKB: maxPayloadKB,
+            hedged: anyHedged,
+            retries: totalRetries,
             geminiFrames,
             offlineFrames: 0,
             learnedFixesApplied: 0,

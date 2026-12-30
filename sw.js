@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pitchstats-v126-smooth-drag';
-const OCR_ASSET_CACHE = 'pitchstats-v126-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v127-fast-api-scan';
+const OCR_ASSET_CACHE = 'pitchstats-v127-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

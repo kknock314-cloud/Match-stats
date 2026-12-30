@@ -3735,7 +3735,8 @@
                     </div>
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V126 Fast API-Only Scanner (Gemini AI + Smooth Drag Reorder)</span>
+                <button type="button" class="pr-btn-secondary" id="ocrCancelScanBtn" style="display:none;padding:4px 8px;font-size:10px;border-color:rgba(248,113,113,0.55);color:#fca5a5;">✕ Cancel</button>
+                <span class="ocr-scan-status" id="ocrScanStatus">V127 Turbo API-Only Scanner (Gemini AI + Fast Hedge)</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -4063,7 +4064,7 @@
             };
         };
         try {
-            const mod = await import("./ai-dashboard.js?v=125");
+            const mod = await import("./ai-dashboard.js?v=127");
             if (typeof mod.createAIDashboard === "function") {
                 createAIDashboard = mod.createAIDashboard;
             }
@@ -4072,7 +4073,7 @@
         }
         let ocrEngineModule = null;
         try {
-            ocrEngineModule = await import("./ocr-engine.js?v=125");
+            ocrEngineModule = await import("./ocr-engine.js?v=127");
             // V120 API-Only Mode: Offline Tesseract warmup disabled to save phone RAM & battery.
         } catch (ocrModErr) {
             console.warn("V97 OCR Engine module load error:", ocrModErr);
@@ -4088,7 +4089,7 @@
         }
         let fillMissingFinalSessionFromTotal = (inn) => inn;
         try {
-            const sessMod = await import("./ocr-session-engine.js?v=125");
+            const sessMod = await import("./ocr-session-engine.js?v=127");
             if (typeof sessMod.fillMissingFinalSessionFromTotal === "function") {
                 fillMissingFinalSessionFromTotal = sessMod.fillMissingFinalSessionFromTotal;
             }
@@ -4097,7 +4098,7 @@
         let validateSquadMembership = (batters) => ({ validBatters: Array.isArray(batters) ? batters : [], rejectedPlayers: [] });
         let validateInningsIntegrity = () => ({ ok: true, errors: [], warnings: [] });
         try {
-            const valMod = await import("./ocr-validator.js?v=125");
+            const valMod = await import("./ocr-validator.js?v=127");
             if (typeof valMod.dedupeInningsPlayers === "function") dedupeInningsPlayers = valMod.dedupeInningsPlayers;
             if (typeof valMod.validateSquadMembership === "function") validateSquadMembership = valMod.validateSquadMembership;
             if (typeof valMod.validateInningsIntegrity === "function") validateInningsIntegrity = valMod.validateInningsIntegrity;
@@ -4110,7 +4111,7 @@
         let initOcrBrainCloudSync = () => {};
         let notifyOcrBrainAuth = () => {};
         try {
-            const lrnMod = await import("./ocr-learner.js?v=125");
+            const lrnMod = await import("./ocr-learner.js?v=127");
             if (typeof lrnMod.learnFromUserSave === "function") learnFromUserSave = lrnMod.learnFromUserSave;
             if (typeof lrnMod.getOcrBrainSummary === "function") getOcrBrainSummary = lrnMod.getOcrBrainSummary;
             if (typeof lrnMod.resetOcrBrain === "function") resetOcrBrain = lrnMod.resetOcrBrain;
@@ -4131,7 +4132,7 @@
         });
         const VERIFIED_TICK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z"/><path fill="#ffffff" d="M10.54 16.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/></svg>';
         try {
-            const plMod = await import("./player-registry.js?v=125");
+            const plMod = await import("./player-registry.js?v=127");
             if (typeof plMod.createPlayerRegistry === "function") {
                 createPlayerRegistry = plMod.createPlayerRegistry;
             }
@@ -5604,8 +5605,18 @@
                 : ((result.learnedNewPlayers > 0)
                     ? `<span class="ocr-diag-pill" style="background:rgba(56,189,248,0.14);color:#7dd3fc;border-color:rgba(56,189,248,0.4);">🧠 +${result.learnedNewPlayers} taught offline</span>`
                     : '');
+            const speedBits = [];
+            if (result.totalScanMs > 0) speedBits.push(`${(result.totalScanMs / 1000).toFixed(1)}s`);
+            if (result.payloadKB > 0) speedBits.push(`${result.payloadKB} KB`);
+            if (result.hedged) speedBits.push('hedged');
+            if (result.retries > 0) speedBits.push(`${result.retries} retry`);
+            const speedPill = speedBits.length
+                ? `<span class="ocr-diag-pill" style="background:rgba(16,185,129,0.14);color:#6ee7b7;border-color:rgba(52,211,153,0.42);">⚡ ${escHtml(speedBits.join(' • '))}</span>`
+                : '';
+
             const pills = [
                 modePill,
+                speedPill,
                 brainPill,
                 qualityPill,
                 prof.provider ? `<span class="ocr-diag-pill">${escHtml(prof.provider)}</span>` : '',
@@ -5615,7 +5626,7 @@
             if (result.sectionNotFound) {
                 panel.innerHTML = `
                     <div class="ocr-diag-head">
-                        <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V98 MODE-ISOLATED REPORT</strong>
+                        <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V127 MODE-ISOLATED REPORT</strong>
                         <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">${pills}</div>
                     </div>
                     <div class="ocr-diag-check warn"><span>⚠</span><span>${escHtml(result.sectionNotFoundMessage)} (no data changed)</span></div>
@@ -5652,7 +5663,7 @@
 
             panel.innerHTML = `
                 <div class="ocr-diag-head">
-                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V120 VISION • API-ONLY REPORT</strong>
+                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V127 VISION • API-ONLY REPORT</strong>
                     <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
                         ${pills}
                         <button type="button" id="ocrCopyJsonBtn" style="background:rgba(250,204,21,0.16);border:1px solid rgba(250,204,21,0.42);color:#fde047;border-radius:999px;padding:2px 8px;font-size:9px;font-weight:800;cursor:pointer;">📋 JSON</button>
@@ -5738,11 +5749,11 @@
             try {
                 if (val) localStorage.setItem(GEMINI_KEY_STORAGE, val);
                 else localStorage.removeItem(GEMINI_KEY_STORAGE);
-                localStorage.removeItem('pitchstats_gemini_active_model_v1'); localStorage.removeItem('pitchstats_gemini_active_model_v2');
+                ['pitchstats_gemini_active_model_v1','pitchstats_gemini_active_model_v2','pitchstats_gemini_active_model_v3','pitchstats_gemini_cfg_map_v3','pitchstats_gemini_model_list_v3','pitchstats_gemini_cooldown_v3'].forEach(k => localStorage.removeItem(k));
             } catch (e) {}
             refreshGeminiKeyBadge();
             if (geminiKeyPanel) geminiKeyPanel.style.display = 'none';
-            showToast(val ? 'Gemini AI Key saved (Fast API-Only + Learning active)' : 'Gemini AI Key cleared (Offline OCR mode)');
+            showToast(val ? 'Gemini AI Key saved (Turbo API-Only + Learning active)' : 'Gemini AI Key cleared (API-Only mode)');
         });
         document.getElementById('testGeminiKeyBtn')?.addEventListener('click', async () => {
             const stEl = document.getElementById('geminiKeyTestStatus');
@@ -5753,7 +5764,7 @@
             }
             if (stEl) { stEl.textContent = 'Testing Gemini API key...'; stEl.style.color = '#7dd3fc'; }
             try {
-                const mod = await import('./ocr-gemini.js?v=125');
+                const mod = await import('./ocr-gemini.js?v=127');
                 const res = await mod.testGeminiApiKey(rawKey);
                 if (stEl) {
                     stEl.textContent = res.ok ? `✅ ${res.message}` : `❌ ${res.message}`;
@@ -5769,11 +5780,11 @@
             }
         });
         document.getElementById('clearGeminiKeyBtn')?.addEventListener('click', () => {
-            try { localStorage.removeItem(GEMINI_KEY_STORAGE); localStorage.removeItem('pitchstats_gemini_active_model_v1'); localStorage.removeItem('pitchstats_gemini_active_model_v2'); } catch (e) {}
+            try { localStorage.removeItem(GEMINI_KEY_STORAGE); ['pitchstats_gemini_active_model_v1','pitchstats_gemini_active_model_v2','pitchstats_gemini_active_model_v3','pitchstats_gemini_cfg_map_v3','pitchstats_gemini_model_list_v3','pitchstats_gemini_cooldown_v3'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
             if (geminiApiKeyInput) geminiApiKeyInput.value = '';
             refreshGeminiKeyBadge();
             if (geminiKeyPanel) geminiKeyPanel.style.display = 'none';
-            showToast('API Key removed — using Offline OCR');
+            showToast('API Key removed — paste a key to scan');
         });
         const ocrStatusEl = document.getElementById('ocrScanStatus');
 
@@ -5799,9 +5810,9 @@
 
                 if (!ocrEngineModule || typeof ocrEngineModule.scanScorecardScreenshots !== 'function') {
                     try {
-                        ocrEngineModule = await import("./ocr-engine.js?v=125");
+                        ocrEngineModule = await import("./ocr-engine.js?v=127");
                     } catch (impErr) {
-                        if (ocrStatusEl) ocrStatusEl.textContent = `OCR module load failed (${impErr?.message || impErr}) — upload all 19 V113 files.`;
+                        if (ocrStatusEl) ocrStatusEl.textContent = `OCR module load failed (${impErr?.message || impErr}) — upload all 19 V127 files.`;
                         showToast('OCR module load failed');
                         ocrMultiInput.value = '';
                         return;
@@ -5823,8 +5834,28 @@
                 const allowFowWrite = scanMode === 'auto' || scanMode === 'fow';
                 const allowHeaderWrite = scanMode === 'auto' || scanMode === 'bat';
 
+                const cancelScanBtn = document.getElementById('ocrCancelScanBtn');
+                const scanAbortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                let lastScanStageMsg = `Scanning ${files.length} SS (${scanMode.toUpperCase()})...`;
+                const scanStartedAt = Date.now();
+                const paintScanStatus = () => {
+                    if (!ocrStatusEl) return;
+                    const sec = Math.max(0, Math.floor((Date.now() - scanStartedAt) / 1000));
+                    ocrStatusEl.textContent = sec > 0 ? `${lastScanStageMsg} (${sec}s)` : lastScanStageMsg;
+                };
+                const scanTickTimer = setInterval(paintScanStatus, 1000);
+                const onCancelClick = () => {
+                    try { scanAbortCtrl?.abort(); } catch (err) {}
+                    lastScanStageMsg = 'Cancelling scan...';
+                    paintScanStatus();
+                };
+                if (cancelScanBtn) {
+                    cancelScanBtn.style.display = 'inline-flex';
+                    cancelScanBtn.addEventListener('click', onCancelClick, { once: true });
+                }
+
                 ocrTriggerBtn.disabled = true;
-                if (ocrStatusEl) ocrStatusEl.textContent = `Scanning ${files.length} SS (${scanMode.toUpperCase()}) via Gemini AI...`;
+                paintScanStatus();
 
                 try {
                     const existingBatKeysByInn = {
@@ -5876,10 +5907,18 @@
                             return playerRegistry.findPlayer?.(entry?.name || '') || null;
                         },
                         knownPlayerNames: (playerRegistry.getAllPlayers?.() || []).map(p => p?.name).filter(Boolean),
+                        signal: scanAbortCtrl ? scanAbortCtrl.signal : null,
                         onStatus: (msg) => {
-                            if (ocrStatusEl) ocrStatusEl.textContent = msg;
+                            lastScanStageMsg = msg;
+                            paintScanStatus();
                         }
                     });
+
+                    if (result.cancelled) {
+                        if (ocrStatusEl) ocrStatusEl.textContent = 'Scan cancelled — ready.';
+                        showToast('Scan cancelled');
+                        return;
+                    }
 
                     if (result.unsupported) {
                         renderOcrDiagnostics(result);
@@ -6057,8 +6096,8 @@
                     if (result.repairs?.length) parts.push(`${result.repairs.length} fixed`);
 
                     if (parts.length > 0) {
-                        if (ocrStatusEl) ocrStatusEl.textContent = `${parts.join(' • ')} (SS discarded from RAM)`;
-                        showToast(`${result.engineUsed === "gemini_api" ? "✨ AI" : "📴 OCR"} ${result.scanModeLabel}: ${parts.slice(0, 3).join(' • ')}`);
+                        if (ocrStatusEl) ocrStatusEl.textContent = `${parts.join(' • ')}${result.totalScanMs ? ` in ${(result.totalScanMs / 1000).toFixed(1)}s` : ''} (SS discarded)`;
+                        showToast(`⚡ AI ${result.totalScanMs ? `${(result.totalScanMs / 1000).toFixed(1)}s • ` : ''}${parts.slice(0, 3).join(' • ')}`);
                     } else {
                         if (ocrStatusEl) ocrStatusEl.textContent = 'No new rows detected — try clearer CREX/Cricbuzz SS.';
                         showToast('No rows detected');
@@ -6068,6 +6107,11 @@
                     if (ocrStatusEl) ocrStatusEl.textContent = `OCR failed (${reason}) — manual entry ready.`;
                     showToast('OCR failed: ' + reason);
                 } finally {
+                    clearInterval(scanTickTimer);
+                    if (cancelScanBtn) {
+                        cancelScanBtn.style.display = 'none';
+                        cancelScanBtn.removeEventListener('click', onCancelClick);
+                    }
                     ocrMultiInput.value = '';
                     ocrTriggerBtn.disabled = false;
                 }
