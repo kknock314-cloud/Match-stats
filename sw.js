@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pitchstats-v139-carbon-glass-graphics';
-const OCR_ASSET_CACHE = 'pitchstats-v139-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v141-ai-engine-rebuild';
+const OCR_ASSET_CACHE = 'pitchstats-v141-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

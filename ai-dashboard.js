@@ -4,7 +4,8 @@
  * context-aware run-rate classifications, sample counts, and AI projections.
  */
 
-import { CricketAIEngine } from './ai-engine.js';
+import { CricketAIEngine } from './ai-engine.js?v=141';
+import { askGeminiCricketAnalyst, hasGeminiApiKey } from './ocr-gemini.js?v=140';
 
 export function createAIDashboard(containerEl) {
     if (!containerEl) return { update: () => {} };
@@ -44,12 +45,18 @@ export function createAIDashboard(containerEl) {
             similarity: false
         },
         phaseViewInn: 1,
+        teamCmpView: 'auto', // 'auto' (defaults to H2H when H2H>0) | 'h2h' | 'overall'
+        chatMode: 'ai', // 'ai' (Gemini AI + Local DB) | 'local' (Local DB Only)
+        chatBusy: false,
+        deepReport: null,
+        deepReportBusy: false,
         chatMessages: [
             {
                 role: 'bot',
-                title: 'AI Cricket Analyst (100% Free & Unlimited)',
+                source: 'system',
+                title: 'AI Cricket Analyst (Gemini AI + Local DB)',
                 bullets: [
-                    'Poochhiye: Player venue record, In-Form vs Out-of-Form players, Player vs Team, Ground pe Faster vs Spinner help, ya Match Prediction.'
+                    'Koi bhi player (jaise Virat Kohli ya aapke saved players), matchup, form, pitch, ya match prediction poochhiye — saved players ka exact DB data aur bahar ke sawalon ka real Gemini AI jawab milega.'
                 ]
             }
         ]
@@ -64,13 +71,23 @@ export function createAIDashboard(containerEl) {
     const fmtVal = (v, suffix = '') => (v === null || v === undefined || Number.isNaN(v)) ? 'N/A' : `${v}${suffix}`;
     const fmtSign = (v, suffix = '') => (v === null || v === undefined || Number.isNaN(v)) ? 'N/A' : `${v > 0 ? '+' : ''}${v}${suffix}`;
 
+    function matchesLeagueStr(leagueVal, queryVal) {
+        const q = String(queryVal || '').trim().toLowerCase();
+        if (!q) return true;
+        const txt = String(leagueVal || '').trim().toLowerCase();
+        if (!txt) return false;
+        if (txt.includes(q)) return true;
+        const acr = txt.split(/[\s\-_/]+/).filter(Boolean).map(w => w[0]).join('');
+        return Boolean(acr && acr.includes(q.replace(/[^a-z0-9]/g, '')));
+    }
+
     function getUniqueTeams() {
         const set = new Set();
         const fmt = state.activeFilters.format || 'All';
-        const lg = (state.activeFilters.league || '').toLowerCase();
+        const lg = (state.activeFilters.league || '').trim();
         state.allMatches.forEach(m => {
             if (fmt !== 'All' && m.format !== fmt) return;
-            if (lg && !String(m.leagueName || '').toLowerCase().includes(lg)) return;
+            if (lg && !matchesLeagueStr(m.leagueName || '', lg)) return;
             [m.team1, m.team2].forEach(t => {
                 if (t && t !== '-' && t !== 'Team 1' && t !== 'Team 2') set.add(t.trim());
             });
@@ -85,7 +102,7 @@ export function createAIDashboard(containerEl) {
         if (!trendSeries || trendSeries.length < 2) {
             return `<div class="ai-empty-mini">Need ≥2 matches in current slice to plot scoring trend.</div>`;
         }
-        const W = 340, H = 148, padL = 32, padR = 14, padT = 16, padB = 26;
+        const W = 340, H = 154, padL = 32, padR = 18, padT = 18, padB = 26;
         const vals = [];
         trendSeries.forEach(d => {
             if (d.inn1 !== null) vals.push(d.inn1);
@@ -113,39 +130,42 @@ export function createAIDashboard(containerEl) {
                     <text x="${padL - 5}" y="${Number(y) + 3}" text-anchor="end" fill="#717784" font-size="9">${val}</text>`;
         }).join('');
 
+        const parY = parScore ? yAt(parScore) : 0;
         const parLine = parScore ? `
-            <line x1="${padL}" y1="${yAt(parScore).toFixed(1)}" x2="${W - padR}" y2="${yAt(parScore).toFixed(1)}" stroke="#00C98D" stroke-dasharray="4 3" stroke-width="1.2" opacity="0.85"/>
-            <text x="${W - padR}" y="${(yAt(parScore) - 4).toFixed(1)}" text-anchor="end" fill="#00C98D" font-size="8.5" font-weight="700">PAR ${parScore}</text>
+            <line x1="${padL}" y1="${parY.toFixed(1)}" x2="${W - padR}" y2="${parY.toFixed(1)}" stroke="#00C98D" stroke-dasharray="4 3" stroke-width="1.2" opacity="0.82"/>
+            <rect x="${(W - padR - 46).toFixed(1)}" y="${Math.max(2, parY - 13).toFixed(1)}" width="44" height="12" rx="4" fill="rgba(5,6,7,0.88)" stroke="rgba(0,201,141,0.45)" stroke-width="0.7"/>
+            <text x="${(W - padR - 24).toFixed(1)}" y="${Math.max(10.5, parY - 4.2).toFixed(1)}" text-anchor="middle" fill="#00C98D" font-size="7.8" font-weight="800">PAR ${parScore}</text>
         ` : '';
 
-        const dots1 = trendSeries.map((d, i) => d.inn1 !== null ? `
-            <circle cx="${xAt(i).toFixed(1)}" cy="${yAt(d.inn1).toFixed(1)}" r="3.2" fill="#D4AF37" stroke="#050607" stroke-width="1">
-                <title>#${esc(d.matchNo)} ${esc(d.label)} • 1st: ${d.inn1}</title>
-            </circle>` : '').join('');
-
         const dots2 = trendSeries.map((d, i) => d.inn2 !== null ? `
-            <circle cx="${xAt(i).toFixed(1)}" cy="${yAt(d.inn2).toFixed(1)}" r="2.8" fill="#5B9DFF" stroke="#050607" stroke-width="1">
+            <circle cx="${xAt(i).toFixed(1)}" cy="${yAt(d.inn2).toFixed(1)}" r="2.6" fill="#5B9DFF" stroke="#050607" stroke-width="0.9">
                 <title>#${esc(d.matchNo)} ${esc(d.label)} • 2nd: ${d.inn2}</title>
             </circle>` : '').join('');
 
+        const dots1 = trendSeries.map((d, i) => d.inn1 !== null ? `
+            <circle cx="${xAt(i).toFixed(1)}" cy="${yAt(d.inn1).toFixed(1)}" r="3.2" fill="#E5C76B" stroke="#050607" stroke-width="1">
+                <title>#${esc(d.matchNo)} ${esc(d.label)} • 1st: ${d.inn1}</title>
+            </circle>` : '').join('');
+
+        const tickStep = Math.max(1, Math.ceil(trendSeries.length / 7));
         const xLabels = trendSeries.map((d, i) => {
-            if (trendSeries.length > 8 && i % 2 !== 0 && i !== trendSeries.length - 1) return '';
-            return `<text x="${xAt(i).toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="#717784" font-size="8.5">#${esc(d.matchNo)}</text>`;
+            if (i !== 0 && i !== trendSeries.length - 1 && i % tickStep !== 0) return '';
+            return `<text x="${xAt(i).toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="#717784" font-size="8.2">#${esc(d.matchNo)}</text>`;
         }).join('');
 
         return `
         <div class="ai-chart-wrap">
             <div class="ai-chart-legend">
-                <span><i style="background:#D4AF37"></i>1st Inns</span>
-                <span><i style="background:#5B9DFF"></i>2nd Inns</span>
+                <span><i style="background:#E5C76B"></i>1st Inns (${trendSeries.filter(d => d.inn1 !== null).length})</span>
+                <span><i style="background:#5B9DFF"></i>2nd Inns (${trendSeries.filter(d => d.inn2 !== null).length})</span>
                 ${parScore ? `<span><i style="background:#00C98D"></i>Par (${parScore})</span>` : ''}
             </div>
             <svg viewBox="0 0 ${W} ${H}" class="ai-svg-chart" role="img" aria-label="Venue Scoring Trend">
                 ${gridLines}
                 ${parLine}
-                ${pts1.length > 1 ? `<polyline fill="none" stroke="#D4AF37" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${pts1.join(' ')}"/>` : ''}
-                ${pts2.length > 1 ? `<polyline fill="none" stroke="#5B9DFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.88" points="${pts2.join(' ')}"/>` : ''}
-                ${dots1}${dots2}${xLabels}
+                ${pts2.length > 1 ? `<polyline fill="none" stroke="#5B9DFF" stroke-width="1.6" stroke-dasharray="3 2" stroke-linecap="round" stroke-linejoin="round" opacity="0.88" points="${pts2.join(' ')}"/>` : ''}
+                ${pts1.length > 1 ? `<polyline fill="none" stroke="#E5C76B" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" points="${pts1.join(' ')}"/>` : ''}
+                ${dots2}${dots1}${xLabels}
             </svg>
         </div>`;
     }
@@ -287,33 +307,50 @@ export function createAIDashboard(containerEl) {
 
 
     function renderChatSection(analysis) {
+        const keyReady = hasGeminiApiKey();
+        const aiActive = state.chatMode !== 'local' && keyReady;
         const msgsHtml = state.chatMessages.map(m => {
             if (m.role === 'user') {
                 return `<div class="ai-chat-msg ai-chat-user">${esc(m.text)}</div>`;
             }
+            const srcBadge = m.source === 'gemini'
+                ? `<span class="ai-chat-src-tag is-ai">✨ ${esc(m.modelUsed || 'GEMINI AI')}</span>`
+                : (m.source === 'local'
+                    ? `<span class="ai-chat-src-tag is-db">⚡ LOCAL DB</span>`
+                    : (m.source === 'thinking' ? `<span class="ai-chat-src-tag is-ai">⏳ THINKING</span>` : ''));
             return `
-                <div class="ai-chat-msg ai-chat-bot">
-                    ${m.title ? `<div class="ai-chat-title">${typeof window.__decorateVerifiedPlayersHtml === 'function' ? window.__decorateVerifiedPlayersHtml(esc(m.title)) : esc(m.title)}</div>` : ''}
+                <div class="ai-chat-msg ai-chat-bot ${m.source === 'thinking' ? 'is-thinking' : ''}">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+                        ${m.title ? `<div class="ai-chat-title" style="margin-bottom:0;">${typeof window.__decorateVerifiedPlayersHtml === 'function' ? window.__decorateVerifiedPlayersHtml(esc(m.title)) : esc(m.title)}</div>` : '<span></span>'}
+                        ${srcBadge}
+                    </div>
                     <ul>${(m.bullets || []).map(b => `<li>${typeof window.__decorateVerifiedPlayersHtml === 'function' ? window.__decorateVerifiedPlayersHtml(esc(b)) : esc(b)}</li>`).join('')}</ul>
                 </div>`;
         }).join('');
 
+        const modeToggleLabel = aiActive ? '✨ AI + DB' : (keyReady ? '⚡ DB Only' : '🔑 No AI Key (DB Only)');
+        const headerMeta = aiActive ? 'Gemini AI + Local DB' : 'Local DB Only';
+
         const body = state.openSections.chat ? `
         <div class="ai-acc-body">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:7px;flex-wrap:wrap;">
+                <button type="button" id="aiChatModeToggleBtn" class="ai-chat-mode-btn ${aiActive ? 'is-ai' : ''}" title="Switch between Gemini AI + DB and Offline Local DB Only">${modeToggleLabel}</button>
+                <button type="button" id="aiChatClearBtn" class="ai-chat-mode-btn" title="Clear chat history">Clear</button>
+            </div>
             <div class="ai-chat-chips">
-                <button type="button" class="ai-chip-btn" data-chat-q="Aaj ke match ka full prediction, par score aur chase edge batao">🎯 Match Prediction</button>
-                <button type="button" class="ai-chip-btn" data-chat-q="Is ground pe Faster ya Spinner bowlers ko zyada help hai?">⚾ Ground Bowlers</button>
-                <button type="button" class="ai-chip-btn" data-chat-q="Kaunse players in-form hain aur kaun out-of-form hain?">🔥 Player Form</button>
-                <button type="button" class="ai-chip-btn" data-chat-q="Dono teams ka H2H aur style matchup batao">🏏 Team H2H</button>
+                <button type="button" class="ai-chip-btn" data-chat-q="Aaj ke match ka full prediction, par score aur chase edge batao" data-chip-local="1">🎯 Match Prediction</button>
+                <button type="button" class="ai-chip-btn" data-chat-q="Is ground pe Faster ya Spinner bowlers ko zyada help hai?" data-chip-local="1">⚾ Ground Bowlers</button>
+                <button type="button" class="ai-chip-btn" data-chat-q="Kaunse players in-form hain aur kaun out-of-form hain?" data-chip-local="1">🔥 Player Form</button>
+                <button type="button" class="ai-chip-btn" data-chat-q="Dono teams ka H2H aur style matchup batao" data-chip-local="1">🏏 Team H2H</button>
             </div>
             <div class="ai-chat-box" id="aiChatScrollBox">${msgsHtml}</div>
             <div class="ai-chat-input-row">
-                <input type="text" id="aiChatInput" placeholder="Player name, venue record, form, ya prediction poochhein...">
-                <button type="button" id="aiChatSendBtn" class="ai-chat-send">Ask</button>
+                <input type="text" id="aiChatInput" placeholder="Koi bhi player (Virat, Warner), form, pitch, ya prediction poochhein..." ${state.chatBusy ? 'disabled' : ''}>
+                <button type="button" id="aiChatSendBtn" class="ai-chat-send" ${state.chatBusy ? 'disabled' : ''}>${state.chatBusy ? '...' : 'Ask'}</button>
             </div>
         </div>` : '';
 
-        return `<section class="ai-card" style="border-color:rgba(212,175,55,0.30);">${sectionHeader('chat', '💬', 'AI Cricket Analyst Chatbot', 'Unlimited • Local DB', 'hybrid')}${body}</section>`;
+        return `<section class="ai-card" style="border-color:rgba(212,175,55,0.30);">${sectionHeader('chat', '💬', 'AI Cricket Analyst Chatbot', headerMeta, 'hybrid')}${body}</section>`;
     }
 
     function renderSetupBar(teamsList, data) {
@@ -365,6 +402,16 @@ export function createAIDashboard(containerEl) {
     }
 
     function renderIntelSection(data) {
+        const hasKey = hasGeminiApiKey();
+        const deepHtml = state.deepReport ? `
+            <div class="ai-chat-msg ai-chat-bot" style="margin-top:9px;border-left-color:#00C98D;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+                    <div class="ai-chat-title" style="margin-bottom:0;">${esc(state.deepReport.title)}</div>
+                    <span class="ai-chat-src-tag is-ai">✨ ${esc(state.deepReport.modelUsed || 'GEMINI AI')}</span>
+                </div>
+                <ul>${(state.deepReport.bullets || []).map(b => `<li>${typeof window.__decorateVerifiedPlayersHtml === 'function' ? window.__decorateVerifiedPlayersHtml(esc(b)) : esc(b)}</li>`).join('')}</ul>
+            </div>` : '';
+
         const body = state.openSections.intel ? `
         <div class="ai-acc-body" id="aiIntelBodySlot">
             <div class="ai-insight-list">
@@ -375,6 +422,13 @@ export function createAIDashboard(containerEl) {
                     </div>
                 `).join('')}
             </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:9px;flex-wrap:wrap;">
+                <button type="button" id="aiDeepReportBtn" class="ai-chat-mode-btn ${hasKey ? 'is-ai' : ''}" ${state.deepReportBusy ? 'disabled' : ''}>
+                    ${state.deepReportBusy ? '⏳ Generating Gemini Deep Brief...' : (hasKey ? '✨ Generate Gemini Deep Brief' : '🔑 Add AI Key for Gemini Brief')}
+                </button>
+                ${state.deepReport ? `<button type="button" id="aiClearDeepBtn" class="ai-chat-mode-btn">Hide</button>` : ''}
+            </div>
+            ${deepHtml}
         </div>` : '';
 
         return `<section class="ai-card">${sectionHeader('intel', '🧠', 'Match Intelligence Summary', `${data.sampleSize}m / ${data.venue.totalInningsCount} inns`, 'hybrid', data.overallConfidence)}${body}</section>`;
@@ -568,8 +622,8 @@ export function createAIDashboard(containerEl) {
     function renderContextSplitsSection(cs) {
         if (!cs) return '';
         const bandsHtml = (cs.chaseBands && cs.chaseBands.length > 0)
-            ? `<div class="ai-kv-row" style="margin-top:6px;">` + cs.chaseBands.slice(0, 3).map(b =>
-                `<div class="ai-kv"><span>Target ${esc(b.label)}</span><strong class="${b.chasePct >= 55 ? 'emerald' : 'gold'}">${b.chasePct}% Chase</strong><em class="ai-muted" style="font-size:9px;">(${b.chased}/${b.total})</em></div>`
+            ? `<div class="ai-kv-row-2" style="margin-top:6px;">` + cs.chaseBands.map(b =>
+                `<div class="ai-kv"><span>Target ${esc(b.label)}</span><strong class="${b.chasePct >= 55 ? 'emerald' : 'gold'}">${b.chasePct}% Chase</strong><em class="ai-muted" style="font-size:9px;">(${b.chased}/${b.total} chased)</em></div>`
             ).join('') + `</div>`
             : `<div class="ai-footnote">No target chase band data in current slice.</div>`;
 
@@ -713,7 +767,13 @@ export function createAIDashboard(containerEl) {
     function renderTeamCompSection(tc) {
         let content = `<div class="ai-empty-mini">${esc(tc?.reason || 'Select Team A & Team B above to compare.')}</div>`;
         if (tc && tc.available) {
-            const A = tc.teamA, B = tc.teamB;
+            const hasH2H = tc.h2h.total > 0 && tc.h2h.teamA && tc.h2h.teamB;
+            const activeView = state.teamCmpView === 'auto' ? (hasH2H ? 'h2h' : 'overall') : state.teamCmpView;
+            const isH2H = activeView === 'h2h';
+            const A = isH2H ? (tc.h2h.teamA || tc.teamA) : tc.teamA;
+            const B = isH2H ? (tc.h2h.teamB || tc.teamB) : tc.teamB;
+            const scopeTag = state.activeFilters.league ? `${state.activeFilters.league}` : 'All Leagues';
+
             const formBadges = (arr) => arr?.length
                 ? arr.map(r => `<span class="ai-fbadge ai-fb-${r.toLowerCase()}">${r}</span>`).join('')
                 : '<span class="ai-muted">N/A</span>';
@@ -725,28 +785,62 @@ export function createAIDashboard(containerEl) {
                     <div class="ai-cmp-val right">${vB}</div>
                 </div>`;
 
-            content = `
-                <div class="ai-cmp-head">
-                    <div><strong>${esc(A.name)}</strong><div class="ai-tbl-sub">n=${A.sampleSize}m (${A.wins}W-${A.losses}L)</div></div>
-                    <div class="ai-h2h-pill">H2H (n=${tc.h2h.total}): ${tc.h2h.teamAWins}–${tc.h2h.teamBWins}</div>
-                    <div style="text-align:right;"><strong>${esc(B.name)}</strong><div class="ai-tbl-sub">n=${B.sampleSize}m (${B.wins}W-${B.losses}L)</div></div>
-                </div>
-                ${metricRow('Batting Index', fmtVal(A.batRating, '/100'), fmtVal(B.batRating, '/100'))}
-                ${metricRow('Bowling Index', fmtVal(A.bowlRating, '/100'), fmtVal(B.bowlRating, '/100'))}
-                ${metricRow('Avg Scored (RPO)', `${fmtVal(A.avgBat)} (${fmtVal(A.avgBatRPO)})`, `${fmtVal(B.avgBat)} (${fmtVal(B.avgBatRPO)})`)}
-                ${metricRow('Avg Conceded (RPO)', `${fmtVal(A.avgBowlConceded)} (${fmtVal(A.avgBowlRPO)})`, `${fmtVal(B.avgBowlConceded)} (${fmtVal(B.avgBowlRPO)})`)}
-                ${metricRow('Runs / Wicket Lost', fmtVal(A.runsPerWkt), fmtVal(B.runsPerWkt))}
-                ${metricRow('Pace / Spin Wkts/M', `${fmtVal(A.paceSpin?.bowlPacePerMatch)}P / ${fmtVal(A.paceSpin?.bowlSpinPerMatch)}S`, `${fmtVal(B.paceSpin?.bowlPacePerMatch)}P / ${fmtVal(B.paceSpin?.bowlSpinPerMatch)}S`)}
-                ${metricRow('Recent Form (L5)', formBadges(A.recentForm), formBadges(B.recentForm))}
-                ${tc.advantages.length ? `
+            const switcherHtml = `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:9px;flex-wrap:wrap;">
+                    <span class="ai-muted" style="font-size:9.5px;font-weight:700;">Scope: ${esc(scopeTag)}</span>
+                    <div class="ai-seg-mini">
+                        <button type="button" class="ai-phase-inn-btn ${isH2H ? 'active' : ''}" data-tcmp-view="h2h">⚔️ H2H Only (${tc.h2h.total})</button>
+                        <button type="button" class="ai-phase-inn-btn ${!isH2H ? 'active' : ''}" data-tcmp-view="overall">📊 League Overall</button>
+                    </div>
+                </div>`;
+
+            if (isH2H && !hasH2H) {
+                content = `
+                    ${switcherHtml}
+                    <div class="ai-empty-mini">Is league/format mein <strong>${esc(tc.teamA.name)} vs ${esc(tc.teamB.name)}</strong> ka abhi tak koi direct H2H match saved nahi hai. Full tournament comparison dekhne ke liye "📊 League Overall" tap karein.</div>`;
+            } else {
+                const h2hCardsHtml = (isH2H && tc.h2h.matchList?.length) ? `
                     <div class="ai-reason-box" style="margin-top:9px;">
-                        <div class="ai-sub-h">Observed Matchup Differences</div>
-                        <ul>${tc.advantages.map(a => `<li>${esc(a)}</li>`).join('')}</ul>
-                    </div>` : ''}`;
+                        <div class="ai-sub-h">Direct H2H Matches (${tc.h2h.matchList.length})</div>
+                        <div style="display:flex;flex-direction:column;gap:5px;margin-top:4px;">
+                            ${tc.h2h.matchList.map((hm, idx) => `
+                                <div style="font-size:10.5px;padding:6px 8px;border-radius:9px;background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.08);">
+                                    <div style="display:flex;justify-content:space-between;gap:6px;">
+                                        <strong><span class="filter-seq-badge">#${idx + 1}</span>${esc(hm.team1)} vs ${esc(hm.team2)}</strong>
+                                        <span class="ai-muted">M#${esc(hm.matchNo)} • ${esc(hm.venue)}</span>
+                                    </div>
+                                    <div style="color:#A1A1AA;margin-top:2px;">1st: <b style="color:#F5F5F5;">${esc(hm.s1)}</b> • 2nd: <b style="color:#F5F5F5;">${esc(hm.s2)}</b></div>
+                                    <div style="color:#E5C76B;font-weight:700;margin-top:2px;">🏆 ${esc(hm.winner)}</div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>` : '';
+
+                content = `
+                    ${switcherHtml}
+                    <div class="ai-cmp-head">
+                        <div><strong>${esc(A.name)}</strong><div class="ai-tbl-sub">${isH2H ? 'H2H' : 'League'} n=${A.sampleSize}m (${A.wins}W-${A.losses}L)</div></div>
+                        <div class="ai-h2h-pill">${isH2H ? `STRICT H2H (${tc.h2h.total})` : `H2H (${tc.h2h.total})`}: ${tc.h2h.teamAWins}–${tc.h2h.teamBWins}</div>
+                        <div style="text-align:right;"><strong>${esc(B.name)}</strong><div class="ai-tbl-sub">${isH2H ? 'H2H' : 'League'} n=${B.sampleSize}m (${B.wins}W-${B.losses}L)</div></div>
+                    </div>
+                    ${metricRow('Batting Index', fmtVal(A.batRating, '/100'), fmtVal(B.batRating, '/100'))}
+                    ${metricRow('Bowling Index', fmtVal(A.bowlRating, '/100'), fmtVal(B.bowlRating, '/100'))}
+                    ${metricRow(isH2H ? 'H2H Avg Scored (RPO)' : 'League Avg Scored (RPO)', `${fmtVal(A.avgBat)} (${fmtVal(A.avgBatRPO)})`, `${fmtVal(B.avgBat)} (${fmtVal(B.avgBatRPO)})`)}
+                    ${metricRow(isH2H ? 'H2H Avg Conceded (RPO)' : 'League Avg Conceded (RPO)', `${fmtVal(A.avgBowlConceded)} (${fmtVal(A.avgBowlRPO)})`, `${fmtVal(B.avgBowlConceded)} (${fmtVal(B.avgBowlRPO)})`)}
+                    ${metricRow('Runs / Wicket Lost', fmtVal(A.runsPerWkt), fmtVal(B.runsPerWkt))}
+                    ${metricRow('Pace / Spin Wkts/M', `${fmtVal(A.paceSpin?.bowlPacePerMatch)}P / ${fmtVal(A.paceSpin?.bowlSpinPerMatch)}S`, `${fmtVal(B.paceSpin?.bowlPacePerMatch)}P / ${fmtVal(B.paceSpin?.bowlSpinPerMatch)}S`)}
+                    ${metricRow(isH2H ? 'H2H Form' : 'League Form (L5)', formBadges(A.recentForm), formBadges(B.recentForm))}
+                    ${h2hCardsHtml}
+                    ${!isH2H && tc.advantages.length ? `
+                        <div class="ai-reason-box" style="margin-top:9px;">
+                            <div class="ai-sub-h">Observed League Differences</div>
+                            <ul>${tc.advantages.map(a => `<li>${esc(a)}</li>`).join('')}</ul>
+                        </div>` : ''}`;
+            }
         }
 
         const body = state.openSections.teams ? `<div class="ai-acc-body">${content}</div>` : '';
-        return `<section class="ai-card">${sectionHeader('teams', '🏏', 'Team Comparison & H2H', tc?.available ? `n=${tc.teamA.sampleSize} vs n=${tc.teamB.sampleSize}` : 'Select Teams', 'actual', tc?.confidence)}${body}</section>`;
+        return `<section class="ai-card">${sectionHeader('teams', '🏏', 'Team Comparison & H2H', tc?.available ? `H2H:${tc.h2h.total} • Lg:${tc.teamA.sampleSize}v${tc.teamB.sampleSize}` : 'Select Teams', 'actual', tc?.confidence)}${body}</section>`;
     }
 
     function renderSimilaritySection(sim) {
@@ -786,7 +880,9 @@ export function createAIDashboard(containerEl) {
             league: state.activeFilters.league || '',
             venue: state.activeFilters.venue || '',
             pitchCondition: state.activeFilters.condition || 'All',
+            pitch: state.activeFilters.pitch || '',
             pitchTrack: state.activeFilters.pitchTrack || '',
+            team: state.activeFilters.team || '',
             teamA: state.setup.teamA,
             teamB: state.setup.teamB,
             tossMode: state.setup.tossMode
@@ -896,12 +992,130 @@ export function createAIDashboard(containerEl) {
             });
         });
 
+        containerEl.querySelectorAll('[data-tcmp-view]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.teamCmpView = btn.getAttribute('data-tcmp-view') || 'h2h';
+                render();
+            });
+        });
 
-        const askChatQuestion = (qText) => {
+        const clearDeepBtn = containerEl.querySelector('#aiClearDeepBtn');
+        if (clearDeepBtn) {
+            clearDeepBtn.addEventListener('click', () => {
+                state.deepReport = null;
+                render();
+            });
+        }
+
+        const deepBtn = containerEl.querySelector('#aiDeepReportBtn');
+        if (deepBtn) {
+            deepBtn.addEventListener('click', async () => {
+                if (state.deepReportBusy) return;
+                if (!hasGeminiApiKey()) {
+                    state.deepReport = {
+                        title: 'Gemini API Key Required',
+                        modelUsed: 'LOCAL',
+                        bullets: ['Kisi bhi match ke "🏏 Players" modal mein "🔑 Add AI Key" se apni free Gemini API key save karein.']
+                    };
+                    render();
+                    return;
+                }
+                state.deepReportBusy = true;
+                render();
+                const latest = computeCurrentAnalysis();
+                const briefContext = {
+                    leagueScope: latest.leagueScope,
+                    sampleSize: latest.sampleSize,
+                    venue: {
+                        avg1st: latest.venue.avg1st,
+                        avg2nd: latest.venue.avg2nd,
+                        parScore: latest.venue.parScore,
+                        bat1stWinPct: latest.venue.bat1stWinPct,
+                        chaseWinPct: latest.venue.chaseWinPct,
+                        high1st: latest.venue.high1st,
+                        low1st: latest.venue.low1st
+                    },
+                    pitch: {
+                        advantageLabel: latest.pitch.advantageLabel,
+                        pacePct: latest.pitch.pacePct,
+                        spinPct: latest.pitch.spinPct
+                    },
+                    chaseBands: latest.contextSplits?.chaseBands || [],
+                    teamComparison: latest.teams?.available ? {
+                        teamA: latest.teams.teamA.name,
+                        teamB: latest.teams.teamB.name,
+                        h2hTotal: latest.teams.h2h.total,
+                        h2hWins: `${latest.teams.h2h.teamAWins}-${latest.teams.h2h.teamBWins}`,
+                        h2hTeamAAvg: latest.teams.h2h.teamA?.avgBat ?? null,
+                        h2hTeamBAvg: latest.teams.h2h.teamB?.avgBat ?? null,
+                        leagueTeamAAvg: latest.teams.teamA.avgBat,
+                        leagueTeamBAvg: latest.teams.teamB.avgBat
+                    } : null,
+                    winProbability: latest.winProbability?.available ? {
+                        labelA: latest.winProbability.labelA,
+                        probA: latest.winProbability.probA,
+                        labelB: latest.winProbability.labelB,
+                        probB: latest.winProbability.probB
+                    } : null
+                };
+                const res = await askGeminiCricketAnalyst(
+                    'Give a crisp Hinglish executive match & trading brief strictly based on the verified PitchStats DB JSON provided (do not invent any number). Highlight toss edge, chase bands, pace vs spin, and H2H vs overall edge.',
+                    briefContext
+                );
+                state.deepReportBusy = false;
+                if (res.ok) {
+                    state.deepReport = { title: res.title, bullets: res.bullets, modelUsed: res.modelUsed };
+                } else {
+                    state.deepReport = { title: 'Gemini Brief Failed', modelUsed: 'ERROR', bullets: [res.reason || 'Try again in 10s.'] };
+                }
+                render();
+            });
+        }
+
+
+        const modeToggleBtn = containerEl.querySelector('#aiChatModeToggleBtn');
+        if (modeToggleBtn) {
+            modeToggleBtn.addEventListener('click', () => {
+                if (!hasGeminiApiKey()) {
+                    state.chatMessages.push({
+                        role: 'bot',
+                        source: 'local',
+                        title: 'Gemini API Key Required for General AI',
+                        bullets: [
+                            'General cricket & external player questions (jaise Virat Kohli) ke liye apna free Gemini API key save karein.',
+                            'Save path: Kisi bhi match par "🏏 Players" kholein -> "🔑 Add AI Key" -> Key paste & Save karein.'
+                        ]
+                    });
+                    render();
+                    return;
+                }
+                state.chatMode = state.chatMode === 'local' ? 'ai' : 'local';
+                render();
+            });
+        }
+
+        const clearChatBtn = containerEl.querySelector('#aiChatClearBtn');
+        if (clearChatBtn) {
+            clearChatBtn.addEventListener('click', () => {
+                state.chatMessages = [{
+                    role: 'bot',
+                    source: 'system',
+                    title: 'AI Cricket Analyst Ready',
+                    bullets: ['Chat cleared. Koi bhi player, matchup, pitch, ya match prediction poochhiye.']
+                }];
+                render();
+            });
+        }
+
+        const askChatQuestion = async (qText, opts = {}) => {
             const cleanQ = String(qText || '').trim();
-            if (!cleanQ) return;
+            if (!cleanQ || state.chatBusy) return;
             state.chatMessages.push({ role: 'user', text: cleanQ });
+
             const latestAnalysis = computeCurrentAnalysis();
+            const registryPlayers = typeof window.__getPlayerRegistryProfiles === 'function'
+                ? (window.__getPlayerRegistryProfiles() || [])
+                : [];
             const ctx = {
                 format: state.activeFilters.format || 'All',
                 league: state.activeFilters.league || '',
@@ -910,13 +1124,104 @@ export function createAIDashboard(containerEl) {
                 pitchTrack: state.activeFilters.pitchTrack || '',
                 teamA: state.setup.teamA,
                 teamB: state.setup.teamB,
-                tossMode: state.setup.tossMode
+                tossMode: state.setup.tossMode,
+                registryPlayers
             };
-            const reply = CricketAIEngine.answerCricketQuery(cleanQ, latestAnalysis, state.allMatches, ctx);
-            state.chatMessages.push({ role: 'bot', title: reply.title, bullets: reply.bullets });
-            if (state.chatMessages.length > 16) {
-                state.chatMessages = state.chatMessages.slice(-16);
+
+            const localReply = CricketAIEngine.answerCricketQuery(cleanQ, latestAnalysis, state.allMatches, ctx);
+            const useGemini = !opts.forceLocal
+                && state.chatMode !== 'local'
+                && hasGeminiApiKey()
+                && (typeof navigator === 'undefined' || navigator.onLine !== false);
+
+            if (!useGemini) {
+                state.chatMessages.push({
+                    role: 'bot',
+                    source: 'local',
+                    title: localReply.title,
+                    bullets: localReply.bullets
+                });
+                if (state.chatMessages.length > 18) state.chatMessages = state.chatMessages.slice(-18);
+                render();
+                const box = containerEl.querySelector('#aiChatScrollBox');
+                if (box) box.scrollTop = box.scrollHeight;
+                return;
             }
+
+            // Hybrid Real Gemini AI + Local DB grounding
+            state.chatBusy = true;
+            const thinkingMsg = {
+                role: 'bot',
+                source: 'thinking',
+                title: 'Gemini AI Analyst',
+                bullets: ['Aapke sawal + PitchStats DB ko analyze kar raha hai...']
+            };
+            state.chatMessages.push(thinkingMsg);
+            render();
+            const boxPre = containerEl.querySelector('#aiChatScrollBox');
+            if (boxPre) boxPre.scrollTop = boxPre.scrollHeight;
+
+            const dbContext = {
+                activeFilter: {
+                    league: state.activeFilters.league || 'All',
+                    venue: state.activeFilters.venue || 'All',
+                    format: state.activeFilters.format || 'All'
+                },
+                totalSavedMatches: state.allMatches.length,
+                localDbHasPlayer: localReply.intent === 'player' && !!localReply.matchedPlayerData,
+                matchedDbPlayer: localReply.matchedPlayerData || null,
+                localDbIntent: localReply.intent || null,
+                groundBaseline: latestAnalysis.venue?.sampleSize > 0 ? {
+                    sampleSize: latestAnalysis.venue.sampleSize,
+                    avg1st: latestAnalysis.venue.avg1st,
+                    avg2nd: latestAnalysis.venue.avg2nd,
+                    parScore: latestAnalysis.venue.parScore,
+                    bat1stWinPct: latestAnalysis.venue.bat1stWinPct,
+                    chaseWinPct: latestAnalysis.venue.chaseWinPct,
+                    pacePct: latestAnalysis.pitch?.pacePct ?? null,
+                    spinPct: latestAnalysis.pitch?.spinPct ?? null
+                } : null,
+                teamSetup: (state.setup.teamA || state.setup.teamB) ? {
+                    teamA: state.setup.teamA || null,
+                    teamB: state.setup.teamB || null,
+                    h2h: latestAnalysis.teams?.available ? latestAnalysis.teams.h2h : null
+                } : null
+            };
+
+            const priorHistory = state.chatMessages
+                .filter(m => m !== thinkingMsg && m.source !== 'system')
+                .slice(-5, -1)
+                .map(m => ({
+                    role: m.role,
+                    text: m.role === 'user' ? m.text : `${m.title || ''}: ${(m.bullets || []).slice(0, 2).join(' | ')}`
+                }));
+
+            const aiRes = await askGeminiCricketAnalyst(cleanQ, dbContext, { history: priorHistory });
+            state.chatBusy = false;
+            const tIdx = state.chatMessages.indexOf(thinkingMsg);
+            if (tIdx !== -1) state.chatMessages.splice(tIdx, 1);
+
+            if (aiRes.ok) {
+                state.chatMessages.push({
+                    role: 'bot',
+                    source: 'gemini',
+                    modelUsed: aiRes.modelUsed,
+                    title: aiRes.title,
+                    bullets: aiRes.bullets
+                });
+            } else {
+                state.chatMessages.push({
+                    role: 'bot',
+                    source: 'local',
+                    title: localReply.title,
+                    bullets: [
+                        ...localReply.bullets,
+                        `AI Note: ${aiRes.reason || 'Gemini unavailable'} — Local DB fallback dikhaya gaya.`
+                    ]
+                });
+            }
+
+            if (state.chatMessages.length > 18) state.chatMessages = state.chatMessages.slice(-18);
             render();
             const box = containerEl.querySelector('#aiChatScrollBox');
             if (box) box.scrollTop = box.scrollHeight;
@@ -924,7 +1229,9 @@ export function createAIDashboard(containerEl) {
 
         containerEl.querySelectorAll('[data-chat-q]').forEach(btn => {
             btn.addEventListener('click', () => {
-                askChatQuestion(btn.getAttribute('data-chat-q'));
+                askChatQuestion(btn.getAttribute('data-chat-q'), {
+                    forceLocal: btn.getAttribute('data-chip-local') === '1'
+                });
             });
         });
 
@@ -986,9 +1293,24 @@ export function createAIDashboard(containerEl) {
 
     return {
         update({ allMatches, filteredMatches, activeFilters }) {
+            const prevLeague = state.activeFilters?.league || '';
+            const prevFmt = state.activeFilters?.format || 'All';
             state.allMatches = Array.isArray(allMatches) ? allMatches : [];
             state.filteredMatches = Array.isArray(filteredMatches) ? filteredMatches : [];
             state.activeFilters = activeFilters || {};
+            const validTeams = new Set(getUniqueTeams());
+            if (state.setup.teamA && !validTeams.has(state.setup.teamA)) {
+                state.setup.teamA = '';
+                state.setup.tossMode = 'neutral';
+            }
+            if (state.setup.teamB && !validTeams.has(state.setup.teamB)) {
+                state.setup.teamB = '';
+                state.setup.tossMode = 'neutral';
+            }
+            if (prevLeague !== (state.activeFilters.league || '') || prevFmt !== (state.activeFilters.format || 'All')) {
+                state.deepReport = null;
+                state.teamCmpView = 'auto';
+            }
             render();
         }
     };

@@ -31,7 +31,7 @@ import {
 
 import { parseFallOfWicketRow } from './ocr-fow-engine.js?v=127';
 import { mergeAndValidateExtractions } from './ocr-validator.js?v=136';
-import { scanScreenshotWithGeminiApi, testGeminiApiKey, hasGeminiApiKey, getSavedGeminiApiKey, setSavedGeminiApiKey, clearSavedGeminiApiKey, clearGeminiCaches } from './ocr-gemini.js?v=127';
+import { scanScreenshotWithGeminiApi, testGeminiApiKey, hasGeminiApiKey, getSavedGeminiApiKey, setSavedGeminiApiKey, clearSavedGeminiApiKey, clearGeminiCaches } from './ocr-gemini.js?v=140';
 export { testGeminiApiKey, hasGeminiApiKey, getSavedGeminiApiKey, setSavedGeminiApiKey, clearSavedGeminiApiKey, clearGeminiCaches };
 import { learnFromGeminiFrame, learnLayoutPriors, applyLearnedCorrectionsToFrame, learnFromUserSave, getOcrBrainSummary, resetOcrBrain } from './ocr-learner.js?v=127';
 export { learnFromUserSave, getOcrBrainSummary, resetOcrBrain };

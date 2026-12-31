@@ -23,7 +23,7 @@ import {
 } from './ocr-layout.js?v=127';
 import { parseCricketOverBall, getPhaseKeyForOverBall } from './ocr-fow-engine.js?v=127';
 
-export const GEMINI_MODULE_VERSION = 'v134';
+export const GEMINI_MODULE_VERSION = 'v140';
 export const GEMINI_API_KEY_STORAGE = 'pitchstats_gemini_api_key_v1';
 export const GEMINI_MODEL_CACHE_KEY = 'pitchstats_gemini_active_model_v3';
 export const GEMINI_CFG_CACHE_KEY = 'pitchstats_gemini_cfg_map_v3';
@@ -1258,3 +1258,165 @@ export async function scanScreenshotWithGeminiApi(file, options = {}) {
         return { ok: false, fallbackReason: `[${GEMINI_MODULE_VERSION}] Gemini AI error (${err?.message || err})` };
     }
 }
+
+/**
+ * PitchStats Pro V140 — Real Gemini AI Cricket Analyst Chat (`askGeminiCricketAnalyst`)
+ * - Reuses the user's saved Gemini API key, cached fastest model, and thinking-off config.
+ * - Grounded in real Local DB context when available, and accurately answers ANY cricket
+ *   question (e.g., Virat Kohli, matchups, tactics, rules) when a player is not in Local DB.
+ * - Never fabricates Local DB numbers.
+ */
+export async function askGeminiCricketAnalyst(question, dbContext = {}, options = {}) {
+    const cleanQ = String(question || '').trim();
+    if (!cleanQ) return { ok: false, reason: 'Empty question' };
+
+    const apiKey = String(options.apiKey || getSavedGeminiApiKey() || '').trim();
+    if (!apiKey) return { ok: false, reason: 'no_api_key' };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return { ok: false, reason: 'Device offline' };
+    }
+
+    const t0 = nowMs();
+    const timeoutMs = Number(options.timeoutMs) || 16000;
+    const history = Array.isArray(options.history) ? options.history.slice(-4) : [];
+
+    // Build candidate list from healthy cached models first (zero discovery delay)
+    const candidates = [];
+    const addCand = (m) => {
+        const c = String(m || '').replace(/^models\//i, '').trim();
+        if (c && !/gemini-(?:1\.|2\.0)/i.test(c) && !candidates.includes(c)) candidates.push(c);
+    };
+    const cachedModel = getCachedGeminiModel();
+    const listCache = safeReadJson(GEMINI_LIST_CACHE_KEY, null);
+    const cachedList = (listCache && Array.isArray(listCache.models)) ? listCache.models : [];
+    if (cachedModel && !isModelCoolingDown(cachedModel)) addCand(cachedModel);
+    for (const m of cachedList) { if (!isModelCoolingDown(m)) addCand(m); }
+    for (const m of FALLBACK_GEMINI_MODELS) { if (!isModelCoolingDown(m)) addCand(m); }
+
+    if (candidates.length === 0) {
+        const disc = await discoverAvailableGeminiModels(apiKey);
+        for (const m of disc.models.slice(0, 4)) addCand(m);
+    }
+
+    const historyTxt = history.length
+        ? `\nRecent conversation:\n${history.map(h => `${h.role === 'user' ? 'User' : 'Analyst'}: ${h.text}`).join('\n')}`
+        : '';
+
+    const systemPrompt = `You are PitchStats Pro's expert Cricket Analyst AI.
+Answer the user's cricket question directly, accurately, and concisely.
+
+STRICT RULES:
+1. Language: Match the user's language (if Romanized Hindi/Hinglish, reply in crisp Hinglish; if English, reply in Indian English).
+2. Local DB Honesty: You are given JSON context from the user's saved PitchStats Pro database below.
+   - If dbContext.localDbHasPlayer is true, cite those EXACT saved DB numbers for the user's database stats — never alter or invent DB numbers.
+   - If the user asks about a player/team NOT in their saved DB (for example "Virat" / Virat Kohli when dbContext.localDbHasPlayer is false), clearly mention in bullet 1 that their saved PitchStats DB has no match record for that player yet, AND then give a genuinely helpful, accurate cricket analysis of that player/topic using your cricket knowledge!
+   - NEVER ignore the user's question and NEVER dump generic ground baseline stats unless the user actually asked about the ground/match prediction.
+3. Format: Return STRICT JSON only with this schema:
+   {"title":"Short crisp title (max 52 chars)","bullets":["Bullet 1","Bullet 2","Bullet 3","Bullet 4"]}
+   Provide 3 to 6 crisp, high-value analytical bullets (no markdown asterisks/bolding inside bullets).
+
+User's PitchStats Local DB Context JSON:
+${JSON.stringify(dbContext)}${historyTxt}
+
+User Question: ${cleanQ}`;
+
+    const errors = [];
+    let hitRateLimit = false;
+
+    for (const model of candidates.slice(0, 3)) {
+        const presets = getGenConfigPresetOrder(model);
+        for (let pi = 0; pi < presets.length; pi++) {
+            const preset = presets[pi];
+            const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            let timedOut = false;
+            const timer = controller ? setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs) : null;
+
+            try {
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+                const resp = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: systemPrompt }] }],
+                        generationConfig: buildGenConfig(preset, 800)
+                    }),
+                    ...(controller ? { signal: controller.signal } : {})
+                });
+                if (timer) clearTimeout(timer);
+
+                if (!resp.ok) {
+                    const errJson = await resp.json().catch(() => ({}));
+                    const msg = errJson?.error?.message || `HTTP ${resp.status}`;
+                    if (resp.status === 401 || resp.status === 403 || /api[_\s]?key/i.test(msg)) {
+                        return { ok: false, reason: `Invalid API key (${resp.status})` };
+                    }
+                    if (resp.status === 400 && pi < presets.length - 1) continue;
+                    if (resp.status === 429) {
+                        hitRateLimit = true;
+                        const waitMs = parseRetryAfterMs(msg);
+                        markModelCooldown(model, waitMs > 0 ? waitMs : 35000);
+                        errors.push(`${model} (429 rate-limit)`);
+                    } else {
+                        errors.push(`${model} (${resp.status})`);
+                    }
+                    break;
+                }
+
+                const data = await resp.json();
+                const partsArr = data?.candidates?.[0]?.content?.parts || [];
+                const rawText = partsArr.filter(p => !p.thought).map(p => p.text || '').join('\n').trim()
+                    || partsArr.map(p => p.text || '').join('\n').trim();
+                if (!rawText) {
+                    errors.push(`${model}: empty response`);
+                    break;
+                }
+
+                let parsed = null;
+                try {
+                    parsed = JSON.parse(stripJsonFences(rawText));
+                } catch (parseErr) {
+                    // Graceful plain-text fallback if model returned non-JSON text
+                    const lines = rawText.split(/\n+/).map(l => l.replace(/^[\-\*•\d\.\)\s]+/, '').trim()).filter(Boolean);
+                    if (lines.length > 0) {
+                        parsed = { title: `AI Cricket Analyst • ${cleanQ.slice(0, 28)}`, bullets: lines.slice(0, 6) };
+                    }
+                }
+
+                if (!parsed || !Array.isArray(parsed.bullets) || parsed.bullets.length === 0) {
+                    errors.push(`${model}: malformed reply`);
+                    break;
+                }
+
+                setCachedGeminiModel(model);
+                setCachedCfgPreset(model, preset);
+                clearModelCooldown(model);
+                return {
+                    ok: true,
+                    title: String(parsed.title || 'AI Cricket Analyst').trim(),
+                    bullets: parsed.bullets.map(b => String(b || '').trim()).filter(Boolean).slice(0, 7),
+                    modelUsed: model,
+                    durationMs: Math.round(nowMs() - t0)
+                };
+            } catch (err) {
+                if (timer) clearTimeout(timer);
+                if (timedOut) {
+                    markModelCooldown(model, 45000);
+                    errors.push(`${model} (timeout)`);
+                } else {
+                    errors.push(`${model} (${err?.message || 'network'})`);
+                }
+                break;
+            }
+        }
+        if (hitRateLimit) break;
+    }
+
+    return {
+        ok: false,
+        rateLimited: hitRateLimit,
+        reason: hitRateLimit
+            ? 'Free-tier API limit (429) hit — 10-15s ruk kar dubara try karein'
+            : (errors[0] || 'Gemini AI unreachable')
+    };
+}
+
