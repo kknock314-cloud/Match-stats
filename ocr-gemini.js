@@ -23,7 +23,7 @@ import {
 } from './ocr-layout.js?v=127';
 import { parseCricketOverBall, getPhaseKeyForOverBall } from './ocr-fow-engine.js?v=127';
 
-export const GEMINI_MODULE_VERSION = 'v127';
+export const GEMINI_MODULE_VERSION = 'v134';
 export const GEMINI_API_KEY_STORAGE = 'pitchstats_gemini_api_key_v1';
 export const GEMINI_MODEL_CACHE_KEY = 'pitchstats_gemini_active_model_v3';
 export const GEMINI_CFG_CACHE_KEY = 'pitchstats_gemini_cfg_map_v3';
@@ -115,6 +115,13 @@ function isModelCoolingDown(modelId) {
     const map = safeReadJson(GEMINI_COOLDOWN_KEY, {});
     const until = Number(map[modelId]) || 0;
     return until > Date.now();
+}
+
+function parseRetryAfterMs(errMsg) {
+    const m = String(errMsg || '').match(/retry\s+in\s+([0-9]+(?:\.[0-9]+)?)s/i);
+    if (!m) return 0;
+    const sec = parseFloat(m[1]);
+    return Number.isFinite(sec) && sec > 0 ? Math.min(45000, Math.ceil(sec * 1000) + 400) : 0;
 }
 
 function markModelCooldown(modelId, durationMs = MODEL_COOLDOWN_MS) {
@@ -924,10 +931,16 @@ async function executeModelExtraction({ model, apiKey, promptText, imgPayload, o
                     retries++;
                     continue;
                 }
-                if (resp.status === 429 || resp.status === 503 || resp.status === 504) {
-                    markModelCooldown(model);
+                const retryAfterMs = resp.status === 429 ? parseRetryAfterMs(msg) : 0;
+                if (resp.status === 429) {
+                    markModelCooldown(model, retryAfterMs > 0 ? retryAfterMs : 35000);
+                } else if (resp.status === 503 || resp.status === 504) {
+                    markModelCooldown(model, 45000);
                 }
-                return { ok: false, model, status: resp.status, error: `${model} (${resp.status}): ${msg}`, recommended: rec, retries };
+                const shortMsg = resp.status === 429
+                    ? `${model} (429 rate-limit${retryAfterMs ? `, retry ${(retryAfterMs/1000).toFixed(1)}s` : ''})`
+                    : `${model} (${resp.status}): ${msg}`;
+                return { ok: false, model, status: resp.status, isRateLimit: resp.status === 429, retryAfterMs, error: shortMsg, recommended: rec, retries };
             }
 
             const data = await resp.json();
@@ -1068,8 +1081,10 @@ export async function scanScreenshotWithGeminiApi(file, options = {}) {
 
         // ---- STEP 1: Primary + Smart Hedged Backup Race (at 6.5s) ----
         const primaryModel = candidates[0];
-        const backupModel = candidates[1] || null;
+        const backupModel = candidates.slice(1).find(m => !isModelCoolingDown(m)) || null;
         const tried = new Set();
+        let hitRateLimit = false;
+        let maxRetryAfterMs = 0;
 
         if (primaryModel && nowMs() < deadlineMs - 1500) {
             tried.add(primaryModel);
@@ -1109,23 +1124,28 @@ export async function scanScreenshotWithGeminiApi(file, options = {}) {
                             done({ fatalAuthError: res.fatalAuthError });
                             return;
                         }
+                        if (res.isRateLimit) {
+                            hitRateLimit = true;
+                            if ((res.retryAfterMs || 0) > maxRetryAfterMs) maxRetryAfterMs = res.retryAfterMs;
+                        }
                         if (res.error && res.error !== 'cancelled') errors.push(res.error);
                         if (res.recommended && !tried.has(res.recommended)) {
                             candidates.splice(1, 0, res.recommended);
                         }
                         pending--;
-                        if (!backupStarted && candidates.some(m => !tried.has(m)) && !userSignal?.aborted && nowMs() < deadlineMs - 2000) {
-                            launchBackup(true);
+                        const nextFailover = candidates.find(m => !tried.has(m) && !isModelCoolingDown(m));
+                        if (!backupStarted && !res.isRateLimit && nextFailover && !userSignal?.aborted && nowMs() < deadlineMs - 2000) {
+                            launchBackup(true, nextFailover);
                             return;
                         }
                         if (pending <= 0) done({ winner: null });
                     };
 
-                    const launchBackup = (isFailover = false) => {
+                    const launchBackup = (isFailover = false, forcedModel = null) => {
                         if (hedgeTimer) { clearTimeout(hedgeTimer); hedgeTimer = null; }
-                        const nextModel = (backupModel && !tried.has(backupModel))
+                        const nextModel = forcedModel || ((backupModel && !tried.has(backupModel) && !isModelCoolingDown(backupModel))
                             ? backupModel
-                            : candidates.find(m => !tried.has(m));
+                            : candidates.find(m => !tried.has(m) && !isModelCoolingDown(m)));
                         if (backupStarted || settled || !nextModel) return;
                         backupStarted = true;
                         tried.add(nextModel);
@@ -1177,7 +1197,8 @@ export async function scanScreenshotWithGeminiApi(file, options = {}) {
 
         for (const model of candidates) {
             if (userSignal?.aborted) return { ok: false, cancelled: true, fallbackReason: 'Scan cancelled' };
-            if (tried.has(model) || tried.size >= 5) continue;
+            if (tried.has(model) || tried.size >= 4) continue;
+            if (isModelCoolingDown(model) && !hitRateLimit) continue;
             if (nowMs() >= deadlineMs - 2000) break;
             tried.add(model);
             emit(`${prefix} • Trying ${model}...`);
@@ -1190,16 +1211,47 @@ export async function scanScreenshotWithGeminiApi(file, options = {}) {
             totalRetries += (res.retries || 0);
             if (res.ok) return finishSuccess(res);
             if (res.fatalAuthError) return { ok: false, fallbackReason: res.fatalAuthError };
+            if (res.isRateLimit) {
+                hitRateLimit = true;
+                if ((res.retryAfterMs || 0) > maxRetryAfterMs) maxRetryAfterMs = res.retryAfterMs;
+            }
             if (res.error && res.error !== 'cancelled') errors.push(res.error);
+        }
+
+        // Single polite free-tier RPM retry when Google specifies a short wait (<= 12s)
+        if (hitRateLimit && maxRetryAfterMs > 0 && maxRetryAfterMs <= 12000 && !userSignal?.aborted) {
+            const retryModel = primaryModel || candidates[0];
+            if (retryModel) {
+                emit(`${prefix} • Free-tier rate limit, retrying in ${(maxRetryAfterMs / 1000).toFixed(1)}s...`);
+                await new Promise(r => setTimeout(r, maxRetryAfterMs));
+                if (!userSignal?.aborted) {
+                    clearModelCooldown(retryModel);
+                    const res = await executeModelExtraction({
+                        model: retryModel, apiKey, promptText, imgPayload, options,
+                        maxOutputTokens, attemptTimeoutMs: ATTEMPT_TIMEOUT_MS,
+                        externalSignal: userSignal,
+                        deadlineMs: nowMs() + ATTEMPT_TIMEOUT_MS + 1000
+                    });
+                    totalRetries += (res.retries || 0) + 1;
+                    if (res.ok) return finishSuccess(res);
+                    if (res.fatalAuthError) return { ok: false, fallbackReason: res.fatalAuthError };
+                    if (res.error && res.error !== 'cancelled') errors.unshift(res.error);
+                }
+            }
         }
 
         if (userSignal?.aborted) return { ok: false, cancelled: true, fallbackReason: 'Scan cancelled' };
         const durSec = ((nowMs() - t0) / 1000).toFixed(1);
-        const primaryErr = errors[0] || `Timed out after ${durSec}s`;
+        const uniqueErrs = [...new Set(errors)];
+        const primaryErr = hitRateLimit
+            ? `Free-tier RPM limit (5/min) hit${maxRetryAfterMs ? ` • retry ~${Math.ceil(maxRetryAfterMs/1000)}s` : ''} — ${uniqueErrs[0] || 'quota exceeded'}`
+            : (uniqueErrs[0] || `Timed out after ${durSec}s`);
         return {
             ok: false,
+            rateLimited: hitRateLimit,
+            retryAfterMs: maxRetryAfterMs,
             durationMs: Math.round(nowMs() - t0),
-            fallbackReason: `[${GEMINI_MODULE_VERSION}] Gemini AI failed in ${durSec}s (${primaryErr})`
+            fallbackReason: `[${GEMINI_MODULE_VERSION}] ${primaryErr} (${durSec}s)`
         };
     } catch (err) {
         if (userSignal?.aborted) return { ok: false, cancelled: true, fallbackReason: 'Scan cancelled' };

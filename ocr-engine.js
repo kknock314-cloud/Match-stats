@@ -564,8 +564,8 @@ export function scanScorecardScreenshots(files, options = {}) {
         let anyHedged = false;
         let totalRetries = 0;
 
-        // Parallel batch scanning (up to 3 concurrent API calls) for 3-4x faster multi-SS extraction!
-        const BATCH_SIZE = 3;
+        // Sequential for multi-SS to respect Gemini free-tier RPM limits; hedged race handles single-SS speed
+        const BATCH_SIZE = 1;
         const indexedFrames = new Array(list.length);
         for (let start = 0; start < list.length; start += BATCH_SIZE) {
             if (signal?.aborted) { wasCancelled = true; break; }
