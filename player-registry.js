@@ -537,6 +537,10 @@ export function createPlayerRegistry({
 
         const existing = findPlayer(entry);
         if (existing) {
+            // V137: Verified (complete) player profiles are strictly locked outside Profile Edit modal!
+            if (getProfileCompletionStatus(existing).isComplete) {
+                return existing;
+            }
             const incomingKey = normalizeNameKey(cleanName);
             const existingKey = normalizeNameKey(existing.name);
             let dirty = false;

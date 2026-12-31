@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pitchstats-v136-strict-extras-math';
-const OCR_ASSET_CACHE = 'pitchstats-v136-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v137-verified-player-lock';
+const OCR_ASSET_CACHE = 'pitchstats-v137-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

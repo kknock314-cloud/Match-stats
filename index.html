@@ -3698,6 +3698,28 @@
             align-items: center;
             gap: 6px;
         }
+
+        .crex-player-card input.is-verified-locked {
+            opacity: 0.92;
+            cursor: default;
+            border-color: rgba(56, 189, 248, 0.24);
+            background: rgba(15, 23, 42, 0.72);
+            color: #f8fafc;
+        }
+        .crex-flag-btn.c-bowl-type-btn.is-locked {
+            cursor: not-allowed;
+            opacity: 0.92;
+            position: relative;
+        }
+        .crex-flag-btn.c-bowl-type-btn.is-locked::after {
+            content: '🔒';
+            font-size: 8.5px;
+            margin-left: 3px;
+            opacity: 0.85;
+        }
+        .c-pid-chip.is-clickable {
+            cursor: pointer;
+        }
     </style>
 </head>
 <body>
@@ -4051,7 +4073,7 @@
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
                 <button type="button" class="pr-btn-secondary" id="ocrCancelScanBtn" style="display:none;padding:4px 8px;font-size:10px;border-color:rgba(248,113,113,0.55);color:#fca5a5;">✕ Cancel</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V136 Turbo API-Only Scanner (Gemini AI + Strict Extras & Math Gate)</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V137 Turbo API-Only Scanner (Gemini AI + Verified Player Lock)</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -4517,7 +4539,7 @@
         });
         const VERIFIED_TICK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z"/><path fill="#ffffff" d="M10.54 16.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/></svg>';
         try {
-            const plMod = await import("./player-registry.js?v=133");
+            const plMod = await import("./player-registry.js?v=137");
             if (typeof plMod.createPlayerRegistry === "function") {
                 createPlayerRegistry = plMod.createPlayerRegistry;
             }
@@ -5255,6 +5277,10 @@
 
         function attachYtSearchSuggest(inputEl, listEl, getTeamNameFn, roleKind, onSelectCallback = null) {
             const renderSuggestions = () => {
+                if (inputEl.readOnly || inputEl.classList.contains('is-verified-locked')) {
+                    listEl.style.display = 'none';
+                    return;
+                }
                 const query = inputEl.value.trim().toLowerCase();
                 const teamName = getTeamNameFn();
                 const teamPool = getTeamSuggestedPlayers(teamName, roleKind);
@@ -5471,6 +5497,22 @@
                 refreshSR();
             }));
             card.querySelector('.crex-remove-btn').addEventListener('click', () => card.remove());
+            const batNameInp = card.querySelector('.c-bat-name');
+            const applyBatVerifiedLock = (prof) => {
+                const isSet = !!(prof && playerRegistry.isProfileComplete?.(prof.playerId));
+                card.dataset.verifiedLocked = isSet ? '1' : '0';
+                if (batNameInp) {
+                    batNameInp.readOnly = isSet;
+                    batNameInp.classList.toggle('is-verified-locked', isSet);
+                    batNameInp.title = isSet ? 'Locked (Verified Player) — edit in Profile only' : '';
+                    if (isSet && prof?.name) batNameInp.value = prof.name;
+                }
+                const chip = card.querySelector('.c-pid-chip');
+                if (chip) {
+                    chip.classList.toggle('is-clickable', !!prof);
+                    chip.title = prof ? 'Tap to open Player Profile' : '';
+                }
+            };
             const syncBatPid = (nm, pidOverride = null) => {
                 const prof = pidOverride ? playerRegistry.getById(pidOverride) : playerRegistry.findPlayer(nm);
                 const chip = card.querySelector('.c-pid-chip');
@@ -5480,19 +5522,32 @@
                     const isSet = !!playerRegistry.isProfileComplete?.(prof.playerId);
                     if (chip) { chip.innerHTML = `ID ${prof.playerId}${isSet ? `<span class="pl-set-sign is-sm" title="Verified Profile">${VERIFIED_TICK_SVG}</span>` : ''}`; chip.style.color = isSet ? '#38bdf8' : '#fde047'; }
                     if (vIcon) vIcon.style.display = isSet ? 'inline-flex' : 'none';
+                    applyBatVerifiedLock(prof);
                 } else {
                     delete card.dataset.playerId;
                     if (chip) { chip.textContent = 'New ID'; chip.style.color = '#94a3b8'; }
                     if (vIcon) vIcon.style.display = 'none';
+                    applyBatVerifiedLock(null);
                 }
             };
-            card.querySelector('.c-name-verified')?.addEventListener('click', (e) => {
+            const openBatProfile = (e) => {
                 e.stopPropagation();
-                const pid = card.dataset.playerId ? Number(card.dataset.playerId) : card.querySelector('.c-bat-name')?.value?.trim();
+                const pid = card.dataset.playerId ? Number(card.dataset.playerId) : batNameInp?.value?.trim();
                 if (pid) openPlayerProfileById(pid);
+            };
+            card.querySelector('.c-name-verified')?.addEventListener('click', openBatProfile);
+            card.querySelector('.c-pid-chip')?.addEventListener('click', openBatProfile);
+            batNameInp?.addEventListener('click', () => {
+                if (card.dataset.verifiedLocked === '1') {
+                    showToast('🔒 Verified player locked — edit karne ke liye profile (ID / ✓) par tap karein');
+                }
             });
-            card.querySelector('.c-bat-name').addEventListener('change', (e) => syncBatPid(e.target.value));
-            attachYtSearchSuggest(card.querySelector('.c-bat-name'), card.querySelector('.yt-suggest-list'), getTeamNameFn, 'bat', (chosen, pid) => syncBatPid(chosen, pid));
+            batNameInp.addEventListener('change', (e) => {
+                if (card.dataset.verifiedLocked === '1') return;
+                syncBatPid(e.target.value);
+            });
+            attachYtSearchSuggest(batNameInp, card.querySelector('.yt-suggest-list'), getTeamNameFn, 'bat', (chosen, pid) => syncBatPid(chosen, pid));
+            applyBatVerifiedLock(data.playerId ? playerRegistry.getById?.(data.playerId) : (data.profileComplete ? data : null));
             refreshSR();
             return card;
         }
@@ -5541,20 +5596,46 @@
                 const oVal = card.querySelector('.c-bowl-ov').value;
                 card.querySelector('.c-bowl-econ').textContent = calcEconomy(rVal, oVal);
             };
+            const bowlNameInp = card.querySelector('.c-bowl-name');
             const typeBtn = card.querySelector('.c-bowl-type-btn');
-            const applyBowlRole = (roleKey) => {
+            const applyBowlRole = (roleKey, isLockedOverride = null) => {
                 const normalized = roleKey === 'spin' ? 'spin' : 'pace';
+                const locked = isLockedOverride !== null ? !!isLockedOverride : (card.dataset.verifiedLocked === '1');
                 card.dataset.bowlType = normalized;
                 typeBtn.textContent = normalized === 'spin' ? 'Spinner' : 'Faster';
-                typeBtn.className = `crex-flag-btn c-bowl-type-btn ${normalized === 'spin' ? 'is-spin' : 'is-pace'}`;
+                typeBtn.className = `crex-flag-btn c-bowl-type-btn ${normalized === 'spin' ? 'is-spin' : 'is-pace'}${locked ? ' is-locked' : ''}`;
+                typeBtn.title = locked ? 'Locked (Verified Player) — change in Profile only' : 'Toggle Faster / Spinner';
+            };
+            const applyBowlVerifiedLock = (prof) => {
+                const isSet = !!(prof && playerRegistry.isProfileComplete?.(prof.playerId));
+                card.dataset.verifiedLocked = isSet ? '1' : '0';
+                if (bowlNameInp) {
+                    bowlNameInp.readOnly = isSet;
+                    bowlNameInp.classList.toggle('is-verified-locked', isSet);
+                    bowlNameInp.title = isSet ? 'Locked (Verified Player) — edit in Profile only' : '';
+                    if (isSet && prof?.name) bowlNameInp.value = prof.name;
+                }
+                const targetRole = (prof && (prof.bowlType === 'spin' || prof.bowlType === 'pace'))
+                    ? prof.bowlType
+                    : (card.dataset.bowlType === 'spin' ? 'spin' : 'pace');
+                applyBowlRole(targetRole, isSet);
+                const chip = card.querySelector('.c-pid-chip');
+                if (chip) {
+                    chip.classList.toggle('is-clickable', !!prof);
+                    chip.title = prof ? 'Tap to open Player Profile' : '';
+                }
             };
             typeBtn.addEventListener('click', () => {
-                applyBowlRole(card.dataset.bowlType === 'spin' ? 'pace' : 'spin');
+                if (card.dataset.verifiedLocked === '1') {
+                    showToast('🔒 Verified player — Faster/Spinner sirf Profile mein change hoga');
+                    return;
+                }
+                applyBowlRole(card.dataset.bowlType === 'spin' ? 'pace' : 'spin', false);
             });
             card.querySelectorAll('.c-bowl-r, .c-bowl-ov').forEach(inp => inp.addEventListener('input', refreshEcon));
             card.querySelector('.crex-remove-btn').addEventListener('click', () => card.remove());
             attachYtSearchSuggest(
-                card.querySelector('.c-bowl-name'),
+                bowlNameInp,
                 card.querySelector('.yt-suggest-list'),
                 getTeamNameFn,
                 'bowl',
@@ -5567,17 +5648,24 @@
                         const isSet = !!playerRegistry.isProfileComplete?.(prof.playerId);
                         if (chip) { chip.innerHTML = `ID ${prof.playerId}${isSet ? `<span class="pl-set-sign is-sm" title="Verified Profile">${VERIFIED_TICK_SVG}</span>` : ''}`; chip.style.color = isSet ? '#38bdf8' : '#fde047'; }
                         if (vIcon) vIcon.style.display = isSet ? 'inline-flex' : 'none';
-                        if (prof.bowlType === 'spin' || prof.bowlType === 'pace') applyBowlRole(prof.bowlType);
+                        applyBowlVerifiedLock(prof);
                     } else {
                         delete card.dataset.playerId;
                         if (chip) { chip.textContent = 'New ID'; chip.style.color = '#94a3b8'; }
                         if (vIcon) vIcon.style.display = 'none';
+                        applyBowlVerifiedLock(null);
                         const detected = findBowlerRecordedType(chosenName);
-                        if (detected) applyBowlRole(detected);
+                        if (detected) applyBowlRole(detected, false);
                     }
                 }
             );
-            card.querySelector('.c-bowl-name')?.addEventListener('change', (e) => {
+            bowlNameInp?.addEventListener('click', () => {
+                if (card.dataset.verifiedLocked === '1') {
+                    showToast('🔒 Verified player locked — edit karne ke liye profile (ID / ✓) par tap karein');
+                }
+            });
+            bowlNameInp?.addEventListener('change', (e) => {
+                if (card.dataset.verifiedLocked === '1') return;
                 const prof = playerRegistry.findPlayer(e.target.value);
                 const chip = card.querySelector('.c-pid-chip');
                 const vIcon = card.querySelector('.c-name-verified');
@@ -5586,17 +5674,22 @@
                     const isSet = !!playerRegistry.isProfileComplete?.(prof.playerId);
                     if (chip) { chip.innerHTML = `ID ${prof.playerId}${isSet ? `<span class="pl-set-sign is-sm" title="Verified Profile">${VERIFIED_TICK_SVG}</span>` : ''}`; chip.style.color = isSet ? '#38bdf8' : '#fde047'; }
                     if (vIcon) vIcon.style.display = isSet ? 'inline-flex' : 'none';
+                    applyBowlVerifiedLock(prof);
                 } else {
                     delete card.dataset.playerId;
                     if (chip) { chip.textContent = 'New ID'; chip.style.color = '#94a3b8'; }
                     if (vIcon) vIcon.style.display = 'none';
+                    applyBowlVerifiedLock(null);
                 }
             });
-            card.querySelector('.c-name-verified')?.addEventListener('click', (e) => {
+            const openBowlProfile = (e) => {
                 e.stopPropagation();
-                const pid = card.dataset.playerId ? Number(card.dataset.playerId) : card.querySelector('.c-bowl-name')?.value?.trim();
+                const pid = card.dataset.playerId ? Number(card.dataset.playerId) : bowlNameInp?.value?.trim();
                 if (pid) openPlayerProfileById(pid);
-            });
+            };
+            card.querySelector('.c-name-verified')?.addEventListener('click', openBowlProfile);
+            card.querySelector('.c-pid-chip')?.addEventListener('click', openBowlProfile);
+            applyBowlVerifiedLock(data.playerId ? playerRegistry.getById?.(data.playerId) : (data.profileComplete ? data : null));
             refreshEcon();
             return card;
         }
@@ -5606,7 +5699,8 @@
             if (!modal || modal.style.display === 'none') return;
             ['inn1BattersRows', 'inn2BattersRows'].forEach(cid => {
                 document.getElementById(cid)?.querySelectorAll('.crex-bat-row').forEach(row => {
-                    const nm = row.querySelector('.c-bat-name')?.value || '';
+                    const nameInp = row.querySelector('.c-bat-name');
+                    const nm = nameInp?.value || '';
                     const pid = row.dataset.playerId ? Number(row.dataset.playerId) : null;
                     const prof = (pid ? playerRegistry.getById?.(pid) : null) || playerRegistry.findPlayer?.(nm);
                     const chip = row.querySelector('.c-pid-chip');
@@ -5614,22 +5708,55 @@
                     if (prof) {
                         row.dataset.playerId = String(prof.playerId);
                         const isSet = !!playerRegistry.isProfileComplete?.(prof.playerId);
-                        if (chip) { chip.innerHTML = `ID ${prof.playerId}${isSet ? `<span class="pl-set-sign is-sm" title="Verified Profile">${VERIFIED_TICK_SVG}</span>` : ''}`; chip.style.color = isSet ? '#38bdf8' : '#fde047'; }
+                        row.dataset.verifiedLocked = isSet ? '1' : '0';
+                        if (nameInp) {
+                            nameInp.readOnly = isSet;
+                            nameInp.classList.toggle('is-verified-locked', isSet);
+                            nameInp.title = isSet ? 'Locked (Verified Player) — edit in Profile only' : '';
+                            if (isSet && prof.name) nameInp.value = prof.name;
+                        }
+                        if (chip) {
+                            chip.innerHTML = `ID ${prof.playerId}${isSet ? `<span class="pl-set-sign is-sm" title="Verified Profile">${VERIFIED_TICK_SVG}</span>` : ''}`;
+                            chip.style.color = isSet ? '#38bdf8' : '#fde047';
+                            chip.classList.add('is-clickable');
+                        }
                         if (vIcon) vIcon.style.display = isSet ? 'inline-flex' : 'none';
                     }
                 });
             });
             ['inn1BowlersRows', 'inn2BowlersRows'].forEach(cid => {
                 document.getElementById(cid)?.querySelectorAll('.crex-bowl-row').forEach(row => {
-                    const nm = row.querySelector('.c-bowl-name')?.value || '';
+                    const nameInp = row.querySelector('.c-bowl-name');
+                    const nm = nameInp?.value || '';
                     const pid = row.dataset.playerId ? Number(row.dataset.playerId) : null;
                     const prof = (pid ? playerRegistry.getById?.(pid) : null) || playerRegistry.findPlayer?.(nm);
                     const chip = row.querySelector('.c-pid-chip');
                     const vIcon = row.querySelector('.c-name-verified');
+                    const typeBtn = row.querySelector('.c-bowl-type-btn');
                     if (prof) {
                         row.dataset.playerId = String(prof.playerId);
                         const isSet = !!playerRegistry.isProfileComplete?.(prof.playerId);
-                        if (chip) { chip.innerHTML = `ID ${prof.playerId}${isSet ? `<span class="pl-set-sign is-sm" title="Verified Profile">${VERIFIED_TICK_SVG}</span>` : ''}`; chip.style.color = isSet ? '#38bdf8' : '#fde047'; }
+                        row.dataset.verifiedLocked = isSet ? '1' : '0';
+                        if (nameInp) {
+                            nameInp.readOnly = isSet;
+                            nameInp.classList.toggle('is-verified-locked', isSet);
+                            nameInp.title = isSet ? 'Locked (Verified Player) — edit in Profile only' : '';
+                            if (isSet && prof.name) nameInp.value = prof.name;
+                        }
+                        if (typeBtn) {
+                            const role = (prof.bowlType === 'spin' || prof.bowlType === 'pace')
+                                ? prof.bowlType
+                                : (row.dataset.bowlType === 'spin' ? 'spin' : 'pace');
+                            row.dataset.bowlType = role;
+                            typeBtn.textContent = role === 'spin' ? 'Spinner' : 'Faster';
+                            typeBtn.className = `crex-flag-btn c-bowl-type-btn ${role === 'spin' ? 'is-spin' : 'is-pace'}${isSet ? ' is-locked' : ''}`;
+                            typeBtn.title = isSet ? 'Locked (Verified Player) — change in Profile only' : 'Toggle Faster / Spinner';
+                        }
+                        if (chip) {
+                            chip.innerHTML = `ID ${prof.playerId}${isSet ? `<span class="pl-set-sign is-sm" title="Verified Profile">${VERIFIED_TICK_SVG}</span>` : ''}`;
+                            chip.style.color = isSet ? '#38bdf8' : '#fde047';
+                            chip.classList.add('is-clickable');
+                        }
                         if (vIcon) vIcon.style.display = isSet ? 'inline-flex' : 'none';
                     }
                 });
@@ -6366,7 +6493,7 @@
 
             panel.innerHTML = `
                 <div class="ocr-diag-head">
-                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V136 VISION • API-ONLY REPORT</strong>
+                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V137 VISION • API-ONLY REPORT</strong>
                     <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
                         ${pills}
                         ${jsonBtnHtml}
