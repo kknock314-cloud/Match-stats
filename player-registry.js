@@ -1151,7 +1151,7 @@ export function createPlayerRegistry({
                 bowlHint.textContent = isBowlingRole
                     ? 'Faster (Pace) selected — niche sirf Pace styles show honge'
                     : 'Part-Time Faster active — sirf Pace styles show honge';
-                bowlHint.style.color = '#7dd3fc';
+                bowlHint.style.color = '#5B9DFF';
             } else if (bowlTypeSel.value === 'spin') {
                 bowlHint.textContent = isBowlingRole
                     ? 'Spinner (Spin) selected — niche sirf Spin styles show honge'
@@ -1159,7 +1159,7 @@ export function createPlayerRegistry({
                 bowlHint.style.color = '#f0abfc';
             } else {
                 bowlHint.textContent = 'Pure Batter / WK — "Faster" badge nahi dikhega (part-time ke liye select karein)';
-                bowlHint.style.color = '#94a3b8';
+                bowlHint.style.color = '#A1A1AA';
             }
         }
     }
@@ -1183,7 +1183,7 @@ export function createPlayerRegistry({
                         <div class="form-group">
                             <label>🔒 Permanent ID (Numeric)</label>
                             <div style="position:relative;">
-                                <input type="text" id="ppPlayerId" readonly style="font-weight:800;color:#facc15;background:rgba(250,204,21,0.08);border-color:rgba(250,204,21,0.35);cursor:not-allowed;padding-right:32px;">
+                                <input type="text" id="ppPlayerId" readonly style="font-weight:800;color:#D4AF37;background:rgba(212,175,55,0.10);border-color:rgba(250,204,21,0.35);cursor:not-allowed;padding-right:32px;">
                                 <span id="ppIdVerifiedBadge" class="pl-set-sign" title="Verified Profile" style="display:none;position:absolute;right:10px;top:50%;transform:translateY(-50%);margin:0;pointer-events:none;">${VERIFIED_BADGE_SVG}</span>
                             </div>
                         </div>
@@ -1232,7 +1232,7 @@ export function createPlayerRegistry({
                             <option value="pace">Faster (Pace)</option>
                             <option value="spin">Spinner (Spin)</option>
                         </select>
-                        <div id="ppBowlHint" style="font-size:10px;color:#94a3b8;margin-top:2px;"></div>
+                        <div id="ppBowlHint" style="font-size:10px;color:#A1A1AA;margin-top:2px;"></div>
                     </div>
 
                     <div class="row-2" id="ppBowlExtrasRow" style="margin-top:8px;">
@@ -1265,7 +1265,7 @@ export function createPlayerRegistry({
 
                     <div class="form-group full-width" style="margin-top:9px;">
                         <label>Bio / Matchup Notes</label>
-                        <textarea id="ppBio" rows="2" placeholder="Powerplay aggressor, death specialist, weak vs leg-spin..." style="width:100%;background:var(--input-bg);border:1px solid rgba(255,255,255,0.09);color:#f8fafc;padding:9px 11px;border-radius:10px;font-size:12.5px;resize:vertical;"></textarea>
+                        <textarea id="ppBio" rows="2" placeholder="Powerplay aggressor, death specialist, weak vs leg-spin..." style="width:100%;background:var(--input-bg);border:1px solid rgba(255,255,255,0.09);color:#F5F5F5;padding:9px 11px;border-radius:10px;font-size:12.5px;resize:vertical;"></textarea>
                     </div>
 
                     <button type="submit" class="btn-primary submit-btn" id="ppSaveBtn">💾 Save Profile & Sync Everywhere</button>
@@ -1414,7 +1414,7 @@ export function createPlayerRegistry({
                 <div class="modal-top" style="gap:8px;">
                     <h3 id="ppPrevTitle" style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;">Player Profile</h3>
                     <div style="display:flex;align-items:center;gap:6px;">
-                        <button type="button" class="pr-btn-secondary" id="ppPrevEditBtn" style="padding:5px 10px;font-size:11px;border-color:rgba(250,204,21,0.45);color:#fde047;">✏️ Edit</button>
+                        <button type="button" class="pr-btn-secondary" id="ppPrevEditBtn" style="padding:5px 10px;font-size:11px;border-color:rgba(212,175,55,0.42);color:#E5C76B;">✏️ Edit</button>
                         <button type="button" class="modal-close" id="closePpPrevBtn">&times;</button>
                     </div>
                 </div>
@@ -1451,7 +1451,7 @@ export function createPlayerRegistry({
         const allPlayerMatches = computeRecentMatchesForPlayer(prof, 200);
 
         const titleEl = modal.querySelector('#ppPrevTitle');
-        titleEl.innerHTML = `${esc(prof.name)}${cStat.isComplete ? `<span class="pl-set-sign" title="Verified Profile">${VERIFIED_BADGE_SVG}</span>` : ''}<span style="display:inline-block;background:rgba(250,204,21,0.16);color:#fde047;border:1px solid rgba(250,204,21,0.4);border-radius:6px;padding:1px 6px;font-size:10px;font-weight:900;margin-left:4px;">ID ${prof.playerId}</span>`;
+        titleEl.innerHTML = `${esc(prof.name)}${cStat.isComplete ? `<span class="pl-set-sign" title="Verified Profile">${VERIFIED_BADGE_SVG}</span>` : ''}<span style="display:inline-block;background:rgba(212,175,55,0.15);color:#E5C76B;border:1px solid rgba(212,175,55,0.42);border-radius:6px;padding:1px 6px;font-size:10px;font-weight:900;margin-left:4px;">ID ${prof.playerId}</span>`;
 
         const editBtn = modal.querySelector('#ppPrevEditBtn');
         if (editBtn) editBtn.style.display = isAdminUser ? 'inline-flex' : 'none';
@@ -1482,7 +1482,7 @@ export function createPlayerRegistry({
                 ${badgesHtml}
             </div>
             ${missingHtml}
-            ${traits.length ? `<div style="font-size:11.5px;color:#cbd5e1;line-height:1.5;margin-bottom:9px;">${traits.join(' • ')}</div>` : ''}
+            ${traits.length ? `<div style="font-size:11.5px;color:#A1A1AA;line-height:1.5;margin-bottom:9px;">${traits.join(' • ')}</div>` : ''}
             ${prof.bio ? `<div class="pl-prev-bio">${esc(prof.bio)}</div>` : ''}
 
             ${allPlayerMatches.length > 0 ? `
@@ -1518,9 +1518,9 @@ export function createPlayerRegistry({
                         ? `<div class="pl-recent-stat-row">
                             <span class="pl-recent-tag-bat">BAT</span>
                             <strong>${rm.batting.r}${rm.batting.status === 'not_out' ? '*' : ''}</strong>
-                            <span style="color:#94a3b8;">(${rm.batting.b}b • ${rm.batting.fours}×4, ${rm.batting.sixes}×6 • SR ${batSrDisp})</span>
+                            <span style="color:#A1A1AA;">(${rm.batting.b}b • ${rm.batting.fours}×4, ${rm.batting.sixes}×6 • SR ${batSrDisp})</span>
                            </div>
-                           <div style="font-size:9.5px;color:${rm.batting.status === 'not_out' ? '#34d399' : '#fde68a'};margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(rm.batting.dismissalText || '')}</div>`
+                           <div style="font-size:9.5px;color:${rm.batting.status === 'not_out' ? '#00C98D' : '#E5C76B'};margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(rm.batting.dismissalText || '')}</div>`
                         : '';
 
                     const bowlBalls = rm.bowling
@@ -1532,23 +1532,23 @@ export function createPlayerRegistry({
                         ? `<div class="pl-recent-stat-row" style="margin-top:${batLine ? '6px' : '0'};">
                             <span class="pl-recent-tag-bowl">BOWL</span>
                             <strong>${rm.bowling.w}/${rm.bowling.r}</strong>
-                            <span style="color:#94a3b8;">(${bowlOvDisp} ov • M:${rm.bowling.m} • Eco ${bowlEcoDisp})</span>
+                            <span style="color:#A1A1AA;">(${bowlOvDisp} ov • M:${rm.bowling.m} • Eco ${bowlEcoDisp})</span>
                            </div>`
                         : '';
 
                     return `
                         <div class="pl-recent-card" data-open-match="${esc(rm.matchId)}" style="cursor:${rm.matchId ? 'pointer' : 'default'};">
                             <div class="pl-recent-head">
-                                <span style="color:#fde047;font-weight:900;display:inline-flex;align-items:center;"><span class="filter-seq-badge">#${idx + 1}</span>${esc(rm.team1)} vs ${esc(rm.team2)}</span>
-                                <span style="color:#94a3b8;font-size:9.5px;font-weight:800;">M#${esc(rm.matchNo)} • ${esc(rm.format)}</span>
+                                <span style="color:#E5C76B;font-weight:900;display:inline-flex;align-items:center;"><span class="filter-seq-badge">#${idx + 1}</span>${esc(rm.team1)} vs ${esc(rm.team2)}</span>
+                                <span style="color:#A1A1AA;font-size:9.5px;font-weight:800;">M#${esc(rm.matchNo)} • ${esc(rm.format)}</span>
                             </div>
-                            <div style="font-size:9.5px;color:#64748b;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc([rm.leagueName, rm.venue].filter(Boolean).join(' • '))}</div>
+                            <div style="font-size:9.5px;color:#717784;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc([rm.leagueName, rm.venue].filter(Boolean).join(' • '))}</div>
                             ${batLine}
                             ${bowlLine}
                         </div>
                     `;
                 }).join('')
-                : `<div style="font-size:11.5px;color:#64748b;padding:10px 2px;">Is filter ke liye koi match performance nahi mila.</div>`;
+                : `<div style="font-size:11.5px;color:#717784;padding:10px 2px;">Is filter ke liye koi match performance nahi mila.</div>`;
 
             const dynHost = body.querySelector('#ppPrevDynamicStats');
             if (!dynHost) return;
@@ -1563,8 +1563,8 @@ export function createPlayerRegistry({
                 </div>
 
                 <div style="display:flex;justify-content:space-between;align-items:center;margin:12px 0 6px;">
-                    <span style="font-size:10.5px;font-weight:900;color:#facc15;letter-spacing:0.5px;text-transform:uppercase;">📊 Recent Match Performance (${filtered.length})</span>
-                    ${filtered.length > 1 ? `<span style="font-size:9.5px;color:#64748b;font-weight:700;">← Side Scroll →</span>` : ''}
+                    <span style="font-size:10.5px;font-weight:900;color:#D4AF37;letter-spacing:0.5px;text-transform:uppercase;">📊 Recent Match Performance (${filtered.length})</span>
+                    ${filtered.length > 1 ? `<span style="font-size:9.5px;color:#717784;font-weight:700;">← Side Scroll →</span>` : ''}
                 </div>
                 <div class="pl-recent-scroll">
                     ${recentCardsHtml}
@@ -1748,19 +1748,19 @@ export function createPlayerRegistry({
                     <div class="pr-saved-item ${cStat.isComplete ? 'is-complete' : 'is-incomplete'}" data-open-pid="${p.playerId}" style="cursor:pointer;">
                         <div class="pr-saved-top" style="align-items:flex-start;flex-wrap:wrap;gap:4px;">
                             <span style="display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;">
-                                <span class="filter-seq-badge">#${idx + 1}</span><span style="display:inline-block;background:rgba(250,204,21,0.16);color:#fde047;border:1px solid rgba(250,204,21,0.4);border-radius:6px;padding:1px 6px;font-size:10px;font-weight:900;">ID ${p.playerId}</span>
+                                <span class="filter-seq-badge">#${idx + 1}</span><span style="display:inline-block;background:rgba(212,175,55,0.15);color:#E5C76B;border:1px solid rgba(212,175,55,0.42);border-radius:6px;padding:1px 6px;font-size:10px;font-weight:900;">ID ${p.playerId}</span>
                                 <strong>${esc(p.name)}</strong>${setSignHtml}
                                 ${badgesHtml}
                             </span>
                         </div>
                         ${missingBanner}
-                        ${secTraits.length ? `<div style="font-size:10px;color:#94a3b8;margin-top:4px;font-weight:700;">${secTraits.map(t => esc(t)).join(' • ')}</div>` : ''}
-                        <div style="font-size:10.5px;color:#cbd5e1;margin-top:4px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;">
+                        ${secTraits.length ? `<div style="font-size:10px;color:#A1A1AA;margin-top:4px;font-weight:700;">${secTraits.map(t => esc(t)).join(' • ')}</div>` : ''}
+                        <div style="font-size:10.5px;color:#A1A1AA;margin-top:4px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;">
                             <span>${locParts.length ? locParts.join(' • ') : ''}</span>
-                            <span style="color:#fde047;font-weight:700;">${mCnt}M • ${st?.runs || 0}R (SR ${sr})${(st?.wkts || 0) > 0 || p.role === 'Bowler' || p.role === 'All-Rounder' ? ` • ${st?.wkts || 0}W (Eco ${econ})` : ''}</span>
+                            <span style="color:#E5C76B;font-weight:700;">${mCnt}M • ${st?.runs || 0}R (SR ${sr})${(st?.wkts || 0) > 0 || p.role === 'Bowler' || p.role === 'All-Rounder' ? ` • ${st?.wkts || 0}W (Eco ${econ})` : ''}</span>
                         </div>
-                        ${p.aliases?.length ? `<div style="font-size:9.5px;color:#94a3b8;margin-top:2px;">Aliases: ${esc(p.aliases.join(', '))}</div>` : ''}
-                        ${p.bio ? `<div style="font-size:10px;color:#94a3b8;margin-top:2px;font-style:italic;">${esc(p.bio)}</div>` : ''}
+                        ${p.aliases?.length ? `<div style="font-size:9.5px;color:#A1A1AA;margin-top:2px;">Aliases: ${esc(p.aliases.join(', '))}</div>` : ''}
+                        ${p.bio ? `<div style="font-size:10px;color:#A1A1AA;margin-top:2px;font-style:italic;">${esc(p.bio)}</div>` : ''}
                     </div>
                 `;
             }).join('')

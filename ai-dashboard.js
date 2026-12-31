@@ -110,41 +110,41 @@ export function createAIDashboard(containerEl) {
             const val = Math.round(minY + spanY * f);
             const y = yAt(val).toFixed(1);
             return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(255,255,255,0.07)" stroke-width="1"/>
-                    <text x="${padL - 5}" y="${Number(y) + 3}" text-anchor="end" fill="#64748b" font-size="9">${val}</text>`;
+                    <text x="${padL - 5}" y="${Number(y) + 3}" text-anchor="end" fill="#717784" font-size="9">${val}</text>`;
         }).join('');
 
         const parLine = parScore ? `
-            <line x1="${padL}" y1="${yAt(parScore).toFixed(1)}" x2="${W - padR}" y2="${yAt(parScore).toFixed(1)}" stroke="#22c55e" stroke-dasharray="4 3" stroke-width="1.2" opacity="0.85"/>
-            <text x="${W - padR}" y="${(yAt(parScore) - 4).toFixed(1)}" text-anchor="end" fill="#4ade80" font-size="8.5" font-weight="700">PAR ${parScore}</text>
+            <line x1="${padL}" y1="${yAt(parScore).toFixed(1)}" x2="${W - padR}" y2="${yAt(parScore).toFixed(1)}" stroke="#00C98D" stroke-dasharray="4 3" stroke-width="1.2" opacity="0.85"/>
+            <text x="${W - padR}" y="${(yAt(parScore) - 4).toFixed(1)}" text-anchor="end" fill="#00C98D" font-size="8.5" font-weight="700">PAR ${parScore}</text>
         ` : '';
 
         const dots1 = trendSeries.map((d, i) => d.inn1 !== null ? `
-            <circle cx="${xAt(i).toFixed(1)}" cy="${yAt(d.inn1).toFixed(1)}" r="3.2" fill="#facc15" stroke="#050608" stroke-width="1">
+            <circle cx="${xAt(i).toFixed(1)}" cy="${yAt(d.inn1).toFixed(1)}" r="3.2" fill="#D4AF37" stroke="#08090D" stroke-width="1">
                 <title>#${esc(d.matchNo)} ${esc(d.label)} • 1st: ${d.inn1}</title>
             </circle>` : '').join('');
 
         const dots2 = trendSeries.map((d, i) => d.inn2 !== null ? `
-            <circle cx="${xAt(i).toFixed(1)}" cy="${yAt(d.inn2).toFixed(1)}" r="2.8" fill="#38bdf8" stroke="#050608" stroke-width="1">
+            <circle cx="${xAt(i).toFixed(1)}" cy="${yAt(d.inn2).toFixed(1)}" r="2.8" fill="#5B9DFF" stroke="#08090D" stroke-width="1">
                 <title>#${esc(d.matchNo)} ${esc(d.label)} • 2nd: ${d.inn2}</title>
             </circle>` : '').join('');
 
         const xLabels = trendSeries.map((d, i) => {
             if (trendSeries.length > 8 && i % 2 !== 0 && i !== trendSeries.length - 1) return '';
-            return `<text x="${xAt(i).toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="#64748b" font-size="8.5">#${esc(d.matchNo)}</text>`;
+            return `<text x="${xAt(i).toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="#717784" font-size="8.5">#${esc(d.matchNo)}</text>`;
         }).join('');
 
         return `
         <div class="ai-chart-wrap">
             <div class="ai-chart-legend">
-                <span><i style="background:#facc15"></i>1st Inns</span>
-                <span><i style="background:#38bdf8"></i>2nd Inns</span>
-                ${parScore ? `<span><i style="background:#4ade80"></i>Par (${parScore})</span>` : ''}
+                <span><i style="background:#D4AF37"></i>1st Inns</span>
+                <span><i style="background:#5B9DFF"></i>2nd Inns</span>
+                ${parScore ? `<span><i style="background:#00C98D"></i>Par (${parScore})</span>` : ''}
             </div>
             <svg viewBox="0 0 ${W} ${H}" class="ai-svg-chart" role="img" aria-label="Venue Scoring Trend">
                 ${gridLines}
                 ${parLine}
-                ${pts1.length > 1 ? `<polyline fill="none" stroke="#facc15" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${pts1.join(' ')}"/>` : ''}
-                ${pts2.length > 1 ? `<polyline fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.88" points="${pts2.join(' ')}"/>` : ''}
+                ${pts1.length > 1 ? `<polyline fill="none" stroke="#D4AF37" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${pts1.join(' ')}"/>` : ''}
+                ${pts2.length > 1 ? `<polyline fill="none" stroke="#5B9DFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.88" points="${pts2.join(' ')}"/>` : ''}
                 ${dots1}${dots2}${xLabels}
             </svg>
         </div>`;
@@ -176,31 +176,31 @@ export function createAIDashboard(containerEl) {
             return `
                 ${it.r1 !== null ? `
                     <rect x="${cx - barW - 3}" y="${y1.toFixed(1)}" width="${barW}" height="${h1.toFixed(1)}" rx="5" fill="url(#aiGoldGrad)"/>
-                    <text x="${cx - barW / 2 - 3}" y="${(y1 - 5).toFixed(1)}" text-anchor="middle" fill="#facc15" font-size="9" font-weight="800">${Math.round(it.r1)} (${it.rr1 ?? '-'})</text>
-                ` : `<text x="${cx - barW / 2 - 3}" y="${padT + plotH - 6}" text-anchor="middle" fill="#475569" font-size="8.5">N/A</text>`}
+                    <text x="${cx - barW / 2 - 3}" y="${(y1 - 5).toFixed(1)}" text-anchor="middle" fill="#D4AF37" font-size="9" font-weight="800">${Math.round(it.r1)} (${it.rr1 ?? '-'})</text>
+                ` : `<text x="${cx - barW / 2 - 3}" y="${padT + plotH - 6}" text-anchor="middle" fill="#717784" font-size="8.5">N/A</text>`}
                 ${it.r2 !== null ? `
                     <rect x="${cx + 3}" y="${y2.toFixed(1)}" width="${barW}" height="${h2.toFixed(1)}" rx="5" fill="url(#aiCyanGrad)"/>
-                    <text x="${cx + barW / 2 + 3}" y="${(y2 - 5).toFixed(1)}" text-anchor="middle" fill="#38bdf8" font-size="9" font-weight="800">${Math.round(it.r2)} (${it.rr2 ?? '-'})</text>
-                ` : `<text x="${cx + barW / 2 + 3}" y="${padT + plotH - 6}" text-anchor="middle" fill="#475569" font-size="8.5">N/A</text>`}
-                <text x="${cx}" y="${H - 8}" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="700">${it.lbl}</text>
+                    <text x="${cx + barW / 2 + 3}" y="${(y2 - 5).toFixed(1)}" text-anchor="middle" fill="#5B9DFF" font-size="9" font-weight="800">${Math.round(it.r2)} (${it.rr2 ?? '-'})</text>
+                ` : `<text x="${cx + barW / 2 + 3}" y="${padT + plotH - 6}" text-anchor="middle" fill="#717784" font-size="8.5">N/A</text>`}
+                <text x="${cx}" y="${H - 8}" text-anchor="middle" fill="#A1A1AA" font-size="9.5" font-weight="700">${it.lbl}</text>
             `;
         }).join('');
 
         return `
         <div class="ai-chart-wrap">
             <div class="ai-chart-legend">
-                <span><i style="background:#facc15"></i>1st Inns Avg (RPO)</span>
-                <span><i style="background:#38bdf8"></i>2nd Inns Avg (RPO)</span>
+                <span><i style="background:#D4AF37"></i>1st Inns Avg (RPO)</span>
+                <span><i style="background:#5B9DFF"></i>2nd Inns Avg (RPO)</span>
             </div>
             <svg viewBox="0 0 ${W} ${H}" class="ai-svg-chart" role="img" aria-label="Phase Wise Runs and RPO Comparison">
                 <defs>
                     <linearGradient id="aiGoldGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stop-color="#fde047"/>
-                        <stop offset="100%" stop-color="#ca8a04"/>
+                        <stop offset="0%" stop-color="#E5C76B"/>
+                        <stop offset="100%" stop-color="#9D8132"/>
                     </linearGradient>
                     <linearGradient id="aiCyanGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stop-color="#38bdf8"/>
-                        <stop offset="100%" stop-color="#0284c7"/>
+                        <stop offset="0%" stop-color="#5B9DFF"/>
+                        <stop offset="100%" stop-color="#3B7DDD"/>
                     </linearGradient>
                 </defs>
                 <line x1="16" y1="${padT + plotH}" x2="${W - 16}" y2="${padT + plotH}" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
@@ -234,26 +234,26 @@ export function createAIDashboard(containerEl) {
             const v = Math.round(maxY * f);
             const y = yAt(v).toFixed(1);
             return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(255,255,255,0.07)"/>
-                    <text x="${padL - 5}" y="${Number(y) + 3}" text-anchor="end" fill="#64748b" font-size="8.5">${v}</text>`;
+                    <text x="${padL - 5}" y="${Number(y) + 3}" text-anchor="end" fill="#717784" font-size="8.5">${v}</text>`;
         }).join('');
 
         const xTicks = maxOv === 20 ? [0, 6, 10, 15, 20] : [0, 10, 25, 40, 50];
-        const xLbls = xTicks.map(t => `<text x="${xAt(t).toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="#64748b" font-size="8.5">${t}o</text>`).join('');
+        const xLbls = xTicks.map(t => `<text x="${xAt(t).toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="#717784" font-size="8.5">${t}o</text>`).join('');
 
         return `
         <div class="ai-chart-wrap" style="margin-top:10px;">
             <div class="ai-chart-legend">
-                <span><i style="background:#64748b"></i>Expected Curve</span>
-                <span><i style="background:#facc15"></i>Actual (${traj.currentRuns})</span>
-                <span><i style="background:#22c55e"></i>Projected (${traj.projectedFinal})</span>
+                <span><i style="background:#717784"></i>Expected Curve</span>
+                <span><i style="background:#D4AF37"></i>Actual (${traj.currentRuns})</span>
+                <span><i style="background:#00C98D"></i>Projected (${traj.projectedFinal})</span>
             </div>
             <svg viewBox="0 0 ${W} ${H}" class="ai-svg-chart">
                 ${grid}
-                <polyline fill="none" stroke="#64748b" stroke-width="1.6" stroke-dasharray="4 3" points="${expPolyline}"/>
-                <polyline fill="none" stroke="#facc15" stroke-width="2.4" stroke-linecap="round" points="${actualPath}"/>
-                <polyline fill="none" stroke="#22c55e" stroke-width="2" stroke-dasharray="3 3" points="${projPath}"/>
-                <circle cx="${xAt(traj.currentDecOver).toFixed(1)}" cy="${yAt(traj.currentRuns).toFixed(1)}" r="4" fill="#facc15" stroke="#050608" stroke-width="1.2"/>
-                <circle cx="${xAt(maxOv).toFixed(1)}" cy="${yAt(traj.projectedFinal).toFixed(1)}" r="3.5" fill="#22c55e" stroke="#050608" stroke-width="1"/>
+                <polyline fill="none" stroke="#717784" stroke-width="1.6" stroke-dasharray="4 3" points="${expPolyline}"/>
+                <polyline fill="none" stroke="#D4AF37" stroke-width="2.4" stroke-linecap="round" points="${actualPath}"/>
+                <polyline fill="none" stroke="#00C98D" stroke-width="2" stroke-dasharray="3 3" points="${projPath}"/>
+                <circle cx="${xAt(traj.currentDecOver).toFixed(1)}" cy="${yAt(traj.currentRuns).toFixed(1)}" r="4" fill="#D4AF37" stroke="#08090D" stroke-width="1.2"/>
+                <circle cx="${xAt(maxOv).toFixed(1)}" cy="${yAt(traj.projectedFinal).toFixed(1)}" r="3.5" fill="#00C98D" stroke="#08090D" stroke-width="1"/>
                 ${xLbls}
             </svg>
         </div>`;
@@ -313,7 +313,7 @@ export function createAIDashboard(containerEl) {
             </div>
         </div>` : '';
 
-        return `<section class="ai-card" style="border-color:rgba(250,204,21,0.32);">${sectionHeader('chat', '💬', 'AI Cricket Analyst Chatbot', 'Unlimited • Local DB', 'hybrid')}${body}</section>`;
+        return `<section class="ai-card" style="border-color:rgba(212,175,55,0.30);">${sectionHeader('chat', '💬', 'AI Cricket Analyst Chatbot', 'Unlimited • Local DB', 'hybrid')}${body}</section>`;
     }
 
     function renderSetupBar(teamsList, data) {

@@ -2,12 +2,14 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>PitchStats Pro</title>
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#0b0f17">
+    <meta name="theme-color" content="#08090D">
     <link rel="apple-touch-icon" href="icon-192.png">
     <style>
         :root {
@@ -3720,6 +3722,1016 @@
         .c-pid-chip.is-clickable {
             cursor: pointer;
         }
+
+        /* =====================================================================
+           PITCHSTATS PRO V138 — OBSIDIAN BLACK + CHAMPAGNE GOLD LIQUID GLASS
+           Apple-inspired Liquid Glass design tokens & cohesive PWA redesign
+           ===================================================================== */
+        :root {
+            /* Obsidian Gold Core Palette */
+            --bg-obsidian: #08090D;
+            --bg-secondary: #0D0F14;
+            --glass-primary: rgba(255, 255, 255, 0.07);
+            --glass-secondary: rgba(255, 255, 255, 0.045);
+            --glass-elevated: rgba(20, 23, 31, 0.80);
+            --glass-border: rgba(255, 255, 255, 0.14);
+            --glass-border-soft: rgba(255, 255, 255, 0.09);
+            --glass-highlight: rgba(255, 255, 255, 0.10);
+
+            /* Champagne Gold Accents */
+            --gold: #D4AF37;
+            --gold-soft: #E5C76B;
+            --gold-muted: #9D8132;
+            --gold-tint: rgba(212, 175, 55, 0.14);
+            --gold-border: rgba(212, 175, 55, 0.36);
+
+            /* Typography Colors */
+            --text-primary: #F5F5F5;
+            --text-secondary: #A1A1AA;
+            --text-muted: #717784;
+
+            /* Semantic Accents */
+            --success: #00C98D;
+            --danger: #FF5263;
+            --warning: #F5B942;
+            --info: #5B9DFF;
+
+            /* Radii, Blur, Shadows & Motion */
+            --radius-sm: 11px;
+            --radius-md: 16px;
+            --radius-lg: 22px;
+            --radius-xl: 25px;
+            --blur-md: 20px;
+            --blur-lg: 24px;
+            --blur-xl: 28px;
+            --shadow-glass: 0 10px 32px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+            --shadow-subtle: 0 6px 20px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.13);
+            --shadow-gold: 0 6px 20px rgba(212, 175, 55, 0.24);
+            --ease-glass: cubic-bezier(0.22, 1, 0.36, 1);
+
+            /* Legacy Variable Bridge (keeps all existing styles 100% harmonized) */
+            --bg-dark: var(--bg-obsidian);
+            --bg-elevated: var(--bg-secondary);
+            --card-bg: var(--glass-primary);
+            --card-solid: var(--bg-secondary);
+            --input-bg: rgba(13, 15, 20, 0.72);
+            --primary: var(--gold);
+            --primary-glow: rgba(212, 175, 55, 0.28);
+            --border-color: var(--glass-border);
+            --border-focus: rgba(212, 175, 55, 0.62);
+            --cyan: var(--info);
+            --orange: var(--warning);
+            --purple: var(--gold-soft);
+            --green: var(--success);
+            --teal: var(--gold-soft);
+        }
+
+        /* 1. DEEP OBSIDIAN BACKGROUND + AMBIENT CHAMPAGNE DEPTH + SUBTLE GRAIN */
+        html {
+            background-color: var(--bg-obsidian);
+        }
+
+        body {
+            background-color: var(--bg-obsidian);
+            background-image:
+                radial-gradient(620px 360px at 50% -60px, rgba(212, 175, 55, 0.105) 0%, rgba(212, 175, 55, 0.03) 42%, transparent 72%),
+                radial-gradient(460px 420px at 88% 24%, rgba(157, 129, 50, 0.055) 0%, transparent 68%),
+                radial-gradient(420px 380px at 10% 72%, rgba(91, 157, 255, 0.035) 0%, transparent 70%),
+                linear-gradient(180deg, #08090D 0%, #0D0F14 55%, #08090D 100%);
+            background-attachment: fixed;
+            color: var(--text-primary);
+            padding-bottom: calc(44px + env(safe-area-inset-bottom, 0px));
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        body::after {
+            content: "";
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0.024;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+        }
+
+        .top-nav,
+        .container {
+            position: relative;
+            z-index: 1;
+        }
+
+        /* 2. LIQUID GLASS STICKY HEADER */
+        .top-nav {
+            position: sticky;
+            top: 0;
+            z-index: 900;
+            padding: calc(12px + env(safe-area-inset-top, 0px)) 18px 12px;
+            background: rgba(8, 9, 13, 0.72);
+            backdrop-filter: blur(var(--blur-lg)) saturate(165%);
+            -webkit-backdrop-filter: blur(var(--blur-lg)) saturate(165%);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.11);
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.32), inset 0 -1px 0 rgba(212, 175, 55, 0.08);
+        }
+
+        .circle-logo {
+            width: 36px;
+            height: 36px;
+            border-radius: 13px;
+            border: 1px solid rgba(212, 175, 55, 0.55);
+            background: linear-gradient(145deg, rgba(212, 175, 55, 0.22) 0%, rgba(13, 15, 20, 0.88) 100%);
+            color: var(--gold-soft);
+            font-weight: 800;
+            letter-spacing: -0.3px;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+        }
+
+        .top-nav h1 {
+            font-size: 17px;
+            font-weight: 800;
+            letter-spacing: 1.1px;
+            background: linear-gradient(135deg, #F5F5F5 10%, #E5C76B 65%, #D4AF37 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .btn-outline {
+            background: rgba(255, 255, 255, 0.065);
+            border: 1px solid rgba(212, 175, 55, 0.38);
+            color: var(--gold-soft);
+            padding: 7px 14px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 700;
+            letter-spacing: 0.2px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+            transition: transform 0.18s var(--ease-glass), background 0.2s ease, border-color 0.2s ease;
+        }
+
+        .btn-outline:hover {
+            background: rgba(212, 175, 55, 0.14);
+            border-color: rgba(229, 199, 107, 0.58);
+        }
+
+        .btn-outline:active {
+            transform: scale(0.96);
+            background: rgba(212, 175, 55, 0.20);
+        }
+
+        .container {
+            max-width: 620px;
+            padding: 16px 14px;
+            gap: 15px;
+        }
+
+        @media (min-width: 768px) {
+            .container {
+                max-width: 680px;
+                padding: 20px 18px;
+                gap: 18px;
+            }
+        }
+
+        /* 3. PRIMARY LIQUID GLASS CARDS */
+        .card,
+        .ai-card,
+        .pr-card {
+            background: linear-gradient(155deg, rgba(255, 255, 255, 0.082) 0%, rgba(255, 255, 255, 0.042) 100%);
+            backdrop-filter: blur(var(--blur-lg)) saturate(160%);
+            -webkit-backdrop-filter: blur(var(--blur-lg)) saturate(160%);
+            border: 1px solid var(--glass-border);
+            border-radius: var(--radius-lg);
+            box-shadow: var(--shadow-glass);
+        }
+
+        .card {
+            padding: 16px;
+        }
+
+        .filter-card {
+            background:
+                radial-gradient(280px 160px at 95% 0%, rgba(212, 175, 55, 0.08) 0%, transparent 70%),
+                linear-gradient(155deg, rgba(255, 255, 255, 0.082) 0%, rgba(255, 255, 255, 0.042) 100%);
+        }
+
+        /* 4. INPUTS, SELECTS, LABELS & FILTERS */
+        label,
+        .pr-field label,
+        .ai-field label {
+            color: var(--text-secondary);
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.55px;
+        }
+
+        input[type="text"],
+        input[type="number"],
+        input[type="email"],
+        input[type="password"],
+        select,
+        textarea,
+        .pl-prev-filter-sel {
+            background: rgba(13, 15, 20, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.13);
+            border-radius: 13px;
+            color: var(--text-primary);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+            transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        input[type="text"]::placeholder,
+        input[type="number"]::placeholder,
+        input[type="email"]::placeholder,
+        input[type="password"]::placeholder,
+        textarea::placeholder {
+            color: var(--text-muted);
+        }
+
+        input[type="text"]:focus,
+        input[type="number"]:focus,
+        input[type="email"]:focus,
+        input[type="password"]:focus,
+        select:focus,
+        textarea:focus,
+        .pl-prev-filter-sel:focus {
+            background: rgba(13, 15, 20, 0.88);
+            border-color: rgba(212, 175, 55, 0.62);
+            box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            outline: none;
+        }
+
+        button:disabled,
+        input:disabled,
+        select:disabled {
+            opacity: 0.48;
+            cursor: not-allowed;
+        }
+
+        .btn-more-filters,
+        .pr-btn-secondary,
+        .btn-secondary,
+        .btn-dialog-cancel {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: var(--text-primary);
+            border-radius: 999px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+            transition: transform 0.16s var(--ease-glass), background 0.2s ease, border-color 0.2s ease;
+        }
+
+        .btn-secondary,
+        .btn-dialog-cancel,
+        .pr-btn-secondary {
+            border-radius: 13px;
+        }
+
+        .btn-more-filters:hover,
+        .pr-btn-secondary:hover,
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.10);
+            border-color: rgba(212, 175, 55, 0.36);
+        }
+
+        .btn-more-filters:active,
+        .pr-btn-secondary:active,
+        .btn-secondary:active {
+            transform: scale(0.97);
+        }
+
+        .btn-primary,
+        .pr-btn-primary,
+        .btn-dialog-confirm.primary {
+            background: linear-gradient(135deg, #E5C76B 0%, #D4AF37 62%, #B59028 100%);
+            color: #08090D;
+            border: 1px solid rgba(229, 199, 107, 0.55);
+            border-radius: 14px;
+            font-weight: 800;
+            letter-spacing: 0.2px;
+            box-shadow: var(--shadow-gold), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+            transition: transform 0.16s var(--ease-glass), filter 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .btn-primary:hover,
+        .pr-btn-primary:hover {
+            filter: brightness(1.05);
+        }
+
+        .btn-primary:active,
+        .pr-btn-primary:active {
+            transform: scale(0.98);
+        }
+
+        .btn-dialog-confirm.danger {
+            background: linear-gradient(135deg, #FF6A78 0%, #FF5263 100%);
+            color: #FFFFFF;
+            border: 1px solid rgba(255, 130, 142, 0.45);
+            border-radius: 13px;
+            box-shadow: 0 6px 18px rgba(255, 82, 99, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        }
+
+        .fab-filter-anchor {
+            background: linear-gradient(145deg, #E5C76B 0%, #D4AF37 65%, #9D8132 100%);
+            color: #08090D;
+            border: 1.5px solid rgba(255, 255, 255, 0.35);
+            box-shadow: 0 10px 26px rgba(212, 175, 55, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+            transition: transform 0.18s var(--ease-glass), box-shadow 0.2s ease;
+        }
+
+        .fab-filter-anchor:active {
+            transform: scale(0.93);
+        }
+
+        .sample-pill {
+            background: rgba(212, 175, 55, 0.12);
+            border: 1px solid rgba(212, 175, 55, 0.34);
+            color: var(--gold-soft);
+            font-variant-numeric: tabular-nums;
+            border-radius: 999px;
+        }
+
+        .sample-pill.warn {
+            background: rgba(245, 185, 66, 0.12);
+            border-color: rgba(245, 185, 66, 0.38);
+            color: var(--warning);
+        }
+
+        .more-filters-panel {
+            background: rgba(13, 15, 20, 0.55);
+            border: 1px solid var(--glass-border-soft);
+            border-radius: 16px;
+        }
+
+        .form-pills {
+            background: rgba(13, 15, 20, 0.72);
+            border: 1px solid var(--glass-border-soft);
+            border-radius: 999px;
+            padding: 3px;
+        }
+
+        .form-pill-btn {
+            color: var(--text-secondary);
+            transition: background 0.2s ease, color 0.2s ease;
+        }
+
+        .form-pill-btn.active {
+            background: linear-gradient(135deg, #E5C76B 0%, #D4AF37 100%);
+            color: #08090D;
+            box-shadow: 0 2px 10px rgba(212, 175, 55, 0.25);
+        }
+
+        /* Frosted Dark Glass Dropdowns (High contrast & zero bleed) */
+        .autocomplete-list,
+        .yt-suggest-list {
+            background: rgba(13, 15, 20, 0.94);
+            backdrop-filter: blur(22px) saturate(160%);
+            -webkit-backdrop-filter: blur(22px) saturate(160%);
+            border: 1px solid rgba(212, 175, 55, 0.38);
+            border-radius: 16px;
+            box-shadow: 0 18px 44px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+            padding: 5px;
+        }
+
+        .autocomplete-list li,
+        .yt-suggest-list li {
+            color: var(--text-primary);
+            border-radius: 10px;
+            transition: background 0.16s ease, color 0.16s ease;
+        }
+
+        .autocomplete-list li:hover,
+        .yt-suggest-list li:hover,
+        .yt-suggest-list li:active {
+            background: rgba(212, 175, 55, 0.16);
+            color: var(--gold-soft);
+        }
+
+        .filter-seq-badge {
+            color: var(--gold-soft);
+            background: rgba(212, 175, 55, 0.14);
+            border: 1px solid rgba(212, 175, 55, 0.34);
+            border-radius: 7px;
+        }
+
+        /* 5. SEGMENTED LIQUID GLASS NAVIGATION TABS */
+        .stats-tabs-bar {
+            background: rgba(255, 255, 255, 0.055);
+            backdrop-filter: blur(var(--blur-md)) saturate(155%);
+            -webkit-backdrop-filter: blur(var(--blur-md)) saturate(155%);
+            border: 1px solid var(--glass-border);
+            border-radius: 18px;
+            padding: 5px;
+            box-shadow: var(--shadow-subtle);
+        }
+
+        .stats-tab-btn {
+            color: var(--text-secondary);
+            border-radius: 13px;
+            font-weight: 700;
+            transition: all 0.22s var(--ease-glass);
+        }
+
+        .stats-tab-btn:hover {
+            color: var(--text-primary);
+            background: rgba(255, 255, 255, 0.06);
+        }
+
+        .stats-tab-btn.active {
+            background: linear-gradient(135deg, #E5C76B 0%, #D4AF37 62%, #B59028 100%);
+            color: #08090D;
+            font-weight: 800;
+            box-shadow: 0 4px 16px rgba(212, 175, 55, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+        }
+
+        .tab-pane.active {
+            animation: lgTabReveal 0.22s var(--ease-glass);
+        }
+
+        @keyframes lgTabReveal {
+            from { opacity: 0.4; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* 6. DASHBOARD BENTO STATS CARDS & EDGE ANALYTICS */
+        .stat-box,
+        .stat-pair-card,
+        .edge-mini,
+        .edge-bar,
+        .team-venue-banner {
+            background: linear-gradient(160deg, rgba(255, 255, 255, 0.072) 0%, rgba(255, 255, 255, 0.036) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 19px;
+            box-shadow: var(--shadow-subtle);
+            transition: border-color 0.2s ease, transform 0.18s var(--ease-glass);
+        }
+
+        .stat-box {
+            padding: 12px 14px;
+        }
+
+        .stat-pair-card {
+            padding: 11px 13px;
+        }
+
+        .stat-box .label,
+        .stat-pair-title,
+        .em-lbl {
+            color: var(--text-secondary);
+            letter-spacing: 0.65px;
+        }
+
+        .stat-box .value,
+        .stat-pair-val,
+        .em-val {
+            font-variant-numeric: tabular-nums;
+            letter-spacing: -0.3px;
+        }
+
+        .stat-box .value {
+            font-size: 24px;
+            font-weight: 800;
+            color: var(--gold-soft);
+        }
+
+        .stat-box .value.green-txt,
+        .green-txt {
+            color: var(--success) !important;
+        }
+
+        .stat-box .value.cyan-txt,
+        .cyan-txt {
+            color: var(--gold-soft) !important;
+        }
+
+        .stat-pair-val {
+            color: var(--text-primary);
+            font-weight: 800;
+        }
+
+        .stat-pair-col:first-child .stat-pair-val {
+            color: var(--gold-soft);
+        }
+
+        .stat-pair-divider {
+            background: rgba(255, 255, 255, 0.10);
+        }
+
+        .stat-sub {
+            color: var(--text-muted);
+        }
+
+        /* 7. SAVED SCORECARDS & MATCH CARDS */
+        .history-section h2 {
+            color: var(--text-secondary);
+            letter-spacing: 1px;
+            font-size: 11.5px;
+            padding: 0 2px;
+        }
+
+        .live-dot {
+            background: rgba(0, 201, 141, 0.12);
+            border: 1px solid rgba(0, 201, 141, 0.35);
+            color: var(--success);
+            border-radius: 999px;
+        }
+
+        .match-card {
+            background: linear-gradient(155deg, rgba(255, 255, 255, 0.072) 0%, rgba(255, 255, 255, 0.036) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.13);
+            border-radius: 20px;
+            padding: 14px 15px;
+            box-shadow: var(--shadow-subtle);
+            transition: transform 0.18s var(--ease-glass), border-color 0.2s ease, background 0.2s ease;
+        }
+
+        .match-card:hover {
+            border-color: rgba(212, 175, 55, 0.36);
+            background: linear-gradient(155deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.048) 100%);
+        }
+
+        .match-card:active {
+            transform: scale(0.99);
+        }
+
+        .match-card-header strong {
+            color: var(--text-primary);
+            letter-spacing: 0.15px;
+        }
+
+        .match-badge {
+            color: var(--gold-soft);
+            background: rgba(212, 175, 55, 0.13);
+            border: 1px solid rgba(212, 175, 55, 0.32);
+            border-radius: 8px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .match-card-sub {
+            color: var(--text-secondary);
+        }
+
+        .match-scores {
+            background: rgba(8, 9, 13, 0.46);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 13px;
+            color: var(--text-primary);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .match-sessions {
+            color: var(--gold-soft);
+            opacity: 0.92;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .match-footer {
+            color: var(--gold-soft);
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .pitch-cond-tag {
+            background: rgba(0, 201, 141, 0.12);
+            border: 1px solid rgba(0, 201, 141, 0.32);
+            color: var(--success);
+        }
+
+        .pitch-track-tag {
+            background: rgba(91, 157, 255, 0.12);
+            border: 1px solid rgba(91, 157, 255, 0.34);
+            color: var(--info);
+        }
+
+        .pitch-unassigned-tag {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: var(--text-secondary);
+        }
+
+        .btn-player-sc {
+            background: rgba(212, 175, 55, 0.13);
+            border: 1px solid rgba(212, 175, 55, 0.34);
+            color: var(--gold-soft);
+            border-radius: 10px;
+        }
+
+        .btn-edit {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: var(--text-primary);
+            border-radius: 10px;
+        }
+
+        .btn-delete {
+            background: rgba(255, 82, 99, 0.11);
+            border: 1px solid rgba(255, 82, 99, 0.30);
+            color: var(--danger);
+            border-radius: 10px;
+        }
+
+        .btn-load-more {
+            background: rgba(255, 255, 255, 0.065);
+            border: 1px solid rgba(212, 175, 55, 0.34);
+            color: var(--gold-soft);
+            border-radius: 14px;
+            box-shadow: var(--shadow-subtle);
+        }
+
+        /* 8. FLOATING LIQUID GLASS MODALS, POPUPS, DIALOGS & TOAST */
+        .modal-overlay {
+            background: rgba(5, 6, 10, 0.72);
+            backdrop-filter: blur(18px) saturate(140%);
+            -webkit-backdrop-filter: blur(18px) saturate(140%);
+        }
+
+        .modal-card,
+        .preview-sheet,
+        .dialog-card {
+            background:
+                radial-gradient(280px 140px at 50% 0%, rgba(212, 175, 55, 0.08) 0%, transparent 72%),
+                linear-gradient(165deg, rgba(24, 27, 36, 0.84) 0%, rgba(13, 15, 20, 0.92) 100%);
+            backdrop-filter: blur(var(--blur-xl)) saturate(170%);
+            -webkit-backdrop-filter: blur(var(--blur-xl)) saturate(170%);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: var(--radius-xl);
+            box-shadow: var(--shadow-modal);
+        }
+
+        .modal-top h3 {
+            color: var(--gold-soft);
+            letter-spacing: 0.2px;
+        }
+
+        .modal-close {
+            background: rgba(255, 255, 255, 0.075);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: var(--text-primary);
+            transition: background 0.18s ease, transform 0.15s ease;
+        }
+
+        .modal-close:hover {
+            background: rgba(255, 255, 255, 0.14);
+        }
+
+        .modal-close:active {
+            transform: scale(0.92);
+        }
+
+        .toast-banner {
+            background: rgba(16, 18, 26, 0.86);
+            backdrop-filter: blur(22px) saturate(165%);
+            -webkit-backdrop-filter: blur(22px) saturate(165%);
+            border: 1px solid rgba(212, 175, 55, 0.42);
+            color: var(--text-primary);
+            border-radius: 999px;
+            box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+        }
+
+        /* 9. MATCH PREVIEW, CREX TABLES & SCORE CARDS */
+        .preview-meta-pill,
+        .preview-inn-box,
+        .preview-sess-cell {
+            background: rgba(255, 255, 255, 0.048);
+            border: 1px solid rgba(255, 255, 255, 0.11);
+            border-radius: 15px;
+        }
+
+        .preview-inn-box {
+            border-radius: 18px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        }
+
+        .preview-inn-title {
+            color: var(--gold-soft);
+        }
+
+        .preview-inn-score {
+            color: var(--text-primary);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .preview-sess-cell .s-ov {
+            color: var(--text-muted);
+        }
+
+        .preview-sess-cell .s-val {
+            color: var(--gold-soft);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .crex-inn-tabs {
+            background: rgba(8, 9, 13, 0.62);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 14px;
+            padding: 4px;
+        }
+
+        .crex-inn-tab-btn {
+            color: var(--text-secondary);
+            border-radius: 10px;
+            transition: all 0.2s var(--ease-glass);
+        }
+
+        .crex-inn-tab-btn.active {
+            background: linear-gradient(135deg, #E5C76B 0%, #D4AF37 62%, #B59028 100%);
+            color: #08090D;
+            box-shadow: 0 3px 12px rgba(212, 175, 55, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+        }
+
+        .crex-table th {
+            color: var(--text-secondary);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+            letter-spacing: 0.4px;
+        }
+
+        .crex-table td {
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            color: var(--text-primary);
+            font-variant-numeric: tabular-nums;
+            transition: background 0.15s ease;
+        }
+
+        .crex-table tbody tr:hover td {
+            background: rgba(212, 175, 55, 0.055);
+        }
+
+        .crex-hi,
+        .crex-wkt {
+            color: var(--gold-soft) !important;
+        }
+
+        .crex-pid-inline {
+            color: var(--gold-soft);
+        }
+
+        .crex-role-tag.is-fast {
+            background: rgba(91, 157, 255, 0.16);
+            border-color: rgba(91, 157, 255, 0.45);
+            color: #8FC0FF;
+        }
+
+        .crex-role-tag.is-spin {
+            background: rgba(212, 175, 55, 0.14);
+            border-color: rgba(212, 175, 55, 0.44);
+            color: var(--gold-soft);
+        }
+
+        .crex-notout-tag {
+            color: var(--success) !important;
+        }
+
+        /* 10. FULL MATCH PLAYERS EDITOR, OCR BAR & INLINE FIX TOOLS */
+        .ocr-scan-bar,
+        .ocr-diag-panel,
+        .psc-total-bar,
+        .crex-block,
+        .crex-team-hint {
+            background: rgba(255, 255, 255, 0.048);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 16px;
+        }
+
+        .psc-total-bar {
+            border-color: rgba(212, 175, 55, 0.28);
+        }
+
+        .psc-total-lbl,
+        .crex-block-title {
+            color: var(--gold-soft);
+        }
+
+        .crex-player-card {
+            background: rgba(13, 15, 20, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.10);
+            border-radius: 14px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        }
+
+        .crex-player-card.dragging {
+            background: rgba(18, 21, 29, 0.96);
+            border-color: rgba(212, 175, 55, 0.85);
+            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.72), 0 0 0 1.5px rgba(212, 175, 55, 0.45);
+        }
+
+        .crex-drag-handle {
+            border-color: rgba(212, 175, 55, 0.38);
+            background: rgba(212, 175, 55, 0.13);
+            color: var(--gold-soft);
+        }
+
+        .crex-drag-placeholder {
+            border-color: rgba(212, 175, 55, 0.55);
+            background: rgba(212, 175, 55, 0.07);
+            border-radius: 14px;
+        }
+
+        .crex-flag-btn.is-pace {
+            background: rgba(91, 157, 255, 0.15);
+            border-color: rgba(91, 157, 255, 0.45);
+            color: #8FC0FF;
+        }
+
+        .crex-flag-btn.is-spin {
+            background: rgba(212, 175, 55, 0.14);
+            border-color: rgba(212, 175, 55, 0.45);
+            color: var(--gold-soft);
+        }
+
+        .crex-flag-btn.is-notout {
+            background: rgba(0, 201, 141, 0.15);
+            border-color: rgba(0, 201, 141, 0.45);
+            color: var(--success);
+        }
+
+        .crex-remove-btn {
+            background: rgba(255, 82, 99, 0.12);
+            border-color: rgba(255, 82, 99, 0.32);
+            color: var(--danger);
+        }
+
+        .ocr-fix-btn {
+            border-color: rgba(212, 175, 55, 0.48);
+            background: rgba(212, 175, 55, 0.14);
+            color: var(--gold-soft);
+            border-radius: 8px;
+        }
+
+        .ocr-fix-btn.is-primary {
+            background: linear-gradient(135deg, #E5C76B 0%, #D4AF37 100%);
+            border-color: var(--gold-soft);
+            color: #08090D;
+        }
+
+        .ocr-fix-btn.is-sky {
+            background: rgba(91, 157, 255, 0.14);
+            border-color: rgba(91, 157, 255, 0.42);
+            color: var(--info);
+        }
+
+        .ocr-fix-btn.is-danger {
+            background: rgba(255, 82, 99, 0.14);
+            border-color: rgba(255, 82, 99, 0.42);
+            color: var(--danger);
+        }
+
+        .ocr-diag-check.ok { color: var(--success); }
+        .ocr-diag-check.warn { color: var(--warning); }
+
+        /* 11. AI HUB, PITCH INTELLIGENCE & PLAYERS HUB */
+        .ai-kicker,
+        .pr-kicker,
+        .ai-card-title,
+        .pr-card-title {
+            color: var(--gold-soft);
+        }
+
+        .ai-acc-head {
+            background: rgba(255, 255, 255, 0.03);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .ai-prob-fill-a {
+            background: linear-gradient(90deg, #9D8132, #D4AF37, #E5C76B);
+        }
+
+        .ai-prob-fill-b {
+            background: linear-gradient(90deg, #3B7DDD, #5B9DFF);
+        }
+
+        .ai-sim-item,
+        .ai-insight-item,
+        .pr-saved-item,
+        .pr-ground-card,
+        .pl-prev-stat-box,
+        .pl-recent-card,
+        .pl-prev-bio {
+            background: rgba(255, 255, 255, 0.048);
+            border: 1px solid rgba(255, 255, 255, 0.11);
+            border-radius: 16px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+
+        .pl-prev-stat-box span {
+            color: var(--text-secondary);
+        }
+
+        .pl-prev-stat-box strong {
+            color: var(--text-primary);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .pl-prev-stat-box strong small {
+            color: var(--gold-soft);
+        }
+
+        .pl-recent-tag-bat {
+            background: rgba(212, 175, 55, 0.16);
+            color: var(--gold-soft);
+            border-color: rgba(212, 175, 55, 0.40);
+        }
+
+        .pl-recent-tag-bowl {
+            background: rgba(91, 157, 255, 0.16);
+            color: var(--info);
+            border-color: rgba(91, 157, 255, 0.40);
+        }
+
+        .pr-badge {
+            background: rgba(212, 175, 55, 0.14);
+            border: 1px solid rgba(212, 175, 55, 0.34);
+            color: var(--gold-soft);
+            border-radius: 999px;
+        }
+
+        .pl-status-pill {
+            background: rgba(255, 255, 255, 0.055);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: var(--text-secondary);
+            border-radius: 999px;
+            transition: all 0.18s var(--ease-glass);
+        }
+
+        .pl-status-pill.active {
+            background: linear-gradient(135deg, #E5C76B 0%, #D4AF37 100%);
+            border-color: var(--gold-soft);
+            color: #08090D;
+        }
+
+        .pl-missing-tag {
+            background: rgba(245, 185, 66, 0.11);
+            border: 1px solid rgba(245, 185, 66, 0.32);
+            color: var(--warning);
+            border-radius: 9px;
+        }
+
+        .ai-toss-btn.active {
+            background: linear-gradient(135deg, #E5C76B 0%, #D4AF37 100%);
+            color: #08090D;
+        }
+
+        /* 12. LIQUID GLASS LOADING SKELETON */
+        .lg-skeleton-wrap {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .lg-skeleton-card {
+            background: linear-gradient(155deg, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.03) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.11);
+            border-radius: 20px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .lg-skel-line {
+            height: 11px;
+            border-radius: 999px;
+            background: linear-gradient(90deg, rgba(255, 255, 255, 0.05) 25%, rgba(212, 175, 55, 0.12) 50%, rgba(255, 255, 255, 0.05) 75%);
+            background-size: 220% 100%;
+            animation: lgShimmer 1.6s ease-in-out infinite;
+        }
+
+        .lg-skel-line.w-40 { width: 40%; }
+        .lg-skel-line.w-45 { width: 45%; }
+        .lg-skel-line.w-50 { width: 50%; }
+        .lg-skel-line.w-55 { width: 55%; height: 14px; }
+        .lg-skel-line.w-80 { width: 80%; }
+        .lg-skel-line.w-85 { width: 85%; }
+
+        @keyframes lgShimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+
+        /* 13. GRACEFUL FALLBACK WHEN BACKDROP-FILTER IS UNSUPPORTED */
+        @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+            .top-nav,
+            .card,
+            .ai-card,
+            .pr-card,
+            .stats-tabs-bar,
+            .modal-card,
+            .preview-sheet,
+            .dialog-card,
+            .toast-banner {
+                background: rgba(16, 18, 25, 0.96);
+            }
+        }
+
+        /* 14. REDUCED MOTION ACCESSIBILITY */
+        @media (prefers-reduced-motion: reduce) {
+            *,
+            *::before,
+            *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
+            }
+        }
+
     </style>
 </head>
 <body>
@@ -4011,7 +5023,11 @@
         <section class="history-section">
             <h2>SAVED SCORECARDS <span id="liveStatus" class="live-dot">Live</span></h2>
             <div class="match-list" id="matchList">
-                <p class="empty-state">Loading real-time matches...</p>
+                <div class="lg-skeleton-wrap" aria-busy="true">
+                    <div class="lg-skeleton-card"><div class="lg-skel-line w-55"></div><div class="lg-skel-line w-85"></div><div class="lg-skel-line w-40"></div></div>
+                    <div class="lg-skeleton-card"><div class="lg-skel-line w-50"></div><div class="lg-skel-line w-80"></div><div class="lg-skel-line w-45"></div></div>
+                    <p class="empty-state" style="padding:10px 0 4px;font-size:11.5px;color:#717784;">Loading real-time matches...</p>
+                </div>
             </div>
         </section>
     </main>
@@ -4073,7 +5089,7 @@
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
                 <button type="button" class="pr-btn-secondary" id="ocrCancelScanBtn" style="display:none;padding:4px 8px;font-size:10px;border-color:rgba(248,113,113,0.55);color:#fca5a5;">✕ Cancel</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V137 Turbo API-Only Scanner (Gemini AI + Verified Player Lock)</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V138 Obsidian Liquid Glass UI (All Pro Features Active)</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -4471,7 +5487,7 @@
             };
         };
         try {
-            const mod = await import("./ai-dashboard.js?v=133");
+            const mod = await import("./ai-dashboard.js?v=138");
             if (typeof mod.createAIDashboard === "function") {
                 createAIDashboard = mod.createAIDashboard;
             }
@@ -4487,7 +5503,7 @@
         }
         let createPitchReportTool = () => ({ refresh: () => {} });
         try {
-            const prMod = await import("./pitch-report-ui.js?v=133");
+            const prMod = await import("./pitch-report-ui.js?v=138");
             if (typeof prMod.createPitchReportTool === "function") {
                 createPitchReportTool = prMod.createPitchReportTool;
             }
@@ -4539,7 +5555,7 @@
         });
         const VERIFIED_TICK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z"/><path fill="#ffffff" d="M10.54 16.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/></svg>';
         try {
-            const plMod = await import("./player-registry.js?v=137");
+            const plMod = await import("./player-registry.js?v=138");
             if (typeof plMod.createPlayerRegistry === "function") {
                 createPlayerRegistry = plMod.createPlayerRegistry;
             }
@@ -6493,7 +7509,7 @@
 
             panel.innerHTML = `
                 <div class="ocr-diag-head">
-                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V137 VISION • API-ONLY REPORT</strong>
+                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V138 VISION • API-ONLY REPORT</strong>
                     <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
                         ${pills}
                         ${jsonBtnHtml}
