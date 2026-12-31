@@ -119,12 +119,12 @@ export function createAIDashboard(containerEl) {
         ` : '';
 
         const dots1 = trendSeries.map((d, i) => d.inn1 !== null ? `
-            <circle cx="${xAt(i).toFixed(1)}" cy="${yAt(d.inn1).toFixed(1)}" r="3.2" fill="#D4AF37" stroke="#08090D" stroke-width="1">
+            <circle cx="${xAt(i).toFixed(1)}" cy="${yAt(d.inn1).toFixed(1)}" r="3.2" fill="#D4AF37" stroke="#050607" stroke-width="1">
                 <title>#${esc(d.matchNo)} ${esc(d.label)} • 1st: ${d.inn1}</title>
             </circle>` : '').join('');
 
         const dots2 = trendSeries.map((d, i) => d.inn2 !== null ? `
-            <circle cx="${xAt(i).toFixed(1)}" cy="${yAt(d.inn2).toFixed(1)}" r="2.8" fill="#5B9DFF" stroke="#08090D" stroke-width="1">
+            <circle cx="${xAt(i).toFixed(1)}" cy="${yAt(d.inn2).toFixed(1)}" r="2.8" fill="#5B9DFF" stroke="#050607" stroke-width="1">
                 <title>#${esc(d.matchNo)} ${esc(d.label)} • 2nd: ${d.inn2}</title>
             </circle>` : '').join('');
 
@@ -252,8 +252,8 @@ export function createAIDashboard(containerEl) {
                 <polyline fill="none" stroke="#717784" stroke-width="1.6" stroke-dasharray="4 3" points="${expPolyline}"/>
                 <polyline fill="none" stroke="#D4AF37" stroke-width="2.4" stroke-linecap="round" points="${actualPath}"/>
                 <polyline fill="none" stroke="#00C98D" stroke-width="2" stroke-dasharray="3 3" points="${projPath}"/>
-                <circle cx="${xAt(traj.currentDecOver).toFixed(1)}" cy="${yAt(traj.currentRuns).toFixed(1)}" r="4" fill="#D4AF37" stroke="#08090D" stroke-width="1.2"/>
-                <circle cx="${xAt(maxOv).toFixed(1)}" cy="${yAt(traj.projectedFinal).toFixed(1)}" r="3.5" fill="#00C98D" stroke="#08090D" stroke-width="1"/>
+                <circle cx="${xAt(traj.currentDecOver).toFixed(1)}" cy="${yAt(traj.currentRuns).toFixed(1)}" r="4" fill="#D4AF37" stroke="#050607" stroke-width="1.2"/>
+                <circle cx="${xAt(maxOv).toFixed(1)}" cy="${yAt(traj.projectedFinal).toFixed(1)}" r="3.5" fill="#00C98D" stroke="#050607" stroke-width="1"/>
                 ${xLbls}
             </svg>
         </div>`;
@@ -851,18 +851,18 @@ export function createAIDashboard(containerEl) {
         const analysis = computeCurrentAnalysis();
 
         containerEl.innerHTML = [
-            renderSetupBar(teamsList, analysis),
-            renderChatSection(analysis),
-            renderIntelSection(analysis),
             renderWinProbSection(analysis.winProbability),
             renderScorePredictionSection(analysis.scorePrediction),
-            renderLiveTradingSection(analysis.liveTrading),
-            renderPitchSection(analysis.pitch),
-            renderVenueSection(analysis.venue),
+            renderIntelSection(analysis),
             renderPhaseSection(analysis.phases),
+            renderSimilaritySection(analysis.similarity),
+            renderSetupBar(teamsList, analysis),
+            renderVenueSection(analysis.venue),
+            renderPitchSection(analysis.pitch),
+            renderLiveTradingSection(analysis.liveTrading),
             renderContextSplitsSection(analysis.contextSplits),
             renderTeamCompSection(analysis.teams),
-            renderSimilaritySection(analysis.similarity)
+            renderChatSection(analysis)
         ].join('');
 
         bindEvents();

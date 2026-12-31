@@ -33,6 +33,7 @@ export function createPitchReportTool({
         }
     } catch (e) {}
 
+    let prFormOpen = false;
     const draft = {
         venue: '',
         pitchNo: '',
@@ -264,7 +265,11 @@ export function createPitchReportTool({
                         <span class="pr-badge">${g.reportCount} Report${g.reportCount === 1 ? '' : 's'}${g.linkedMatchCount ? ` • ${g.linkedMatchCount}M` : ''}</span>
                     </div>
                     <div class="pr-ground-summary">${esc(g.characterSummary)}</div>
-                    ${g.avg1st !== null ? `<div class="pr-ground-stats">DB Avg: <b>${g.avg1st}</b> (1st) / <b>${g.avg2nd ?? '-'}</b> (2nd)${g.chaseWinPct !== null ? ` • Chase Win: <b>${g.chaseWinPct}%</b>` : ''}</div>` : ''}
+                    ${g.avg1st !== null ? `
+                    <div class="cg-pr-meter-row">
+                        <div class="cg-pr-meter-lbl"><span>1st Avg <strong>${g.avg1st}</strong> vs 2nd <strong>${g.avg2nd ?? '-'}</strong></span>${g.chaseWinPct !== null ? `<span>Chase Win <strong>${g.chaseWinPct}%</strong></span>` : ''}</div>
+                        ${g.chaseWinPct !== null ? `<div class="cg-split-track is-slim"><div class="cg-split-fill is-em" style="width:${Math.max(5, Math.min(95, 100 - g.chaseWinPct))}%;"></div><div class="cg-split-fill is-gold" style="width:${Math.max(5, Math.min(95, g.chaseWinPct))}%;"></div></div>` : ''}
+                    </div>` : ''}
                 </div>
             `).join('')}</div>`
             : `<div class="pr-empty">No ground characteristics learned yet. Save pitch reports with a Ground / Venue name to build profiles automatically.</div>`;
@@ -303,16 +308,16 @@ export function createPitchReportTool({
         const activeId = document.activeElement?.id || null;
         const selStart = document.activeElement?.selectionStart ?? null;
 
+        const showPrForm = prFormOpen || !!(draft.rawText || draft.venue || draft.pitchNo) || ((analysis.kb?.grounds?.length || 0) === 0);
         containerEl.innerHTML = `
-        <div class="pr-card">
-            <div class="pr-header-row">
-                <div>
-                    <div class="pr-kicker">SELF-LEARNING PITCH INTELLIGENCE</div>
-                    <div class="pr-title">📋 Pitch Report Reader & Similarity Engine</div>
-                </div>
-                <span class="pr-badge">${savedReports.length} SAVED</span>
-            </div>
+        ${renderGroundLibrary(analysis.kb)}
 
+        <div class="pr-card" style="margin-top:10px;">
+            <button type="button" class="cg-pr-toggle-btn" id="prFormToggleBtn">
+                <span>📋 Pitch Report Reader & Analyzer (${savedReports.length} Saved)</span>
+                <span>${showPrForm ? '▴' : '▾'}</span>
+            </button>
+            <div id="prFormBodyWrap" style="display:${showPrForm ? 'block' : 'none'};margin-top:11px;">
             <div class="pr-form-grid-2">
                 <div class="pr-field">
                     <label>Ground / Venue</label>
@@ -355,9 +360,8 @@ export function createPitchReportTool({
             </div>
 
             ${renderAnalysisPreview(analysis)}
+            </div>
         </div>
-
-        ${renderGroundLibrary(analysis.kb)}
         `;
 
         bindEvents();
@@ -372,6 +376,8 @@ export function createPitchReportTool({
     }
 
     function bindEvents() {
+        const fToggle = containerEl.querySelector('#prFormToggleBtn');
+        if (fToggle) fToggle.addEventListener('click', () => { prFormOpen = !prFormOpen; render(); });
         const vInp = containerEl.querySelector('#prVenueInput');
         const pInp = containerEl.querySelector('#prPitchNoInput');
         const fSel = containerEl.querySelector('#prFormatSelect');

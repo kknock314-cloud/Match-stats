@@ -1552,7 +1552,15 @@ export function createPlayerRegistry({
 
             const dynHost = body.querySelector('#ppPrevDynamicStats');
             if (!dynHost) return;
+            const recentSparkBars = filtered.slice(0, 8).reverse().map(rm => {
+                const rv = Number(rm.batting?.r);
+                const wv = Number(rm.bowling?.w);
+                const pct = Number.isFinite(rv) ? Math.max(16, Math.min(100, Math.round((rv / 80) * 100)))
+                    : (Number.isFinite(wv) ? Math.max(18, Math.min(100, wv * 25)) : 16);
+                return `<span class="cg-pl-form-pill" style="height:${pct}%;" title="${esc(rm.team1)} vs ${esc(rm.team2)}"></span>`;
+            }).join('');
             dynHost.innerHTML = `
+                ${filtered.length > 1 ? `<div class="cg-viz-card cg-viz-compact" style="margin-bottom:9px;padding:8px 10px;"><div class="cg-viz-head" style="margin-bottom:2px;"><span class="cg-viz-title">RECENT FORM PULSE</span><span class="cg-viz-meta">${filtered.length}M</span></div><div class="cg-pl-form-bar">${recentSparkBars}</div></div>` : ''}
                 <div class="pl-prev-stat-grid">
                     <div class="pl-prev-stat-box"><span>MATCHES</span><strong>${agg.matchesCount}</strong></div>
                     <div class="pl-prev-stat-box"><span>RUNS (HS)</span><strong>${agg.batInns > 0 ? agg.runs : '-'} <small>(${agg.hsStr})</small></strong></div>
@@ -1759,6 +1767,7 @@ export function createPlayerRegistry({
                             <span>${locParts.length ? locParts.join(' • ') : ''}</span>
                             <span style="color:#E5C76B;font-weight:700;">${mCnt}M • ${st?.runs || 0}R (SR ${sr})${(st?.wkts || 0) > 0 || p.role === 'Bowler' || p.role === 'All-Rounder' ? ` • ${st?.wkts || 0}W (Eco ${econ})` : ''}</span>
                         </div>
+                        ${mCnt > 0 ? `<div class="cg-pl-meter" aria-hidden="true"><div class="cg-pl-bar-bg"><div class="cg-pl-bar-fill ${(p.role === 'Bowler') ? 'is-bowl' : ''}" style="width:${p.role === 'Bowler' ? Math.max(12, Math.min(100, econ !== '-' ? Math.round((12 - Math.min(12, Number(econ))) / 12 * 100) : 25)) : Math.max(12, Math.min(100, sr !== '-' ? Math.round((Math.min(200, Number(sr)) / 200) * 100) : 25))}%;"></div></div></div>` : ''}
                         ${p.aliases?.length ? `<div style="font-size:9.5px;color:#A1A1AA;margin-top:2px;">Aliases: ${esc(p.aliases.join(', '))}</div>` : ''}
                         ${p.bio ? `<div style="font-size:10px;color:#A1A1AA;margin-top:2px;font-style:italic;">${esc(p.bio)}</div>` : ''}
                     </div>

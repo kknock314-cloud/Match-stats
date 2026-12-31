@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#08090D">
+    <meta name="theme-color" content="#050607">
     <link rel="apple-touch-icon" href="icon-192.png">
     <style>
         :root {
@@ -4732,6 +4732,476 @@
             }
         }
 
+
+        /* =====================================================================
+           PITCHSTATS PRO V139 — CARBON BLACK + LIQUID GLASS, GRAPHICS-FIRST
+           ===================================================================== */
+        :root {
+            --bg-obsidian: #050607;
+            --bg-secondary: #0A0C10;
+            --glass-primary: rgba(255, 255, 255, 0.065);
+            --glass-secondary: rgba(255, 255, 255, 0.04);
+            --glass-border: rgba(255, 255, 255, 0.14);
+            --glass-highlight: rgba(255, 255, 255, 0.14);
+            --blur-lg: 22px;
+            --shadow-glass: 0 10px 34px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+            --shadow-subtle: 0 6px 20px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.11);
+        }
+
+        html { background-color: #050607; }
+
+        body {
+            background-color: #050607;
+            background-image:
+                radial-gradient(560px 300px at 50% -50px, rgba(212, 175, 55, 0.085) 0%, rgba(212, 175, 55, 0.02) 44%, transparent 72%),
+                radial-gradient(400px 360px at 90% 25%, rgba(157, 129, 50, 0.042) 0%, transparent 66%),
+                radial-gradient(360px 320px at 10% 75%, rgba(91, 157, 255, 0.028) 0%, transparent 70%),
+                linear-gradient(180deg, #050607 0%, #0A0C10 55%, #050607 100%);
+        }
+
+        .top-nav {
+            background: rgba(5, 6, 7, 0.74);
+            backdrop-filter: blur(22px) saturate(165%);
+            -webkit-backdrop-filter: blur(22px) saturate(165%);
+        }
+
+        .card,
+        .ai-card,
+        .pr-card {
+            background: linear-gradient(155deg, rgba(255, 255, 255, 0.072) 0%, rgba(255, 255, 255, 0.036) 100%);
+            backdrop-filter: blur(22px) saturate(165%);
+            -webkit-backdrop-filter: blur(22px) saturate(165%);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 22px;
+            box-shadow: 0 10px 34px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+        }
+
+        .modal-overlay {
+            background: rgba(4, 5, 8, 0.76);
+            backdrop-filter: blur(18px) saturate(145%);
+            -webkit-backdrop-filter: blur(18px) saturate(145%);
+        }
+
+        .modal-card,
+        .preview-sheet,
+        .dialog-card {
+            border-radius: 26px;
+            background:
+                radial-gradient(280px 130px at 50% 0%, rgba(212, 175, 55, 0.075) 0%, transparent 72%),
+                linear-gradient(165deg, rgba(18, 20, 27, 0.88) 0%, rgba(10, 12, 16, 0.95) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+
+        /* Slim Search + Collapsible Filters Chip */
+        .cg-filter-shell {
+            padding: 12px 13px;
+        }
+
+        .cg-search-row {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+
+        .cg-search-input-wrap {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .cg-search-ico {
+            position: absolute;
+            left: 11px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 12px;
+            opacity: 0.72;
+            pointer-events: none;
+        }
+
+        #searchInput {
+            padding: 9px 28px 9px 31px;
+            font-size: 12.5px;
+            border-radius: 999px;
+            background: rgba(10, 12, 16, 0.82);
+        }
+
+        .cg-filter-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 8px 11px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 700;
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+
+        .cg-filter-cnt {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 17px;
+            height: 17px;
+            padding: 0 5px;
+            border-radius: 999px;
+            background: linear-gradient(135deg, #E5C76B, #D4AF37);
+            color: #050607;
+            font-size: 10px;
+            font-weight: 900;
+        }
+
+        .cg-sample-chip {
+            flex-shrink: 0;
+            padding: 5px 8px;
+            font-size: 9.5px;
+            font-weight: 800;
+            white-space: nowrap;
+        }
+
+        .cg-active-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 9px;
+        }
+
+        .cg-chip-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 9px;
+            border-radius: 999px;
+            background: rgba(212, 175, 55, 0.13);
+            border: 1px solid rgba(212, 175, 55, 0.36);
+            color: #E5C76B;
+            font-size: 10.5px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.15s ease, background 0.18s ease;
+        }
+
+        .cg-chip-pill em {
+            font-style: normal;
+            font-weight: 900;
+            opacity: 0.8;
+        }
+
+        .cg-chip-pill.is-clear-all {
+            background: rgba(255, 82, 99, 0.12);
+            border-color: rgba(255, 82, 99, 0.36);
+            color: #FF5263;
+        }
+
+        .cg-filter-drawer {
+            margin-top: 0;
+        }
+
+        .cg-filter-drawer.open {
+            margin-top: 10px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+            background: rgba(10, 12, 16, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.11);
+            border-radius: 18px;
+        }
+
+        /* Above-the-Fold Visual Analytics Graphics */
+        .cg-visual-deck {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+
+        .cg-viz-card {
+            background: linear-gradient(155deg, rgba(255, 255, 255, 0.068) 0%, rgba(255, 255, 255, 0.032) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.13);
+            border-radius: 20px;
+            padding: 12px 14px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+        }
+
+        .cg-viz-compact {
+            padding: 10px 14px;
+        }
+
+        .cg-viz-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .cg-viz-title {
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.7px;
+            color: #A1A1AA;
+            text-transform: uppercase;
+        }
+
+        .cg-viz-meta {
+            font-size: 10px;
+            font-weight: 700;
+            color: #E5C76B;
+            font-variant-numeric: tabular-nums;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .cg-split-track {
+            display: flex;
+            width: 100%;
+            height: 11px;
+            border-radius: 999px;
+            overflow: hidden;
+            background: #0A0C10;
+            border: 1px solid rgba(255, 255, 255, 0.10);
+            gap: 2px;
+        }
+
+        .cg-split-track.is-slim {
+            height: 8px;
+        }
+
+        .cg-split-fill {
+            height: 100%;
+            transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .cg-split-fill.is-em { background: linear-gradient(90deg, #00A876, #00C98D); }
+        .cg-split-fill.is-gold { background: linear-gradient(90deg, #9D8132, #D4AF37, #E5C76B); }
+        .cg-split-fill.is-blue { background: linear-gradient(90deg, #3B7DDD, #5B9DFF); }
+
+        .cg-split-legend {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 7px;
+            font-size: 11px;
+            color: #A1A1AA;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .cg-split-legend strong {
+            color: #F5F5F5;
+            font-weight: 800;
+            margin-left: 3px;
+        }
+
+        .cg-dot {
+            display: inline-block;
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            margin-right: 4px;
+            vertical-align: middle;
+        }
+
+        .cg-dot.is-em { background: #00C98D; }
+        .cg-dot.is-gold { background: #D4AF37; }
+        .cg-dot.is-blue { background: #5B9DFF; }
+        .cg-dot.is-red { background: #FF5263; }
+        .cg-dot.is-amber { background: #F5B942; }
+
+        /* Phase Bar Graphic */
+        .cg-phase-bars {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            align-items: end;
+            height: 88px;
+            padding: 12px 6px 2px;
+            background: rgba(10, 12, 16, 0.62);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+        }
+
+        .cg-phase-bars.is-compact {
+            height: 76px;
+        }
+
+        .cg-phase-col {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100%;
+            gap: 4px;
+        }
+
+        .cg-bar-pair {
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            gap: 5px;
+            width: 100%;
+            flex: 1;
+            min-height: 0;
+        }
+
+        .cg-bar {
+            width: 16px;
+            border-radius: 6px 6px 2px 2px;
+            position: relative;
+            transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+            min-height: 6px;
+        }
+
+        .cg-bar span {
+            position: absolute;
+            top: -14px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 9px;
+            font-weight: 800;
+            color: #F5F5F5;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+
+        .cg-bar.is-gold { background: linear-gradient(180deg, #E5C76B 0%, #9D8132 100%); }
+        .cg-bar.is-blue { background: linear-gradient(180deg, #5B9DFF 0%, #2F64B8 100%); }
+        .cg-bar.is-red { background: linear-gradient(180deg, #FF5263 0%, #B82A38 100%); }
+        .cg-bar.is-amber { background: linear-gradient(180deg, #F5B942 0%, #A97719 100%); }
+
+        .cg-phase-lbl {
+            font-size: 9.5px;
+            font-weight: 800;
+            color: #717784;
+            letter-spacing: 0.3px;
+        }
+
+        /* Mini Spark Bars inside Match Cards */
+        .cg-card-sparks {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            margin-top: 8px;
+            padding: 6px 8px 4px;
+            background: rgba(10, 12, 16, 0.58);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            border-radius: 11px;
+        }
+
+        .cg-spark-grp {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+        }
+
+        .cg-spark-bars {
+            display: flex;
+            align-items: flex-end;
+            gap: 3px;
+            height: 20px;
+        }
+
+        .cg-spark-bars span {
+            width: 7px;
+            border-radius: 3px 3px 1px 1px;
+            display: block;
+        }
+
+        .cg-spark-bars span.is-gold { background: #D4AF37; }
+        .cg-spark-bars span.is-blue { background: #5B9DFF; }
+
+        .cg-spark-grp em {
+            font-style: normal;
+            font-size: 8.5px;
+            font-weight: 700;
+            color: #717784;
+        }
+
+        /* Pitch Ground Visual Meters & Collapsible Form */
+        .cg-pr-meter-row {
+            margin-top: 7px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .cg-pr-meter-lbl {
+            display: flex;
+            justify-content: space-between;
+            font-size: 9.5px;
+            color: #A1A1AA;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .cg-pr-meter-lbl strong {
+            color: #E5C76B;
+        }
+
+        .cg-pr-toggle-btn {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 11px 14px;
+            border-radius: 16px;
+            background: rgba(212, 175, 55, 0.10);
+            border: 1px solid rgba(212, 175, 55, 0.34);
+            color: #E5C76B;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        /* Player Visual Mini Meter */
+        .cg-pl-meter {
+            margin-top: 6px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .cg-pl-bar-bg {
+            flex: 1;
+            height: 5px;
+            border-radius: 999px;
+            background: #0A0C10;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .cg-pl-bar-fill {
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #9D8132, #D4AF37, #00C98D);
+        }
+
+        .cg-pl-bar-fill.is-bowl {
+            background: linear-gradient(90deg, #3B7DDD, #5B9DFF);
+        }
+
+        .cg-pl-form-bar {
+            display: flex;
+            align-items: flex-end;
+            gap: 4px;
+            height: 22px;
+            margin-top: 6px;
+        }
+
+        .cg-pl-form-pill {
+            flex: 1;
+            min-width: 10px;
+            border-radius: 4px 4px 1px 1px;
+            background: linear-gradient(180deg, #E5C76B, #9D8132);
+        }
+
+        @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+            .top-nav, .card, .ai-card, .pr-card, .stats-tabs-bar, .modal-card, .preview-sheet, .dialog-card, .toast-banner {
+                background: rgba(10, 12, 16, 0.97);
+            }
+        }
+
     </style>
 </head>
 <body>
@@ -4745,83 +5215,92 @@
 
     <main class="container">
         <!-- Search & Filter Card -->
-        <section class="card filter-card">
+        <section class="card filter-card cg-filter-shell">
             <button type="button" class="fab-filter-anchor" id="openModalBtn" title="Add Match Scorecard" aria-label="Add Match Scorecard">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                     <line x1="12" y1="5" x2="12" y2="19"></line>
                     <line x1="5" y1="12" x2="19" y2="12"></line>
                 </svg>
             </button>
-            <div class="form-group full-width">
-                <label>🔍 Search (Team, League, Venue, Match No)</label>
-                <div class="input-wrapper" id="wrapSearchInput">
-                    <input type="text" id="searchInput" placeholder="Search matches...">
+
+            <!-- Graphics-First Slim Search + Collapsible Filters Chip -->
+            <div class="cg-search-row">
+                <div class="input-wrapper cg-search-input-wrap" id="wrapSearchInput">
+                    <span class="cg-search-ico" aria-hidden="true">🔍</span>
+                    <input type="text" id="searchInput" placeholder="Search team, venue, league, M#..." autocomplete="off">
                     <button type="button" class="btn-field-clear" data-clear="searchInput" aria-label="Clear search">&times;</button>
                 </div>
-            </div>
-
-            <div class="row-2">
-                <div class="form-group autocomplete-container">
-                    <label>🏆 League / Series</label>
-                    <div class="input-wrapper has-arrow" id="wrapFilterLeague">
-                        <input type="text" id="filterLeague" placeholder="All Leagues..." autocomplete="off">
-                        <button type="button" class="btn-field-clear" data-clear="filterLeague" aria-label="Clear league">&times;</button>
-                    </div>
-                    <ul class="autocomplete-list" id="filterLeagueList"></ul>
-                </div>
-                <div class="form-group">
-                    <label>⚙️ Format</label>
-                    <select id="filterFormat">
-                        <option value="All">All Formats</option>
-                        <option value="T20">#1 T20</option>
-                        <option value="ODI">#2 ODI</option>
-                        <option value="Test">#3 Test</option>
-                    </select>
-                </div>
-            </div>
-
-            <div class="row-2">
-                <div class="form-group autocomplete-container">
-                    <label>🏏 Filter Team</label>
-                    <div class="input-wrapper has-arrow" id="wrapFilterTeam">
-                        <input type="text" id="filterTeam" placeholder="All Teams..." autocomplete="off">
-                        <button type="button" class="btn-field-clear" data-clear="filterTeam" aria-label="Clear team">&times;</button>
-                    </div>
-                    <ul class="autocomplete-list" id="filterTeamList"></ul>
-                </div>
-                <div class="form-group autocomplete-container">
-                    <label>📍 Filter Venue</label>
-                    <div class="input-wrapper has-arrow" id="wrapFilterVenue">
-                        <input type="text" id="filterVenue" placeholder="All Venues..." autocomplete="off">
-                        <button type="button" class="btn-field-clear" data-clear="filterVenue" aria-label="Clear venue">&times;</button>
-                    </div>
-                    <ul class="autocomplete-list" id="filterVenueList"></ul>
-                </div>
-            </div>
-
-            <div class="filter-drawer-bar" style="gap:6px;flex-wrap:nowrap;">
-                <button type="button" class="btn-more-filters" id="toggleMoreFiltersBtn" style="flex-shrink:0;padding:5px 9px;">
-                    <span>🎛️ More</span>
+                <button type="button" class="btn-more-filters cg-filter-chip" id="toggleMoreFiltersBtn" aria-expanded="false">
+                    <span>🎛️ Filters</span>
+                    <span class="cg-filter-cnt" id="activeFilterCountBadge" style="display:none;">0</span>
                     <span id="moreFiltersArrow">▾</span>
                 </button>
-                <div class="form-group autocomplete-container" style="flex:1.15;min-width:0;gap:0;margin:0;">
-                    <div class="input-wrapper has-arrow" id="wrapFilterTrack">
-                        <input type="text" id="filterTrack" placeholder="Strip..." autocomplete="off" style="padding:5px 24px 5px 9px;font-size:11px;border-radius:999px;">
-                        <button type="button" class="btn-field-clear" data-clear="filterTrack" aria-label="Clear strip" style="right:5px;width:16px;height:16px;font-size:10.5px;">&times;</button>
-                    </div>
-                    <ul class="autocomplete-list" id="filterTrackList"></ul>
-                </div>
-                <div class="form-group autocomplete-container" style="flex:0.95;min-width:0;gap:0;margin:0;">
-                    <div class="input-wrapper has-arrow" id="wrapFilterPitch">
-                        <input type="text" id="filterPitch" placeholder="Pitch #..." autocomplete="off" style="padding:5px 24px 5px 9px;font-size:11px;border-radius:999px;">
-                        <button type="button" class="btn-field-clear" data-clear="filterPitch" aria-label="Clear pitch" style="right:5px;width:16px;height:16px;font-size:10.5px;">&times;</button>
-                    </div>
-                    <ul class="autocomplete-list" id="filterPitchList"></ul>
-                </div>
-                <span class="sample-pill" id="sampleSizeBadge" style="flex-shrink:0;padding:3px 7px;font-size:9.5px;">0 MATCHES</span>
+                <span class="sample-pill cg-sample-chip" id="sampleSizeBadge">0 MATCHES</span>
             </div>
 
-            <div class="more-filters-panel" id="moreFiltersPanel">
+            <!-- Live Active Filter Chips (only visible when filters are applied) -->
+            <div class="cg-active-chips" id="activeFilterChips" style="display:none;"></div>
+
+            <!-- Collapsible Filter Drawer (collapsed by default — zero clutter above the fold) -->
+            <div class="more-filters-panel cg-filter-drawer" id="moreFiltersPanel">
+                <div class="row-2">
+                    <div class="form-group autocomplete-container">
+                        <label>🏆 League / Series</label>
+                        <div class="input-wrapper has-arrow" id="wrapFilterLeague">
+                            <input type="text" id="filterLeague" placeholder="All Leagues..." autocomplete="off">
+                            <button type="button" class="btn-field-clear" data-clear="filterLeague" aria-label="Clear league">&times;</button>
+                        </div>
+                        <ul class="autocomplete-list" id="filterLeagueList"></ul>
+                    </div>
+                    <div class="form-group">
+                        <label>⚙️ Format</label>
+                        <select id="filterFormat">
+                            <option value="All">All Formats</option>
+                            <option value="T20">#1 T20</option>
+                            <option value="ODI">#2 ODI</option>
+                            <option value="Test">#3 Test</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="row-2">
+                    <div class="form-group autocomplete-container">
+                        <label>🏏 Filter Team</label>
+                        <div class="input-wrapper has-arrow" id="wrapFilterTeam">
+                            <input type="text" id="filterTeam" placeholder="All Teams..." autocomplete="off">
+                            <button type="button" class="btn-field-clear" data-clear="filterTeam" aria-label="Clear team">&times;</button>
+                        </div>
+                        <ul class="autocomplete-list" id="filterTeamList"></ul>
+                    </div>
+                    <div class="form-group autocomplete-container">
+                        <label>📍 Filter Venue</label>
+                        <div class="input-wrapper has-arrow" id="wrapFilterVenue">
+                            <input type="text" id="filterVenue" placeholder="All Venues..." autocomplete="off">
+                            <button type="button" class="btn-field-clear" data-clear="filterVenue" aria-label="Clear venue">&times;</button>
+                        </div>
+                        <ul class="autocomplete-list" id="filterVenueList"></ul>
+                    </div>
+                </div>
+
+                <div class="row-2">
+                    <div class="form-group autocomplete-container">
+                        <label>🎛️ Strip / Playlist</label>
+                        <div class="input-wrapper has-arrow" id="wrapFilterTrack">
+                            <input type="text" id="filterTrack" placeholder="All Strips..." autocomplete="off">
+                            <button type="button" class="btn-field-clear" data-clear="filterTrack" aria-label="Clear strip">&times;</button>
+                        </div>
+                        <ul class="autocomplete-list" id="filterTrackList"></ul>
+                    </div>
+                    <div class="form-group autocomplete-container">
+                        <label>🎯 Pitch #</label>
+                        <div class="input-wrapper has-arrow" id="wrapFilterPitch">
+                            <input type="text" id="filterPitch" placeholder="All Pitches..." autocomplete="off">
+                            <button type="button" class="btn-field-clear" data-clear="filterPitch" aria-label="Clear pitch">&times;</button>
+                        </div>
+                        <ul class="autocomplete-list" id="filterPitchList"></ul>
+                    </div>
+                </div>
+
                 <div class="row-2">
                     <div class="form-group">
                         <label>🌱 Pitch Condition</label>
@@ -4843,6 +5322,7 @@
                         </select>
                     </div>
                 </div>
+
                 <div class="row-2">
                     <div class="form-group full-width">
                         <label>📊 Recent Form Window</label>
@@ -4869,8 +5349,54 @@
             </div>
         </div>
 
-        <!-- TAB 1: Core Overview (Compact, Zero Bloat) -->
+        <!-- TAB 1: Core Overview (Graphics-First Visual Intelligence) -->
         <div class="tab-pane active" id="tabPaneCore">
+            <!-- Above-the-fold Visual Analytics Deck -->
+            <section class="cg-visual-deck" id="coreVisualDeck">
+                <div class="cg-viz-card">
+                    <div class="cg-viz-head">
+                        <span class="cg-viz-title">WIN SPLIT • 1ST BAT VS CHASE</span>
+                        <span class="cg-viz-meta" id="coreWinSplitMeta">0 decided</span>
+                    </div>
+                    <div class="cg-split-track" aria-label="Win percentage visual bar">
+                        <div class="cg-split-fill is-em" id="coreWin1Bar" style="width:50%;"></div>
+                        <div class="cg-split-fill is-gold" id="coreWin2Bar" style="width:50%;"></div>
+                    </div>
+                    <div class="cg-split-legend">
+                        <span><i class="cg-dot is-em"></i>1st Bat <strong id="coreWin1Txt">0%</strong></span>
+                        <span><i class="cg-dot is-gold"></i>Chase <strong id="coreWin2Txt">0%</strong></span>
+                    </div>
+                </div>
+
+                <div class="cg-viz-card">
+                    <div class="cg-viz-head">
+                        <span class="cg-viz-title">PHASE SCORING FLOW (1ST VS 2ND)</span>
+                        <span class="cg-viz-meta"><i class="cg-dot is-gold"></i>1st &nbsp;<i class="cg-dot is-blue"></i>2nd</span>
+                    </div>
+                    <div class="cg-phase-bars" id="corePhaseChart">
+                        <div class="cg-phase-col"><div class="cg-bar-pair"><div class="cg-bar is-gold" id="cgP6I1" style="height:8%;"><span>0</span></div><div class="cg-bar is-blue" id="cgP6I2" style="height:8%;"><span>0</span></div></div><span class="cg-phase-lbl">1–6</span></div>
+                        <div class="cg-phase-col"><div class="cg-bar-pair"><div class="cg-bar is-gold" id="cgP10I1" style="height:8%;"><span>0</span></div><div class="cg-bar is-blue" id="cgP10I2" style="height:8%;"><span>0</span></div></div><span class="cg-phase-lbl">7–10</span></div>
+                        <div class="cg-phase-col"><div class="cg-bar-pair"><div class="cg-bar is-gold" id="cgP15I1" style="height:8%;"><span>0</span></div><div class="cg-bar is-blue" id="cgP15I2" style="height:8%;"><span>0</span></div></div><span class="cg-phase-lbl">11–15</span></div>
+                        <div class="cg-phase-col"><div class="cg-bar-pair"><div class="cg-bar is-gold" id="cgP20I1" style="height:8%;"><span>0</span></div><div class="cg-bar is-blue" id="cgP20I2" style="height:8%;"><span>0</span></div></div><span class="cg-phase-lbl">16–20</span></div>
+                    </div>
+                </div>
+
+                <div class="cg-viz-card cg-viz-compact">
+                    <div class="cg-viz-head">
+                        <span class="cg-viz-title">PACE VS SPIN WICKET SHARE</span>
+                        <span class="cg-viz-meta" id="corePaceSpinMeta">-</span>
+                    </div>
+                    <div class="cg-split-track is-slim">
+                        <div class="cg-split-fill is-blue" id="corePaceBar" style="width:50%;"></div>
+                        <div class="cg-split-fill is-gold" id="coreSpinBar" style="width:50%;"></div>
+                    </div>
+                    <div class="cg-split-legend">
+                        <span><i class="cg-dot is-blue"></i>Pacers <strong id="corePaceCnt">0</strong></span>
+                        <span><i class="cg-dot is-gold"></i>Spinners <strong id="coreSpinCnt">0</strong></span>
+                    </div>
+                </div>
+            </section>
+
             <section class="stats-grid">
                 <div class="stat-box">
                     <span class="label">1ST BAT WIN %</span>
@@ -4934,8 +5460,21 @@
             </section>
         </div>
 
-        <!-- TAB 2: Deep Wkts, Bowling & Tipping Edge (Inside Layer) -->
+        <!-- TAB 2: Deep Wkts, Bowling & Tipping Edge (Graphics-First) -->
         <div class="tab-pane" id="tabPaneDeep">
+            <section class="cg-viz-card" id="edgePhaseWktDeck" style="margin-bottom:10px;">
+                <div class="cg-viz-head">
+                    <span class="cg-viz-title">WICKET FALL GRAPH BY PHASE</span>
+                    <span class="cg-viz-meta"><i class="cg-dot is-red"></i>1st &nbsp;<i class="cg-dot is-amber"></i>2nd</span>
+                </div>
+                <div class="cg-phase-bars is-compact" id="edgePhaseWktChart">
+                    <div class="cg-phase-col"><div class="cg-bar-pair"><div class="cg-bar is-red" id="cgW6I1" style="height:8%;"><span>0</span></div><div class="cg-bar is-amber" id="cgW6I2" style="height:8%;"><span>0</span></div></div><span class="cg-phase-lbl">1–6</span></div>
+                    <div class="cg-phase-col"><div class="cg-bar-pair"><div class="cg-bar is-red" id="cgW10I1" style="height:8%;"><span>0</span></div><div class="cg-bar is-amber" id="cgW10I2" style="height:8%;"><span>0</span></div></div><span class="cg-phase-lbl">7–10</span></div>
+                    <div class="cg-phase-col"><div class="cg-bar-pair"><div class="cg-bar is-red" id="cgW15I1" style="height:8%;"><span>0</span></div><div class="cg-bar is-amber" id="cgW15I2" style="height:8%;"><span>0</span></div></div><span class="cg-phase-lbl">11–15</span></div>
+                    <div class="cg-phase-col"><div class="cg-bar-pair"><div class="cg-bar is-red" id="cgW20I1" style="height:8%;"><span>0</span></div><div class="cg-bar is-amber" id="cgW20I2" style="height:8%;"><span>0</span></div></div><span class="cg-phase-lbl">16–20</span></div>
+                </div>
+            </section>
+
             <section class="edge-bar" id="predictionEdgeBar">
                 <div class="edge-bar-top">
                     <span style="font-size: 10.5px; font-weight: 800; color: #fde047; letter-spacing: 0.4px;">PREDICTION EDGE</span>
@@ -5089,7 +5628,7 @@
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
                 <button type="button" class="pr-btn-secondary" id="ocrCancelScanBtn" style="display:none;padding:4px 8px;font-size:10px;border-color:rgba(248,113,113,0.55);color:#fca5a5;">✕ Cancel</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V138 Obsidian Liquid Glass UI (All Pro Features Active)</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V139 Carbon Black Liquid Glass (Graphics-First UI)</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -5487,7 +6026,7 @@
             };
         };
         try {
-            const mod = await import("./ai-dashboard.js?v=138");
+            const mod = await import("./ai-dashboard.js?v=139");
             if (typeof mod.createAIDashboard === "function") {
                 createAIDashboard = mod.createAIDashboard;
             }
@@ -5503,7 +6042,7 @@
         }
         let createPitchReportTool = () => ({ refresh: () => {} });
         try {
-            const prMod = await import("./pitch-report-ui.js?v=138");
+            const prMod = await import("./pitch-report-ui.js?v=139");
             if (typeof prMod.createPitchReportTool === "function") {
                 createPitchReportTool = prMod.createPitchReportTool;
             }
@@ -5555,7 +6094,7 @@
         });
         const VERIFIED_TICK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1d9bf0" d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z"/><path fill="#ffffff" d="M10.54 16.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/></svg>';
         try {
-            const plMod = await import("./player-registry.js?v=138");
+            const plMod = await import("./player-registry.js?v=139");
             if (typeof plMod.createPlayerRegistry === "function") {
                 createPlayerRegistry = plMod.createPlayerRegistry;
             }
@@ -7509,7 +8048,7 @@
 
             panel.innerHTML = `
                 <div class="ocr-diag-head">
-                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V138 VISION • API-ONLY REPORT</strong>
+                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V139 VISION • API-ONLY REPORT</strong>
                     <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
                         ${pills}
                         ${jsonBtnHtml}
@@ -9765,6 +10304,7 @@ try {
             toggleMoreBtn.addEventListener('click', () => {
                 const isOpen = moreFiltersPanel.classList.toggle('open');
                 if (moreFiltersArrow) moreFiltersArrow.textContent = isOpen ? '▴' : '▾';
+                toggleMoreBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
             });
         }
 
@@ -10134,6 +10674,7 @@ try {
 
             visibleMatchLimit = 25;
             updateTeamVenueBanner(filtered, t, v);
+            refreshActiveFilterChips();
             updateStats(filtered);
             renderList(filtered);
             try { pitchReportTool.refresh(); } catch (e) {}
@@ -10218,6 +10759,7 @@ try {
                 if (projEl) projEl.textContent = '-';
                 if (shareEl) shareEl.textContent = '-';
                 if (shiftEl) shiftEl.textContent = '-';
+                updateCoreVisualGraphics({ w1Pct: 0, w2Pct: 0, totalDecided: 0, phases1: [0,0,0,0], phases2: [0,0,0,0], wkts1: [0,0,0,0], wkts2: [0,0,0,0], totalPace: 0, totalSpin: 0 });
                 return;
             }
 
@@ -10368,6 +10910,175 @@ try {
                 } else {
                     chaseHint.textContent = `Balanced chase (${w2Pct}% vs ${w1Pct}%)`;
                 }
+            }
+
+            const p1Arr = [
+                ov6_1_cnt > 0 ? Math.round(ov6_1 / ov6_1_cnt) : 0,
+                ov10_1_cnt > 0 ? Math.round(ov10_1 / ov10_1_cnt) : 0,
+                ov15_1_cnt > 0 ? Math.round(ov15_1 / ov15_1_cnt) : 0,
+                ov20_1_cnt > 0 ? Math.round(ov20_1 / ov20_1_cnt) : 0
+            ];
+            const p2Arr = [
+                ov6_2_cnt > 0 ? Math.round(ov6_2 / ov6_2_cnt) : 0,
+                ov10_2_cnt > 0 ? Math.round(ov10_2 / ov10_2_cnt) : 0,
+                ov15_2_cnt > 0 ? Math.round(ov15_2 / ov15_2_cnt) : 0,
+                ov20_2_cnt > 0 ? Math.round(ov20_2 / ov20_2_cnt) : 0
+            ];
+            updateCoreVisualGraphics({
+                w1Pct, w2Pct, totalDecided,
+                phases1: p1Arr, phases2: p2Arr,
+                wkts1: [w6_1, w10_1, w15_1, w20_1],
+                wkts2: [w6_2, w10_2, w15_2, w20_2],
+                totalPace, totalSpin
+            });
+        }
+
+        function updateCoreVisualGraphics(v) {
+            const w1Bar = document.getElementById('coreWin1Bar');
+            const w2Bar = document.getElementById('coreWin2Bar');
+            const w1Txt = document.getElementById('coreWin1Txt');
+            const w2Txt = document.getElementById('coreWin2Txt');
+            const wMeta = document.getElementById('coreWinSplitMeta');
+            if (w1Bar && w2Bar) {
+                const p1 = v.totalDecided > 0 ? Math.max(4, Math.min(96, v.w1Pct)) : 50;
+                const p2 = v.totalDecided > 0 ? (100 - p1) : 50;
+                w1Bar.style.width = `${p1}%`;
+                w2Bar.style.width = `${p2}%`;
+            }
+            if (w1Txt) w1Txt.textContent = `${v.w1Pct}%`;
+            if (w2Txt) w2Txt.textContent = `${v.w2Pct}%`;
+            if (wMeta) wMeta.textContent = v.totalDecided > 0 ? `${v.totalDecided} decided` : 'No decided yet';
+
+            const maxPhase = Math.max(10, ...(v.phases1 || []), ...(v.phases2 || []));
+            const pIds1 = ['cgP6I1', 'cgP10I1', 'cgP15I1', 'cgP20I1'];
+            const pIds2 = ['cgP6I2', 'cgP10I2', 'cgP15I2', 'cgP20I2'];
+            pIds1.forEach((id, i) => {
+                const el = document.getElementById(id);
+                const val = Number(v.phases1?.[i]) || 0;
+                if (el) {
+                    el.style.height = `${Math.max(12, Math.round((val / maxPhase) * 100))}%`;
+                    const sp = el.querySelector('span');
+                    if (sp) sp.textContent = String(val);
+                }
+            });
+            pIds2.forEach((id, i) => {
+                const el = document.getElementById(id);
+                const val = Number(v.phases2?.[i]) || 0;
+                if (el) {
+                    el.style.height = `${Math.max(12, Math.round((val / maxPhase) * 100))}%`;
+                    const sp = el.querySelector('span');
+                    if (sp) sp.textContent = String(val);
+                }
+            });
+
+            const maxW = Math.max(1, ...(v.wkts1 || []), ...(v.wkts2 || []));
+            const wIds1 = ['cgW6I1', 'cgW10I1', 'cgW15I1', 'cgW20I1'];
+            const wIds2 = ['cgW6I2', 'cgW10I2', 'cgW15I2', 'cgW20I2'];
+            wIds1.forEach((id, i) => {
+                const el = document.getElementById(id);
+                const val = Number(v.wkts1?.[i]) || 0;
+                if (el) {
+                    el.style.height = `${Math.max(12, Math.round((val / maxW) * 100))}%`;
+                    const sp = el.querySelector('span');
+                    if (sp) sp.textContent = String(val);
+                }
+            });
+            wIds2.forEach((id, i) => {
+                const el = document.getElementById(id);
+                const val = Number(v.wkts2?.[i]) || 0;
+                if (el) {
+                    el.style.height = `${Math.max(12, Math.round((val / maxW) * 100))}%`;
+                    const sp = el.querySelector('span');
+                    if (sp) sp.textContent = String(val);
+                }
+            });
+
+            const totPS = (v.totalPace || 0) + (v.totalSpin || 0);
+            const pacePct = totPS > 0 ? Math.round((v.totalPace / totPS) * 100) : 50;
+            const spinPct = totPS > 0 ? (100 - pacePct) : 50;
+            const pBar = document.getElementById('corePaceBar');
+            const sBar = document.getElementById('coreSpinBar');
+            if (pBar) pBar.style.width = `${totPS > 0 ? Math.max(4, Math.min(96, pacePct)) : 50}%`;
+            if (sBar) sBar.style.width = `${totPS > 0 ? Math.max(4, Math.min(96, spinPct)) : 50}%`;
+            const pCnt = document.getElementById('corePaceCnt');
+            const sCnt = document.getElementById('coreSpinCnt');
+            const psMeta = document.getElementById('corePaceSpinMeta');
+            if (pCnt) pCnt.textContent = `${v.totalPace || 0}`;
+            if (sCnt) sCnt.textContent = `${v.totalSpin || 0}`;
+            if (psMeta) psMeta.textContent = totPS > 0 ? `${pacePct}% Pace • ${spinPct}% Spin` : '-';
+        }
+
+        function refreshActiveFilterChips() {
+            const chipsHost = document.getElementById('activeFilterChips');
+            const cntBadge = document.getElementById('activeFilterCountBadge');
+            const active = [];
+            const addChip = (label, clearFn) => active.push({ label, clearFn });
+
+            const lg = document.getElementById('filterLeague')?.value.trim();
+            const fm = document.getElementById('filterFormat')?.value;
+            const tm = document.getElementById('filterTeam')?.value.trim();
+            const vn = document.getElementById('filterVenue')?.value.trim();
+            const tr = document.getElementById('filterTrack')?.value.trim();
+            const pt = document.getElementById('filterPitch')?.value.trim();
+            const cn = document.getElementById('filterCondition')?.value;
+            const td = document.getElementById('filterTimeOfDay')?.value;
+
+            if (lg) addChip(`🏆 ${lg}`, () => { document.getElementById('filterLeague').value = ''; });
+            if (fm && fm !== 'All') addChip(`⚙️ ${fm}`, () => { document.getElementById('filterFormat').value = 'All'; });
+            if (tm) addChip(`🏏 ${tm}`, () => { document.getElementById('filterTeam').value = ''; });
+            if (vn) addChip(`📍 ${vn}`, () => { document.getElementById('filterVenue').value = ''; });
+            if (tr) addChip(`🎛️ ${tr}`, () => { document.getElementById('filterTrack').value = ''; });
+            if (pt) addChip(`🎯 ${pt}`, () => { document.getElementById('filterPitch').value = ''; });
+            if (cn && cn !== 'All') addChip(`🌱 ${cn}`, () => { document.getElementById('filterCondition').value = 'All'; });
+            if (td && td !== 'All') addChip(`🌓 ${td}`, () => { document.getElementById('filterTimeOfDay').value = 'All'; });
+            if (recentFormLimit !== 'all') addChip(`📊 Last ${recentFormLimit}`, () => {
+                recentFormLimit = 'all';
+                document.querySelectorAll('.form-pill-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-limit') === 'all'));
+            });
+
+            if (cntBadge) {
+                cntBadge.textContent = String(active.length);
+                cntBadge.style.display = active.length > 0 ? 'inline-flex' : 'none';
+            }
+            if (!chipsHost) return;
+            if (active.length === 0) {
+                chipsHost.style.display = 'none';
+                chipsHost.innerHTML = '';
+                return;
+            }
+            chipsHost.style.display = 'flex';
+            chipsHost.innerHTML = '';
+            active.forEach(item => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'cg-chip-pill';
+                btn.innerHTML = `<span>${item.label.replace(/</g, '&lt;')}</span><em>&times;</em>`;
+                btn.addEventListener('click', () => {
+                    item.clearFn();
+                    syncClearButtons();
+                    applyFiltersAndRender();
+                });
+                chipsHost.appendChild(btn);
+            });
+            if (active.length > 1) {
+                const clrAll = document.createElement('button');
+                clrAll.type = 'button';
+                clrAll.className = 'cg-chip-pill is-clear-all';
+                clrAll.textContent = 'Reset All';
+                clrAll.addEventListener('click', () => {
+                    ['filterLeague', 'filterTeam', 'filterVenue', 'filterPitch', 'filterTrack'].forEach(id => {
+                        const el = document.getElementById(id);
+                        if (el) el.value = '';
+                    });
+                    document.getElementById('filterFormat').value = 'All';
+                    document.getElementById('filterCondition').value = 'All';
+                    if (document.getElementById('filterTimeOfDay')) document.getElementById('filterTimeOfDay').value = 'All';
+                    recentFormLimit = 'all';
+                    document.querySelectorAll('.form-pill-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-limit') === 'all'));
+                    syncClearButtons();
+                    applyFiltersAndRender();
+                });
+                chipsHost.appendChild(clrAll);
             }
         }
 
@@ -10555,7 +11266,24 @@ function fmtSessVal(val) {
                 const hasS2 = hasAnySess(m.inn2) || ['ov6Wkt', 'ov10Wkt', 'ov15Wkt', 'ov20Wkt'].some(k => m.inn2?.[k] !== null && m.inn2?.[k] !== undefined && m.inn2?.[k] !== '');
                 const s1 = hasS1 ? `<div>1st Sess: 1-6o:${fmtCardSess(m.inn1,'ov6','ov6Wkt')} | 7-10o:${fmtCardSess(m.inn1,'ov10','ov10Wkt')} | 11-15o:${fmtCardSess(m.inn1,'ov15','ov15Wkt')} | 16-20o:${fmtCardSess(m.inn1,'ov20','ov20Wkt')}</div>` : '';
                 const s2 = hasS2 ? `<div>2nd Sess: 1-6o:${fmtCardSess(m.inn2,'ov6','ov6Wkt')} | 7-10o:${fmtCardSess(m.inn2,'ov10','ov10Wkt')} | 11-15o:${fmtCardSess(m.inn2,'ov15','ov15Wkt')} | 16-20o:${fmtCardSess(m.inn2,'ov20','ov20Wkt')}</div>` : '';
-                const sessionRow = (s1 || s2) ? `<div class="match-sessions">${s1}${s2}</div>` : '';
+                const getR = (inn, k) => {
+                    const v = inn?.[k];
+                    if (v == null || v === '') return 0;
+                    if (typeof v === 'object') return Number(v.runs) || 0;
+                    return Number(v) || 0;
+                };
+                const sp1 = ['ov6','ov10','ov15','ov20'].map(k => getR(m.inn1, k));
+                const sp2 = ['ov6','ov10','ov15','ov20'].map(k => getR(m.inn2, k));
+                const spMax = Math.max(10, ...sp1, ...sp2);
+                const sparkHtml = (hasS1 || hasS2) ? `<div class="cg-card-sparks" aria-hidden="true">${['6o','10o','15o','20o'].map((lbl, i) => `
+                    <div class="cg-spark-grp">
+                        <div class="cg-spark-bars">
+                            <span class="is-gold" style="height:${Math.max(14, Math.round((sp1[i]/spMax)*100))}%;"></span>
+                            <span class="is-blue" style="height:${Math.max(14, Math.round((sp2[i]/spMax)*100))}%;"></span>
+                        </div>
+                        <em>${lbl}</em>
+                    </div>`).join('')}</div>` : '';
+                const sessionRow = (s1 || s2) ? `${sparkHtml}<div class="match-sessions">${s1}${s2}</div>` : '';
                 return `
                 <div class="match-card" onclick="openMatchPreview('${m.id}')">
                     <div class="match-card-header">
