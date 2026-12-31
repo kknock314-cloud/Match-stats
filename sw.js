@@ -1,5 +1,5 @@
-const CACHE_NAME = 'pitchstats-v134-quota-hedge-fix';
-const OCR_ASSET_CACHE = 'pitchstats-v134-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v136-strict-extras-math';
+const OCR_ASSET_CACHE = 'pitchstats-v136-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

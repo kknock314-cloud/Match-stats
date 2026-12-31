@@ -4051,7 +4051,7 @@
                 </div>
                 <button type="button" class="pr-btn-secondary" id="ocrClearCurrentInnBtn" style="padding:5px 9px;font-size:10.5px;">Clear Inn</button>
                 <button type="button" class="pr-btn-secondary" id="ocrCancelScanBtn" style="display:none;padding:4px 8px;font-size:10px;border-color:rgba(248,113,113,0.55);color:#fca5a5;">✕ Cancel</button>
-                <span class="ocr-scan-status" id="ocrScanStatus">V134 Turbo API-Only Scanner (Gemini AI + Quota/Hedge Fix)</span>
+                <span class="ocr-scan-status" id="ocrScanStatus">V136 Turbo API-Only Scanner (Gemini AI + Strict Extras & Math Gate)</span>
             </div>
             <div class="ocr-diag-panel" id="ocrDiagPanel"></div>
 
@@ -4483,7 +4483,7 @@
         let validateSquadMembership = (batters) => ({ validBatters: Array.isArray(batters) ? batters : [], rejectedPlayers: [] });
         let validateInningsIntegrity = () => ({ ok: true, errors: [], warnings: [] });
         try {
-            const valMod = await import("./ocr-validator.js?v=127");
+            const valMod = await import("./ocr-validator.js?v=136");
             if (typeof valMod.dedupeInningsPlayers === "function") dedupeInningsPlayers = valMod.dedupeInningsPlayers;
             if (typeof valMod.validateSquadMembership === "function") validateSquadMembership = valMod.validateSquadMembership;
             if (typeof valMod.validateInningsIntegrity === "function") validateInningsIntegrity = valMod.validateInningsIntegrity;
@@ -6366,7 +6366,7 @@
 
             panel.innerHTML = `
                 <div class="ocr-diag-head">
-                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V134 VISION • API-ONLY REPORT</strong>
+                    <strong style="color:#facc15;font-size:10px;letter-spacing:0.4px;">V136 VISION • API-ONLY REPORT</strong>
                     <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
                         ${pills}
                         ${jsonBtnHtml}
@@ -7685,11 +7685,14 @@
                     } else {
                         actions.push({ text: 'Extras', kind: 'focus_extras', innNo, style: 'sky' });
                     }
+                } else if (/Extras field is empty/i.test(msg)) {
+                    actions.push({ text: 'Enter Extras', kind: 'focus_extras', innNo, style: 'primary' });
+                    actions.push({ text: 'Set 0', kind: 'set_extras', innNo, value: 0, style: 'sky' });
                 } else if (/Extras .* missing/i.test(msg)) {
                     if (cons.totalRuns !== null && cons.totalRuns > cons.batRunsSum) {
                         actions.push({ text: `Extras → ${cons.totalRuns - cons.batRunsSum}`, kind: 'set_extras', innNo, value: cons.totalRuns - cons.batRunsSum, style: 'primary' });
                     }
-                    actions.push({ text: `Total → ${cons.batRunsSum}`, kind: 'set_runs', innNo, value: cons.batRunsSum, style: 'sky' });
+                    actions.push({ text: 'Enter Extras', kind: 'focus_extras', innNo, style: 'sky' });
                 } else if (/Total wickets missing/i.test(msg)) {
                     actions.push({ text: `Wkts → ${cons.battersOut}`, kind: 'set_wkts', innNo, value: cons.battersOut, style: 'primary' });
                 } else if (/Batters out .* ≠ Total wickets/i.test(msg)) {
@@ -7721,26 +7724,29 @@
             const labels = [];
             [cons1, cons2].forEach(c => {
                 if (!c || c.batCount === 0) return;
-                const needRuns = c.calcTotalRuns > 0 && c.totalRuns !== c.calcTotalRuns;
+                const deriveExtras = !c.hasExtras && c.totalRuns !== null && c.totalRuns > c.batRunsSum;
+                const needRuns = c.hasExtras && c.calcTotalRuns > 0 && c.totalRuns !== c.calcTotalRuns;
                 const needWkts = c.totalWkts !== c.battersOut;
                 const needOv = c.bowlCount > 0 && c.calcOvers > 0 && (!(c.totalOvers > 0));
-                if (needRuns || needWkts || needOv) {
+                if (deriveExtras || needRuns || needWkts || needOv) {
+                    const extFix = deriveExtras ? (c.totalRuns - c.batRunsSum) : null;
                     changes.push({
                         innNo: c.innNo,
+                        extras: extFix,
                         runs: needRuns ? c.calcTotalRuns : null,
                         wkts: needWkts ? c.battersOut : null,
                         overs: needOv ? c.calcOvers : null
                     });
                     const rStr = needRuns ? c.calcTotalRuns : (c.totalRuns ?? '-');
                     const wStr = needWkts ? c.battersOut : (c.totalWkts ?? '-');
-                    labels.push(`I${c.innNo}: ${rStr}/${wStr}`);
+                    labels.push(extFix !== null ? `I${c.innNo}: +${extFix} Ext` : `I${c.innNo}: ${rStr}/${wStr}`);
                 }
             });
             if (!changes.length) return null;
             return {
                 changes,
                 label: `Sync ${labels.join(' • ')}`,
-                summary: 'Cards match higher count — 1-tap sync Total/Wkts'
+                summary: '1-tap sync Extras / Total / Wkts'
             };
         }
 
@@ -7993,6 +7999,10 @@
             plan.changes.forEach(ch => {
                 const n = ch.innNo === 2 ? 2 : 1;
                 const k = n === 2 ? 'inn2' : 'inn1';
+                if (ch.extras !== null && ch.extras !== undefined) {
+                    const exEl = document.getElementById(`inn${n}ExtrasInput`);
+                    if (exEl) exEl.value = String(ch.extras);
+                }
                 if (ch.runs !== null && ch.runs !== undefined) {
                     const el = document.getElementById(`pscInn${n}Runs`);
                     if (el) el.value = String(ch.runs);
@@ -8050,7 +8060,13 @@
                 if (bList.length > 0) {
                     const rEl = document.getElementById(`pscInn${n}Runs`);
                     const wEl = document.getElementById(`pscInn${n}Wkts`);
-                    if (rEl) { rEl.value = String(cons.calcTotalRuns); pscManualOverride[k].runs = true; }
+                    const exEl = document.getElementById(`inn${n}ExtrasInput`);
+                    if (!cons.hasExtras && cons.totalRuns !== null && cons.totalRuns > cons.batRunsSum) {
+                        const derivedExt = cons.totalRuns - cons.batRunsSum;
+                        if (exEl) exEl.value = String(derivedExt);
+                    } else if (cons.hasExtras) {
+                        if (rEl) { rEl.value = String(cons.calcTotalRuns); pscManualOverride[k].runs = true; }
+                    }
                     if (wEl) { wEl.value = String(cons.battersOut); pscManualOverride[k].wkts = true; }
                 }
                 if (bwList.length > 0 && cons.calcOvers > 0) {
@@ -8435,7 +8451,86 @@
             fillMissingFinalSessionFromTotal(payload.inn1);
             fillMissingFinalSessionFromTotal(payload.inn2);
 
-            try {
+            
+            // V135 Duplicate Match Guard (blocks accidental duplicate saves while allowing intentional updates)
+            const normTeamKey = (t1, t2) => {
+                const a = String(t1 || '').trim().toLowerCase();
+                const b = String(t2 || '').trim().toLowerCase();
+                return [a, b].sort().join('__');
+            };
+            const normMatchNo = (no) => String(no || '').trim().replace(/^#/, '').toLowerCase();
+            const findDuplicateMatches = (cand) => {
+                const candNo = normMatchNo(cand.matchNo);
+                const candTeams = normTeamKey(cand.team1, cand.team2);
+                const candLeague = String(cand.leagueName || '').trim().toLowerCase();
+                const candVenue = String(cand.venue || '').trim().toLowerCase();
+                const candFormat = String(cand.format || 'T20').trim().toLowerCase();
+                const candS1 = `${cand.inn1?.runs ?? 0}/${cand.inn1?.wkts ?? 0}`;
+                const candS2 = `${cand.inn2?.runs ?? 0}/${cand.inn2?.wkts ?? 0}`;
+
+                return (allMatches || []).filter(existing => {
+                    if (!existing || existing.id === currentEditId) return false;
+                    const exNo = normMatchNo(existing.matchNo);
+                    const exTeams = normTeamKey(existing.team1, existing.team2);
+                    const exLeague = String(existing.leagueName || '').trim().toLowerCase();
+                    const exVenue = String(existing.venue || '').trim().toLowerCase();
+                    const exFormat = String(existing.format || 'T20').trim().toLowerCase();
+                    const exS1 = `${existing.inn1?.runs ?? 0}/${existing.inn1?.wkts ?? 0}`;
+                    const exS2 = `${existing.inn2?.runs ?? 0}/${existing.inn2?.wkts ?? 0}`;
+
+                    if (candNo && exNo && candNo === exNo && candTeams === exTeams && candFormat === exFormat) {
+                        return true;
+                    }
+                    const sameScores = (candS1 === exS1 && candS2 === exS2 && (cand.inn1?.runs || cand.inn2?.runs));
+                    if (sameScores && candTeams === exTeams && (!candLeague || !exLeague || candLeague === exLeague)) {
+                        return true;
+                    }
+                    if (candVenue && exVenue && candVenue === exVenue && candTeams === exTeams && candS1 === exS1 && candS2 === exS2) {
+                        return true;
+                    }
+                    return false;
+                });
+            };
+
+            const dupMatches = findDuplicateMatches(payload);
+            if (dupMatches.length > 0) {
+                const first = dupMatches[0];
+                const dupLabel = `${first.team1 || 'Team 1'} vs ${first.team2 || 'Team 2'} (M#${first.matchNo || '-'}, ${first.inn1?.runs ?? 0}/${first.inn1?.wkts ?? 0} vs ${first.inn2?.runs ?? 0}/${first.inn2?.wkts ?? 0})`;
+                const choice = await showModernDialog({
+                    title: "Duplicate Match Detected!",
+                    desc: `Ye match pehle se saved hai (${dupLabel}). Naya duplicate save karne ke bajay purane match ko Update karein.`,
+                    confirmText: "Update Existing",
+                    cancelText: "Cancel",
+                    type: "primary"
+                });
+                if (!choice) {
+                    btn.disabled = false;
+                    btn.innerText = currentEditId ? "Update" : "Save Scorecard";
+                    return;
+                }
+                currentEditId = first.id;
+                payload.matchNo = first.matchNo ?? payload.matchNo;
+                if (!payload.leagueName && first.leagueName) payload.leagueName = first.leagueName;
+                if (!payload.venue && first.venue) payload.venue = first.venue;
+                if (!payload.pitchNo && first.pitchNo) payload.pitchNo = first.pitchNo;
+                if (!payload.pitchTrack && first.pitchTrack) payload.pitchTrack = first.pitchTrack;
+                if (!payload.pitchCondition && first.pitchCondition) payload.pitchCondition = first.pitchCondition;
+                if (!payload.pitchReport && first.pitchReport) payload.pitchReport = first.pitchReport;
+                if (first.inn1?.batters?.length && (!payload.inn1?.batters || payload.inn1.batters.length === 0)) {
+                    payload.inn1.batters = first.inn1.batters;
+                }
+                if (first.inn2?.batters?.length && (!payload.inn2?.batters || payload.inn2.batters.length === 0)) {
+                    payload.inn2.batters = first.inn2.batters;
+                }
+                if (first.inn1?.bowlers?.length && (!payload.inn1?.bowlers || payload.inn1.bowlers.length === 0)) {
+                    payload.inn1.bowlers = first.inn1.bowlers;
+                }
+                if (first.inn2?.bowlers?.length && (!payload.inn2?.bowlers || payload.inn2.bowlers.length === 0)) {
+                    payload.inn2.bowlers = first.inn2.bowlers;
+                }
+            }
+
+try {
                 if (currentEditId) {
                     await updateDoc(doc(db, "matches", currentEditId), payload);
                     showToast("Scorecard updated");

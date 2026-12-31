@@ -588,8 +588,12 @@ export function validateInningsIntegrity(innObj, options = {}) {
             if (batRunsSum + extrasRuns !== totalRuns) {
                 warnings.push(`${inningsLabel}: Batter runs (${batRunsSum}) + Extras (${extrasRuns}) = ${batRunsSum + extrasRuns} ≠ Total (${totalRuns})`);
             }
-        } else if (totalWkts !== null && battersOut === totalWkts && batRunsSum !== totalRuns) {
-            warnings.push(`${inningsLabel}: Batter runs (${batRunsSum}) ≠ Total (${totalRuns}) — Extras (${totalRuns - batRunsSum}) missing`);
+        } else {
+            if (totalRuns > batRunsSum) {
+                warnings.push(`${inningsLabel}: Batter runs (${batRunsSum}) ≠ Total (${totalRuns}) — Extras (${totalRuns - batRunsSum}) missing`);
+            } else {
+                warnings.push(`${inningsLabel}: Extras field is empty — enter exact Extras (or 0 if genuinely zero extras)`);
+            }
         }
 
         if (totalWkts === null) {
@@ -599,10 +603,20 @@ export function validateInningsIntegrity(innObj, options = {}) {
         }
     }
 
-    if (bowlers.length > 0 && totalWkts !== null) {
+    if (bowlers.length > 0) {
         const bowlWkts = bowlers.reduce((s, bw) => s + (Number(bw.w) || 0), 0);
-        if (bowlWkts > totalWkts) {
+        if (totalWkts !== null && bowlWkts > totalWkts) {
             warnings.push(`${inningsLabel}: Bowler wickets (${bowlWkts}) exceed Total wickets (${totalWkts})`);
+        }
+        const bowlRuns = bowlers.reduce((s, bw) => s + (Number(bw.r) || 0), 0);
+        if (totalRuns !== null && totalRuns > 0 && bowlRuns > totalRuns) {
+            warnings.push(`${inningsLabel}: Bowler runs (${bowlRuns}) exceed Total (${totalRuns}) — check Extras/Total`);
+        }
+        if (batters.length > 0) {
+            const batRunsSumForBowl = batters.reduce((s, b) => s + (Number(b.r) || 0), 0);
+            if (bowlRuns > batRunsSumForBowl + extrasRuns) {
+                warnings.push(`${inningsLabel}: Bowler runs (${bowlRuns}) > Batters+Extras (${batRunsSumForBowl + extrasRuns}) — at least ${bowlRuns - batRunsSumForBowl} Extras (wides/nb) missing`);
+            }
         }
     }
 
