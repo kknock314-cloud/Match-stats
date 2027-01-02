@@ -4,7 +4,7 @@
  * context-aware run-rate classifications, sample counts, and AI projections.
  */
 
-import { CricketAIEngine } from './ai-engine.js?v=141';
+import { CricketAIEngine } from './ai-engine.js?v=142';
 import { askGeminiCricketAnalyst, hasGeminiApiKey } from './ocr-gemini.js?v=140';
 
 export function createAIDashboard(containerEl) {
@@ -943,25 +943,30 @@ export function createAIDashboard(containerEl) {
     }
 
     function render() {
-        const teamsList = getUniqueTeams();
-        const analysis = computeCurrentAnalysis();
+        try {
+            const teamsList = getUniqueTeams();
+            const analysis = computeCurrentAnalysis();
 
-        containerEl.innerHTML = [
-            renderWinProbSection(analysis.winProbability),
-            renderScorePredictionSection(analysis.scorePrediction),
-            renderIntelSection(analysis),
-            renderPhaseSection(analysis.phases),
-            renderSimilaritySection(analysis.similarity),
-            renderSetupBar(teamsList, analysis),
-            renderVenueSection(analysis.venue),
-            renderPitchSection(analysis.pitch),
-            renderLiveTradingSection(analysis.liveTrading),
-            renderContextSplitsSection(analysis.contextSplits),
-            renderTeamCompSection(analysis.teams),
-            renderChatSection(analysis)
-        ].join('');
+            containerEl.innerHTML = [
+                renderWinProbSection(analysis.winProbability),
+                renderScorePredictionSection(analysis.scorePrediction),
+                renderIntelSection(analysis),
+                renderPhaseSection(analysis.phases),
+                renderSimilaritySection(analysis.similarity),
+                renderSetupBar(teamsList, analysis),
+                renderVenueSection(analysis.venue),
+                renderPitchSection(analysis.pitch),
+                renderLiveTradingSection(analysis.liveTrading),
+                renderContextSplitsSection(analysis.contextSplits),
+                renderTeamCompSection(analysis.teams),
+                renderChatSection(analysis)
+            ].join('');
 
-        bindEvents();
+            bindEvents();
+        } catch (err) {
+            console.error('AI Dashboard render error:', err);
+            containerEl.innerHTML = `<div class="ai-card" style="padding:14px;"><div class="ai-kicker">AI ENGINE NOTICE</div><div style="margin-top:6px;font-size:12px;color:#F5B942;">AI panel reload error: ${esc(err?.message || err)}</div></div>`;
+        }
     }
 
     function bindEvents() {

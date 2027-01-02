@@ -2575,6 +2575,19 @@ export const CricketAIEngine = (() => {
         };
     }
 
+    function extractPitchReportSignals(m) {
+        const txt = String(m?.pitchReport || '').trim().toLowerCase();
+        if (!txt) return null;
+        return {
+            hasReport: true,
+            batting: /\b(flat|batting|good for bat|true surface|high.?scor|run.?fest)\b/.test(txt),
+            bowling: /\b(bowler|seaming|seam|tricky|two.?paced|sticky|low.?scor|tough to bat)\b/.test(txt),
+            spin: /\b(spin|spinner|turn|turning|grip|gripping|dry|slow)\b/.test(txt),
+            pace: /\b(pace|pacer|seam|seamer|bounce|bouncy|carry|fast)\b/.test(txt),
+            chase: /\b(dew|chase|chasing|second innings|bat second|evening)\b/.test(txt)
+        };
+    }
+
     function analyzeDayNightAndChaseBands(matches) {
         const dayMatches = matches.filter(m => (m.timeOfDay === 'Day' ? 'Day' : 'Night') === 'Day');
         const nightMatches = matches.filter(m => (m.timeOfDay === 'Day' ? 'Day' : 'Night') !== 'Day');

@@ -1,10 +1,11 @@
-const CACHE_NAME = 'pitchstats-v141-ai-engine-rebuild';
-const OCR_ASSET_CACHE = 'pitchstats-v141-ocr-runtime';
+const CACHE_NAME = 'pitchstats-v143-match-report-hub';
+const OCR_ASSET_CACHE = 'pitchstats-v143-ocr-runtime';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
   './ai-dashboard.js',
   './ai-engine.js',
+  './match-report-ui.js',
   './pitch-intelligence.js',
   './pitch-report-ui.js',
   './player-registry.js',
